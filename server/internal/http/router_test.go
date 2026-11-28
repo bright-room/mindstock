@@ -78,6 +78,39 @@ func TestSPAFallback(t *testing.T) {
 	}
 }
 
+func TestCacheControl(t *testing.T) {
+	r := newTestRouter(t, testSPA)
+	tests := []struct{ path, want string }{
+		{"/assets/app.js", "public, max-age=31536000, immutable"},
+		{"/", "no-cache"},
+		{"/index.html", "no-cache"},
+		{"/onboarding", "no-cache"},
+		{"/config.json", "no-cache"},
+	}
+	for _, tt := range tests {
+		w := get(r, tt.path)
+		if w.Code != 200 {
+			t.Errorf("%s: status %d", tt.path, w.Code)
+		}
+		if got := w.Header().Get("Cache-Control"); got != tt.want {
+			t.Errorf("%s: Cache-Control = %q, want %q", tt.path, got, tt.want)
+		}
+	}
+}
+
+func TestMissingAssetIs404(t *testing.T) {
+	w := get(newTestRouter(t, testSPA), "/assets/missing.js")
+	if w.Code != 404 {
+		t.Fatalf("status %d", w.Code)
+	}
+	if strings.Contains(w.Body.String(), "spa") {
+		t.Fatalf("missing asset served index.html: %q", w.Body.String())
+	}
+	if w.Header().Get("Cache-Control") == "public, max-age=31536000, immutable" {
+		t.Fatal("404 must not be cached as immutable")
+	}
+}
+
 func TestSPAFallbackWithoutIndex(t *testing.T) {
 	w := get(newTestRouter(t, fstest.MapFS{}), "/onboarding")
 	if w.Code != 404 {

@@ -36,7 +36,10 @@ func NewRouter(d RouterDeps) *gin.Engine {
 	r.Use(gin.Recovery(), AccessLog())
 
 	r.GET("/healthz", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
-	r.GET("/config.json", func(c *gin.Context) { c.JSON(http.StatusOK, d.PublicConfig) })
+	r.GET("/config.json", func(c *gin.Context) {
+		c.Header("Cache-Control", cacheNoCache)
+		c.JSON(http.StatusOK, d.PublicConfig)
+	})
 
 	api.RegisterHandlers(r.Group("", d.Auth), d.API)
 
@@ -54,19 +57,36 @@ func NewRouter(d RouterDeps) *gin.Engine {
 	return r
 }
 
+const (
+	// Vite のビルド成果物(/assets/*)はファイル名にハッシュを含むので永続キャッシュしてよい。
+	cacheImmutable = "public, max-age=31536000, immutable"
+	// index.html と config.json は毎回再検証させ、デプロイ後に古いアセットを参照させない。
+	cacheNoCache = "no-cache"
+)
+
 func serveSPA(c *gin.Context, spa fs.FS) {
 	name := strings.TrimPrefix(path.Clean(c.Request.URL.Path), "/")
+	isAsset := strings.HasPrefix(name, "assets/")
 	if name != "" && name != "index.html" {
 		if st, err := fs.Stat(spa, name); err == nil && !st.IsDir() {
+			if isAsset {
+				c.Header("Cache-Control", cacheImmutable)
+			}
 			c.FileFromFS(name, http.FS(spa))
 			return
 		}
+	}
+	// 存在しないアセットに index.html を返すと、古い HTML が参照する JS が HTML として解釈されてしまう。
+	if isAsset {
+		c.String(http.StatusNotFound, "404 page not found")
+		return
 	}
 	index, err := fs.ReadFile(spa, "index.html")
 	if err != nil {
 		c.String(http.StatusNotFound, "404 page not found")
 		return
 	}
+	c.Header("Cache-Control", cacheNoCache)
 	// FileFromFS は index.html を "./" へリダイレクトするため直接書く。
 	c.Data(http.StatusOK, "text/html; charset=utf-8", index)
 }
