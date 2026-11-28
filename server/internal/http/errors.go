@@ -9,7 +9,6 @@ import (
 
 	"github.com/bright-room/mindstock/server/internal/domain"
 	"github.com/bright-room/mindstock/server/internal/http/api"
-	"github.com/bright-room/mindstock/server/internal/infra/auth"
 )
 
 // errNotRegistered は居住者未登録のセッションで登録必須の操作を行ったことを表す。
@@ -38,7 +37,7 @@ func classify(err error) (int, api.ErrorCode, string) {
 		return http.StatusNotFound, api.ErrorCodeNotFound, "not found"
 	case errors.Is(err, domain.ErrConflict):
 		return http.StatusConflict, api.ErrorCodeConflict, "conflict"
-	case errors.Is(err, auth.ErrInvalidToken):
+	case errors.Is(err, domain.ErrUnauthenticated):
 		return http.StatusUnauthorized, api.ErrorCodeUnauthorized, "invalid or missing token"
 	default:
 		return http.StatusInternalServerError, api.ErrorCodeInternal, internalMessage

@@ -15,7 +15,6 @@ import (
 	"github.com/bright-room/mindstock/server/internal/domain"
 	dresident "github.com/bright-room/mindstock/server/internal/domain/resident"
 	"github.com/bright-room/mindstock/server/internal/http/api"
-	"github.com/bright-room/mindstock/server/internal/infra/auth"
 )
 
 type fakeRepo struct {
@@ -75,7 +74,7 @@ func (fakeVerifier) Verify(_ context.Context, raw string) (dresident.AuthSubject
 	case strings.HasPrefix(raw, "good-"):
 		return dresident.NewAuthSubject(strings.TrimPrefix(raw, "good-"))
 	}
-	return dresident.AuthSubject{}, fmt.Errorf("%w: bad", auth.ErrInvalidToken)
+	return dresident.AuthSubject{}, fmt.Errorf("%w: bad", domain.ErrUnauthenticated)
 }
 
 func newEngine(repo *fakeRepo) *gin.Engine {

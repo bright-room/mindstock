@@ -11,7 +11,6 @@ import (
 	appresident "github.com/bright-room/mindstock/server/internal/app/resident"
 	"github.com/bright-room/mindstock/server/internal/domain"
 	"github.com/bright-room/mindstock/server/internal/domain/resident"
-	"github.com/bright-room/mindstock/server/internal/infra/auth"
 )
 
 // TokenVerifier は Bearer トークンを検証して subject を返す。
@@ -53,7 +52,7 @@ func Authenticate(v TokenVerifier, residents *appresident.Service) gin.HandlerFu
 	return func(c *gin.Context) {
 		raw, ok := bearerToken(c.GetHeader("Authorization"))
 		if !ok {
-			WriteError(c, fmt.Errorf("%w: missing bearer token", auth.ErrInvalidToken))
+			WriteError(c, fmt.Errorf("%w: missing bearer token", domain.ErrUnauthenticated))
 			return
 		}
 		sub, err := v.Verify(c.Request.Context(), raw)

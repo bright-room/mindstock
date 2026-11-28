@@ -3,7 +3,6 @@ package auth
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"github.com/lestrrat-go/jwx/v3/jws"
 	"github.com/lestrrat-go/jwx/v3/jwt"
 
+	"github.com/bright-room/mindstock/server/internal/domain"
 	"github.com/bright-room/mindstock/server/internal/domain/resident"
 )
 
@@ -25,7 +25,8 @@ const (
 )
 
 // ErrInvalidToken は検証に失敗したトークン(署名・期限・iss/aud・sub など)を表す。
-var ErrInvalidToken = errors.New("invalid token")
+// domain.ErrUnauthenticated をラップするので、上位層は infra に依存せず判定できる。
+var ErrInvalidToken = fmt.Errorf("invalid token: %w", domain.ErrUnauthenticated)
 
 // Verifier は JWKS をキャッシュして RS256 の JWT を検証する。
 type Verifier struct {

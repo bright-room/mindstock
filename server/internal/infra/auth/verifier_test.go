@@ -16,6 +16,8 @@ import (
 	"github.com/lestrrat-go/jwx/v3/jwk"
 	"github.com/lestrrat-go/jwx/v3/jws"
 	"github.com/lestrrat-go/jwx/v3/jwt"
+
+	"github.com/bright-room/mindstock/server/internal/domain"
 )
 
 const (
@@ -204,6 +206,9 @@ func TestVerify_Rejects(t *testing.T) {
 			_, err := f.verifier.Verify(context.Background(), tt.make(t))
 			if !errors.Is(err, ErrInvalidToken) {
 				t.Errorf("error = %v, want ErrInvalidToken", err)
+			}
+			if !errors.Is(err, domain.ErrUnauthenticated) {
+				t.Errorf("error = %v, want domain.ErrUnauthenticated", err)
 			}
 		})
 	}
