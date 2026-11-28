@@ -4,14 +4,17 @@ package db
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"time"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 // Open は DB に接続し、AutoMigrate を実行する。
 func Open(dsn string) (*gorm.DB, error) {
-	gdb, err := gorm.Open(postgres.Open(dsn), &gorm.Config{TranslateError: true})
+	gdb, err := gorm.Open(postgres.Open(dsn), &gorm.Config{TranslateError: true, Logger: newLogger(slog.Default())})
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
@@ -19,6 +22,17 @@ func Open(dsn string) (*gorm.DB, error) {
 		return nil, fmt.Errorf("auto migrate: %w", err)
 	}
 	return gdb, nil
+}
+
+// newLogger は slog に JSON で出す GORM ロガーを返す。未登録ユーザの検索で毎回出る
+// "record not found" は無視し、SQL のバインド値(auth_subject など)は記録しない。
+func newLogger(l *slog.Logger) logger.Interface {
+	return logger.NewSlogLogger(l, logger.Config{
+		SlowThreshold:             200 * time.Millisecond,
+		IgnoreRecordNotFoundError: true,
+		ParameterizedQueries:      true,
+		LogLevel:                  logger.Warn,
+	})
 }
 
 type txKey struct{}
