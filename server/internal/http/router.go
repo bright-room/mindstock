@@ -33,7 +33,8 @@ func NewRouter(d RouterDeps) *gin.Engine {
 	r := gin.New()
 	// handler に渡る *gin.Context をリクエストの context に委譲させ、切断時に DB 呼び出しも止める。
 	r.ContextWithFallback = true
-	r.Use(gin.Recovery(), AccessLog())
+	// AccessLog を外側に置き、panic を Recovery が 500 にした結果も記録する。
+	r.Use(AccessLog(), gin.Recovery())
 
 	r.GET("/healthz", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
 	r.GET("/config.json", func(c *gin.Context) {

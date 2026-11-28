@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -203,7 +204,12 @@ func TestVerify_Rejects(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := f.verifier.Verify(context.Background(), tt.make(t))
+			raw := tt.make(t)
+			_, err := f.verifier.Verify(context.Background(), raw)
+			// エラーは http 層で 401 の原因としてログに出るため、トークン本体を含めてはならない。
+			if err != nil && strings.Contains(err.Error(), raw) {
+				t.Errorf("error message contains the raw token: %v", err)
+			}
 			if !errors.Is(err, ErrInvalidToken) {
 				t.Errorf("error = %v, want ErrInvalidToken", err)
 			}

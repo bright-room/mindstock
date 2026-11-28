@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+
+	"github.com/gin-gonic/gin"
 )
 
 // captureLog は slog の既定ロガーをバッファに差し替え、テスト終了時に戻す。
@@ -55,6 +57,19 @@ func TestUnauthorizedIsLoggedWithoutToken(t *testing.T) {
 	if strings.Contains(buf.String(), "nope-secret") {
 		t.Fatalf("token leaked into log: %s", buf.String())
 	}
+}
+
+func TestAccessLogRecordsPanicAs500(t *testing.T) {
+	buf := captureLog(t)
+	r := newTestRouter(t, testSPA)
+	r.GET("/panic", func(*gin.Context) { panic("boom") })
+	get(r, "/panic")
+	for _, l := range logLines(t, buf) {
+		if l["msg"] == "access" && l["path"] == "/panic" && l["status"] == float64(500) {
+			return
+		}
+	}
+	t.Fatalf("no access log with status 500 for panic: %s", buf.String())
 }
 
 func TestAccessLog(t *testing.T) {
