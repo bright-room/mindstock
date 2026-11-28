@@ -1,4 +1,6 @@
 [tools]
+go = "1.27"
+node = "26"
 java = "openjdk-25"
 
 [env]
