@@ -35,7 +35,13 @@ export function OnboardingNamePage({ onRegistered }: { onRegistered: () => void 
       await queryClient.invalidateQueries({ queryKey: ["session"] });
       onRegistered();
     },
-    onError: (error) => setMessage(messageFor(error)),
+    onError: (error) => {
+      setMessage(messageFor(error));
+      // すでに登録済みなら、セッションを取り直してホームへ振り分け直させる。
+      if (error instanceof ApiError && error.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: ["session"] });
+      }
+    },
   });
 
   const submit = (event: FormEvent) => {

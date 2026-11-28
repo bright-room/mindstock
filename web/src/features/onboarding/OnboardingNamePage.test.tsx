@@ -13,14 +13,16 @@ function setup(post: ReturnType<typeof vi.fn>) {
   const api = { POST: post } as unknown as Api;
   const auth = {} as Auth;
   const onRegistered = vi.fn();
+  const queryClient = new QueryClient();
+  const invalidate = vi.spyOn(queryClient, "invalidateQueries");
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <AppContextProvider api={api} auth={auth}>
         <OnboardingNamePage onRegistered={onRegistered} />
       </AppContextProvider>
     </QueryClientProvider>,
   );
-  return { onRegistered };
+  return { onRegistered, invalidate };
 }
 
 describe("OnboardingNamePage", () => {
@@ -47,5 +49,23 @@ describe("OnboardingNamePage", () => {
     await userEvent.type(screen.getByLabelText("表示名"), "たろう");
     await userEvent.click(screen.getByRole("button", { name: "はじめる" }));
     expect(await screen.findByText("すでに登録されています")).toBeTruthy();
+  });
+
+  it("409 ならセッションを再取得させる(登録済みならホームへ振り分け直すため)", async () => {
+    const post = vi.fn().mockRejectedValue(new ApiError(409, "conflict", "dup"));
+    const { invalidate, onRegistered } = setup(post);
+    await userEvent.type(screen.getByLabelText("表示名"), "たろう");
+    await userEvent.click(screen.getByRole("button", { name: "はじめる" }));
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["session"] }));
+    expect(onRegistered).not.toHaveBeenCalled();
+  });
+
+  it("409 以外の失敗ではセッションを再取得しない", async () => {
+    const post = vi.fn().mockRejectedValue(new ApiError(500, "internal", "x"));
+    const { invalidate } = setup(post);
+    await userEvent.type(screen.getByLabelText("表示名"), "たろう");
+    await userEvent.click(screen.getByRole("button", { name: "はじめる" }));
+    expect(await screen.findByText("登録に失敗しました")).toBeTruthy();
+    expect(invalidate).not.toHaveBeenCalled();
   });
 });
