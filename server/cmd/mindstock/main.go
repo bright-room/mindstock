@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	appresident "github.com/bright-room/mindstock/server/internal/app/resident"
 	"github.com/bright-room/mindstock/server/internal/config"
 	httpapi "github.com/bright-room/mindstock/server/internal/http"
@@ -21,6 +23,7 @@ import (
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	gin.SetMode(gin.ReleaseMode)
 	if err := run(); err != nil {
 		slog.Error("server stopped", "error", err)
 		os.Exit(1)
