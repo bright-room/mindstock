@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/lestrrat-go/httprc/v3"
@@ -19,6 +20,8 @@ import (
 const (
 	jwksMinRefreshInterval = time.Hour
 	acceptableSkew         = 30 * time.Second
+	// 未知 kid による強制再取得の最小間隔(約 10 回/分)。
+	forcedRefreshInterval = 6 * time.Second
 )
 
 // ErrInvalidToken は検証に失敗したトークン(署名・期限・iss/aud・sub など)を表す。
@@ -30,9 +33,13 @@ type Verifier struct {
 	jwksURL  string
 	issuer   string
 	audience string
+
+	mu          sync.Mutex
+	lastRefresh time.Time
 }
 
 // NewVerifier は JWKS を登録して初回取得まで行う。取得に失敗したらエラーを返す。
+// ctx はバックグラウンドの JWKS 更新処理の寿命を決めるため、プロセス寿命の context を渡すこと。
 func NewVerifier(ctx context.Context, jwksURL, issuer, audience string) (*Verifier, error) {
 	cache, err := jwk.NewCache(ctx, httprc.NewClient())
 	if err != nil {
@@ -70,7 +77,14 @@ func (v *Verifier) Verify(ctx context.Context, rawToken string) (resident.AuthSu
 	}
 	key, ok := set.LookupKeyID(kid)
 	if !ok {
-		return resident.AuthSubject{}, invalid("unknown kid %q", kid)
+		// 鍵ローテーション直後の可能性があるため、レート制限付きで 1 回だけ再取得して引き直す。
+		set, err = v.refreshOnMiss(ctx)
+		if err != nil {
+			return resident.AuthSubject{}, fmt.Errorf("refresh jwks: %w", err)
+		}
+		if key, ok = set.LookupKeyID(kid); !ok {
+			return resident.AuthSubject{}, invalid("unknown kid %q", kid)
+		}
 	}
 
 	tok, err := jwt.Parse([]byte(rawToken),
@@ -94,6 +108,17 @@ func (v *Verifier) Verify(ctx context.Context, rawToken string) (resident.AuthSu
 		return resident.AuthSubject{}, invalid("%v", err)
 	}
 	return subject, nil
+}
+
+// refreshOnMiss は forcedRefreshInterval 以内に再取得済みなら再取得せずキャッシュを返す。
+func (v *Verifier) refreshOnMiss(ctx context.Context) (jwk.Set, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if time.Since(v.lastRefresh) < forcedRefreshInterval {
+		return v.cache.Lookup(ctx, v.jwksURL)
+	}
+	v.lastRefresh = time.Now()
+	return v.cache.Refresh(ctx, v.jwksURL)
 }
 
 func invalid(format string, args ...any) error {
