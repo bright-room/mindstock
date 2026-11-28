@@ -75,5 +75,6 @@ nbdist/
 docker/machinekey/
 
 ### SPA build output (server/web embed)
+!server/web/dist/
 server/web/dist/*
 !server/web/dist/.gitkeep
