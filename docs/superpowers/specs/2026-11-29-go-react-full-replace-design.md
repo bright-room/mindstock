@@ -223,15 +223,19 @@ compose.yml               ローカル開発用(既存のものを流用)
 | 変数 | 用途 |
 |---|---|
 | `DATABASE_URL` | PostgreSQL の接続文字列 |
-| `OIDC_ISSUER` / `OIDC_AUDIENCE` | JWT 検証 |
-| `OIDC_CLIENT_ID` / `OIDC_REDIRECT_URI` | `/config.json` 経由で SPA に渡す |
+| `AUTH_ISSUER` / `AUTH_AUDIENCE` / `AUTH_JWKS_URL` | JWT 検証 |
+| `AUTH_CLIENT_ID` / `AUTH_REDIRECT_URI` / `AUTH_POST_LOGOUT_REDIRECT_URI` / `AUTH_PROJECT_ID` | `/config.json` 経由で SPA に渡す(`AUTH_PROJECT_ID` は Zitadel の aud スコープの組み立てに使う) |
 | `STORAGE_ENDPOINT` / `STORAGE_REGION` / `STORAGE_BUCKET` / `STORAGE_ACCESS_KEY` / `STORAGE_SECRET_KEY` | S3 互換ストレージ |
-| `PORT` | 待受ポート(既定 8080) |
+| `PORT` | 待受ポート(既定 8090) |
+
+環境変数名は、`mise run up` が生成する `.env.zitadel` をそのまま使えるよう現行の `AUTH_*` を引き継ぐ(フェーズ 1 で `OIDC_*` から変更)。
+
+**IdP 側の前提**: SPA クライアントには Authorization Code(PKCE)に加えて refresh token の grant が必要で、scope に `offline_access` を含める。トークンは oidc-client-ts が `localStorage` に保存する(現行は sessionStorage でタブを閉じると消えていた。リロードや翌日の再訪でサインインを保つための変更)。
 
 ### 6.9 ビルドと開発
 
 - Dockerfile は 3 段にする: `node` で `web` をビルド → `golang` で `server` をビルド(`go:embed` で SPA を取り込む)→ `distroless/static`。
-- ローカル開発: `vite dev`(`/api` を Go にプロキシ)と `go run ./server/cmd/mindstock` を並行して動かす。外部依存は既存の `compose.yml` で起動する。
+- ローカル開発: `vite dev`(:8080。`/api` と `/config.json` を Go の :8090 にプロキシ)と `go run ./server/cmd/mindstock` を並行して動かす。外部依存は既存の `compose.yml` で起動する。
 - コード生成: `go generate`(oapi-codegen)と `npm run gen:api`(openapi-typescript)。生成物はコミットする [判断]。
 - CI(`.github/workflows/ci.yml`)を Gradle から次の構成に置き換える。
   - `go vet` / `go test` / `golangci-lint`
