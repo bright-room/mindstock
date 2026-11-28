@@ -1,0 +1,77 @@
+package config
+
+import "fmt"
+
+const (
+	defaultPort        = "8090"
+	defaultDatabaseURL = "postgres://mindstock:mindstock@localhost:5432/mindstock?sslmode=disable"
+	baseScope          = "openid profile offline_access"
+)
+
+type Config struct {
+	Port        string
+	DatabaseURL string
+	Auth        AuthConfig
+}
+
+type AuthConfig struct {
+	Issuer                string
+	Audience              string
+	JWKSURL               string
+	ClientID              string
+	ProjectID             string
+	RedirectURI           string
+	PostLogoutRedirectURI string
+}
+
+// Load は環境変数(getenv 経由)から設定を読み込む。
+// AUTH_ISSUER / AUTH_AUDIENCE / AUTH_JWKS_URL / AUTH_CLIENT_ID / AUTH_REDIRECT_URI は必須。
+func Load(getenv func(string) string) (Config, error) {
+	auth := AuthConfig{
+		Issuer:                getenv("AUTH_ISSUER"),
+		Audience:              getenv("AUTH_AUDIENCE"),
+		JWKSURL:               getenv("AUTH_JWKS_URL"),
+		ClientID:              getenv("AUTH_CLIENT_ID"),
+		ProjectID:             getenv("AUTH_PROJECT_ID"),
+		RedirectURI:           getenv("AUTH_REDIRECT_URI"),
+		PostLogoutRedirectURI: getenv("AUTH_POST_LOGOUT_REDIRECT_URI"),
+	}
+
+	required := []struct {
+		name  string
+		value string
+	}{
+		{"AUTH_ISSUER", auth.Issuer},
+		{"AUTH_AUDIENCE", auth.Audience},
+		{"AUTH_JWKS_URL", auth.JWKSURL},
+		{"AUTH_CLIENT_ID", auth.ClientID},
+		{"AUTH_REDIRECT_URI", auth.RedirectURI},
+	}
+	for _, r := range required {
+		if r.value == "" {
+			return Config{}, fmt.Errorf("%s is not set (did you run 'mise run up' to generate .env.zitadel?)", r.name)
+		}
+	}
+
+	cfg := Config{
+		Port:        valueOrDefault(getenv("PORT"), defaultPort),
+		DatabaseURL: valueOrDefault(getenv("DATABASE_URL"), defaultDatabaseURL),
+		Auth:        auth,
+	}
+	return cfg, nil
+}
+
+// Scope は OIDC の scope を返す。ProjectID が空でなければ project の aud scope を末尾に足す。
+func (a AuthConfig) Scope() string {
+	if a.ProjectID == "" {
+		return baseScope
+	}
+	return baseScope + " urn:zitadel:iam:org:project:id:" + a.ProjectID + ":aud"
+}
+
+func valueOrDefault(value, fallback string) string {
+	if value == "" {
+		return fallback
+	}
+	return value
+}

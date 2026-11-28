@@ -63,24 +63,34 @@ else
 fi
 
 # --- PKCE app (mindstock-frontend) ---
-FE_CID="$(api POST "/management/v1/projects/$PID/apps/_search" "$(name_query mindstock-frontend)" \
-  | jq -r '.result[0].oidcConfig.clientId // empty')"
+# 作成時と更新時で共通の OIDC 設定(あるべき状態)。
+# REFRESH_TOKEN を許可しないと offline_access を要求してもリフレッシュトークンが発行されない。
+FE_OIDC_CONFIG='{
+  "redirectUris": ["http://localhost:8080/auth/callback"],
+  "postLogoutRedirectUris": ["http://localhost:8080/"],
+  "responseTypes": ["OIDC_RESPONSE_TYPE_CODE"],
+  "grantTypes": ["OIDC_GRANT_TYPE_AUTHORIZATION_CODE", "OIDC_GRANT_TYPE_REFRESH_TOKEN"],
+  "appType": "OIDC_APP_TYPE_USER_AGENT",
+  "authMethodType": "OIDC_AUTH_METHOD_TYPE_NONE",
+  "devMode": true,
+  "accessTokenType": "OIDC_TOKEN_TYPE_JWT",
+  "accessTokenRoleAssertion": true
+}'
+FE_APP="$(api POST "/management/v1/projects/$PID/apps/_search" "$(name_query mindstock-frontend)")"
+FE_CID="$(echo "$FE_APP" | jq -r '.result[0].oidcConfig.clientId // empty')"
 if [ -z "$FE_CID" ]; then
-  FE_CID="$(api POST "/management/v1/projects/$PID/apps/oidc" '{
-    "name": "mindstock-frontend",
-    "redirectUris": ["http://localhost:8080/auth/callback"],
-    "postLogoutRedirectUris": ["http://localhost:8080/"],
-    "responseTypes": ["OIDC_RESPONSE_TYPE_CODE"],
-    "grantTypes": ["OIDC_GRANT_TYPE_AUTHORIZATION_CODE"],
-    "appType": "OIDC_APP_TYPE_USER_AGENT",
-    "authMethodType": "OIDC_AUTH_METHOD_TYPE_NONE",
-    "devMode": true,
-    "accessTokenType": "OIDC_TOKEN_TYPE_JWT",
-    "accessTokenRoleAssertion": true
-  }' | jq -r '.clientId')"
+  FE_CID="$(api POST "/management/v1/projects/$PID/apps/oidc" \
+    "$(echo "$FE_OIDC_CONFIG" | jq '. + {"name": "mindstock-frontend"}')" | jq -r '.clientId')"
   echo "[zitadel-init] created PKCE app = $FE_CID"
 else
   echo "[zitadel-init] reuse PKCE app = $FE_CID"
+  # 既存アプリに REFRESH_TOKEN が無ければ OIDC 設定を更新する。
+  # 変更のない更新は Zitadel がエラー(No changes)にするため、差分があるときだけ PUT する。
+  if ! echo "$FE_APP" | jq -e '.result[0].oidcConfig.grantTypes | index("OIDC_GRANT_TYPE_REFRESH_TOKEN")' >/dev/null; then
+    FE_APP_ID="$(echo "$FE_APP" | jq -r '.result[0].id')"
+    api PUT "/management/v1/projects/$PID/apps/$FE_APP_ID/oidc_config" "$FE_OIDC_CONFIG" >/dev/null
+    echo "[zitadel-init] updated PKCE app grant types (+ OIDC_GRANT_TYPE_REFRESH_TOKEN)"
+  fi
 fi
 
 # --- 書き出し ---

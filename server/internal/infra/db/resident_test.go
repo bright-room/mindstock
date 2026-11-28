@@ -1,0 +1,120 @@
+package db_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/bright-room/mindstock/server/internal/domain"
+	"github.com/bright-room/mindstock/server/internal/domain/resident"
+	"github.com/bright-room/mindstock/server/internal/infra/db"
+	"github.com/bright-room/mindstock/server/internal/infra/db/dbtest"
+)
+
+func newResident(t *testing.T, subject, name string) resident.Resident {
+	t.Helper()
+	s, err := resident.NewAuthSubject(subject)
+	if err != nil {
+		t.Fatalf("NewAuthSubject: %v", err)
+	}
+	n, err := resident.NewDisplayName(name)
+	if err != nil {
+		t.Fatalf("NewDisplayName: %v", err)
+	}
+	return resident.Register(s, n)
+}
+
+func TestResidentRepository_CreateAndFind(t *testing.T) {
+	ctx := context.Background()
+	repo := db.NewResidentRepository(dbtest.New(t))
+	want := newResident(t, "sub-1", "たろう")
+	if err := repo.Create(ctx, want); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	bySubject, err := repo.FindBySubject(ctx, want.Subject)
+	if err != nil {
+		t.Fatalf("FindBySubject: %v", err)
+	}
+	if bySubject != want {
+		t.Errorf("FindBySubject = %+v, want %+v", bySubject, want)
+	}
+	byID, err := repo.FindByID(ctx, want.ID)
+	if err != nil {
+		t.Fatalf("FindByID: %v", err)
+	}
+	if byID != want {
+		t.Errorf("FindByID = %+v, want %+v", byID, want)
+	}
+}
+
+func TestResidentRepository_NotFound(t *testing.T) {
+	ctx := context.Background()
+	repo := db.NewResidentRepository(dbtest.New(t))
+	s, _ := resident.NewAuthSubject("nobody")
+	if _, err := repo.FindBySubject(ctx, s); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("FindBySubject error = %v, want ErrNotFound", err)
+	}
+	if _, err := repo.FindByID(ctx, resident.NewID()); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("FindByID error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestResidentRepository_DuplicateSubject(t *testing.T) {
+	ctx := context.Background()
+	repo := db.NewResidentRepository(dbtest.New(t))
+	if err := repo.Create(ctx, newResident(t, "sub-1", "たろう")); err != nil {
+		t.Fatalf("first Create: %v", err)
+	}
+	err := repo.Create(ctx, newResident(t, "sub-1", "はなこ"))
+	if !errors.Is(err, domain.ErrConflict) {
+		t.Errorf("second Create error = %v, want ErrConflict", err)
+	}
+}
+
+func TestResidentRepository_Save(t *testing.T) {
+	ctx := context.Background()
+	repo := db.NewResidentRepository(dbtest.New(t))
+	r := newResident(t, "sub-1", "たろう")
+	if err := repo.Create(ctx, r); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	newName, _ := resident.NewDisplayName("はなこ")
+	if err := repo.Save(ctx, r.Rename(newName)); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	got, err := repo.FindByID(ctx, r.ID)
+	if err != nil {
+		t.Fatalf("FindByID: %v", err)
+	}
+	if got.DisplayName.String() != "はなこ" {
+		t.Errorf("DisplayName = %q, want はなこ", got.DisplayName.String())
+	}
+}
+
+func TestResidentRepository_SaveNotFound(t *testing.T) {
+	repo := db.NewResidentRepository(dbtest.New(t))
+	err := repo.Save(context.Background(), newResident(t, "sub-x", "だれか"))
+	if !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Save error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestTx_Rollback(t *testing.T) {
+	ctx := context.Background()
+	gdb := dbtest.New(t)
+	repo := db.NewResidentRepository(gdb)
+	r := newResident(t, "sub-1", "たろう")
+	boom := errors.New("boom")
+	err := db.Tx{DB: gdb}.InTx(ctx, func(ctx context.Context) error {
+		if err := repo.Create(ctx, r); err != nil {
+			return err
+		}
+		return boom
+	})
+	if !errors.Is(err, boom) {
+		t.Fatalf("InTx error = %v, want boom", err)
+	}
+	if _, err := repo.FindByID(ctx, r.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("FindByID after rollback error = %v, want ErrNotFound", err)
+	}
+}
