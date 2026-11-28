@@ -19,8 +19,12 @@ const internalMessage = "internal error"
 // WriteError は err を {"code","message"} 形式のレスポンスに変換して書き、リクエストを打ち切る。
 func WriteError(c *gin.Context, err error) {
 	status, code, msg := classify(err)
-	if status == http.StatusInternalServerError {
+	switch status {
+	case http.StatusInternalServerError:
 		slog.ErrorContext(c.Request.Context(), "internal error", "error", err, "method", c.Request.Method, "path", c.Request.URL.Path)
+	case http.StatusUnauthorized:
+		// 原因だけを残す。トークン自体は err に含めないこと。
+		slog.InfoContext(c.Request.Context(), "unauthorized", "error", err, "method", c.Request.Method, "path", c.Request.URL.Path)
 	}
 	c.AbortWithStatusJSON(status, api.Error{Code: code, Message: msg})
 }
