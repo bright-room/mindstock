@@ -37,3 +37,15 @@ run = "./gradlew :backend:api:run"
 [tasks.frontend]
 description = "frontend dev server を起動(:8080。/api を :8090 へプロキシ)"
 run = "./gradlew :frontend:wasmJsBrowserDevelopmentRun --continuous"
+
+[tasks.server]
+description = "Go サーバを起動(:8090。AUTH_* は .env.zitadel)"
+run = "cd server && go run ./cmd/mindstock"
+
+[tasks.web]
+description = "web dev server を起動(:8080。/api と /config.json を :8090 へプロキシ)"
+run = "npm --prefix web run dev"
+
+[tasks.gen]
+description = "OpenAPI から Go / TypeScript の生成コードを再生成"
+run = "cd server && go generate ./... && npm --prefix ../web run gen:api"
