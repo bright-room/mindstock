@@ -8,6 +8,8 @@
 - **既存の Zitadel アプリの更新**: `docker/zitadel-init.sh` を再実行すると、既存アプリに refresh token の grant が追加される。OIDC 設定は丸ごと置き換わるので、コンソールで手動変更した項目は元に戻る。
 - **脆弱性スキャン**: `security.yml`(osv-scanner)が新しく `web/package-lock.json` と `server/go.sum` を対象にする。CI の初回実行で結果を確認する。
 
+- **SCA の既知の失敗**: `kotlin-js-store/yarn.lock` の 27 件(Kotlin フロントのテスト・開発用ツール)で、main でも以前から落ちている。この PR では対応しない(ユーザ判断)。Kotlin を削除するフェーズ 6 で解消される。Go 側の 3 件は修正済み。
+
 ## フェーズ 2 で対応する
 
 - `Tx.InTx` をネストすると、外側の tx に参加せず独立した tx を開く。サービス同士が呼び合うようになる前に、ctx 上の tx を再利用する形にする。
