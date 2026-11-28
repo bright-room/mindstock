@@ -1,0 +1,70 @@
+package httpapi
+
+import (
+	"io/fs"
+	"net/http"
+	"path"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/bright-room/mindstock/server/internal/http/api"
+)
+
+// RouterDeps はルータの組み立てに必要な依存。
+type RouterDeps struct {
+	API          api.ServerInterface
+	Auth         gin.HandlerFunc
+	SPA          fs.FS // dist のルート
+	PublicConfig PublicConfig
+}
+
+// PublicConfig は SPA が起動時に取得する公開設定(/config.json)。
+type PublicConfig struct {
+	Issuer                string `json:"issuer"`
+	ClientID              string `json:"clientId"`
+	RedirectURI           string `json:"redirectUri"`
+	PostLogoutRedirectURI string `json:"postLogoutRedirectUri"`
+	Scope                 string `json:"scope"`
+}
+
+// NewRouter は healthz・config.json・認証付き /api・SPA 配信を持つ Engine を返す。
+func NewRouter(d RouterDeps) *gin.Engine {
+	r := gin.New()
+	r.Use(gin.Recovery())
+
+	r.GET("/healthz", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
+	r.GET("/config.json", func(c *gin.Context) { c.JSON(http.StatusOK, d.PublicConfig) })
+
+	api.RegisterHandlers(r.Group("", d.Auth), d.API)
+
+	r.NoRoute(func(c *gin.Context) {
+		if strings.HasPrefix(c.Request.URL.Path, "/api/") || c.Request.URL.Path == "/api" {
+			c.JSON(http.StatusNotFound, api.Error{Code: api.ErrorCodeNotFound, Message: "not found"})
+			return
+		}
+		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
+			c.JSON(http.StatusNotFound, api.Error{Code: api.ErrorCodeNotFound, Message: "not found"})
+			return
+		}
+		serveSPA(c, d.SPA)
+	})
+	return r
+}
+
+func serveSPA(c *gin.Context, spa fs.FS) {
+	name := strings.TrimPrefix(path.Clean(c.Request.URL.Path), "/")
+	if name != "" && name != "index.html" {
+		if st, err := fs.Stat(spa, name); err == nil && !st.IsDir() {
+			c.FileFromFS(name, http.FS(spa))
+			return
+		}
+	}
+	index, err := fs.ReadFile(spa, "index.html")
+	if err != nil {
+		c.String(http.StatusNotFound, "404 page not found")
+		return
+	}
+	// FileFromFS は index.html を "./" へリダイレクトするため直接書く。
+	c.Data(http.StatusOK, "text/html; charset=utf-8", index)
+}

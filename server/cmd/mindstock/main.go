@@ -1,0 +1,83 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	appresident "github.com/bright-room/mindstock/server/internal/app/resident"
+	"github.com/bright-room/mindstock/server/internal/config"
+	httpapi "github.com/bright-room/mindstock/server/internal/http"
+	"github.com/bright-room/mindstock/server/internal/infra/auth"
+	"github.com/bright-room/mindstock/server/internal/infra/db"
+	"github.com/bright-room/mindstock/server/web"
+)
+
+func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	if err := run(); err != nil {
+		slog.Error("server stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		return err
+	}
+
+	// プロセス寿命の ctx。JWKS のバックグラウンド更新もこれに従う。
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	gdb, err := db.Open(cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("open db: %w", err)
+	}
+	verifier, err := auth.NewVerifier(ctx, cfg.Auth.JWKSURL, cfg.Auth.Issuer, cfg.Auth.Audience)
+	if err != nil {
+		return fmt.Errorf("create verifier: %w", err)
+	}
+
+	residents := appresident.NewService(db.NewResidentRepository(gdb), db.Tx{DB: gdb})
+	router := httpapi.NewRouter(httpapi.RouterDeps{
+		API:  httpapi.NewHandler(residents),
+		Auth: httpapi.Authenticate(verifier, residents),
+		SPA:  web.FS(),
+		PublicConfig: httpapi.PublicConfig{
+			Issuer:                cfg.Auth.Issuer,
+			ClientID:              cfg.Auth.ClientID,
+			RedirectURI:           cfg.Auth.RedirectURI,
+			PostLogoutRedirectURI: cfg.Auth.PostLogoutRedirectURI,
+			Scope:                 cfg.Auth.Scope(),
+		},
+	})
+
+	srv := &http.Server{Addr: ":" + cfg.Port, Handler: router, ReadHeaderTimeout: 10 * time.Second}
+	errCh := make(chan error, 1)
+	go func() {
+		slog.Info("listening", "addr", srv.Addr)
+		errCh <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+	}
+
+	slog.Info("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("shutdown: %w", err)
+	}
+	return nil
+}
