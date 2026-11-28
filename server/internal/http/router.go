@@ -31,6 +31,8 @@ type PublicConfig struct {
 // NewRouter は healthz・config.json・認証付き /api・SPA 配信を持つ Engine を返す。
 func NewRouter(d RouterDeps) *gin.Engine {
 	r := gin.New()
+	// handler に渡る *gin.Context をリクエストの context に委譲させ、切断時に DB 呼び出しも止める。
+	r.ContextWithFallback = true
 	r.Use(gin.Recovery(), AccessLog())
 
 	r.GET("/healthz", func(c *gin.Context) { c.String(http.StatusOK, "ok") })

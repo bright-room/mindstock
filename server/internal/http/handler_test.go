@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/gin-gonic/gin"
 
@@ -77,13 +78,15 @@ func (fakeVerifier) Verify(_ context.Context, raw string) (dresident.AuthSubject
 	return dresident.AuthSubject{}, fmt.Errorf("%w: bad", domain.ErrUnauthenticated)
 }
 
+// newEngine は本番と同じ NewRouter で組み立てる(ContextWithFallback などの設定も含めて検証するため)。
 func newEngine(repo *fakeRepo) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	svc := appresident.NewService(repo, passTx{})
-	r := gin.New()
-	r.Use(Authenticate(fakeVerifier{}, svc))
-	api.RegisterHandlers(r, NewHandler(svc))
-	return r
+	return NewRouter(RouterDeps{
+		API:  NewHandler(svc),
+		Auth: Authenticate(fakeVerifier{}, svc),
+		SPA:  fstest.MapFS{},
+	})
 }
 
 func newRepo() *fakeRepo { return &fakeRepo{byID: map[dresident.ID]dresident.Resident{}} }

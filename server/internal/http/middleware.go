@@ -30,11 +30,8 @@ type Session struct {
 type sessionKey struct{}
 
 // SessionFrom は Authenticate が格納した Session を返す。なければ零値。
-// strict handler には *gin.Context が渡るため、その場合はリクエストの context から読む。
+// strict handler には *gin.Context が渡るが、ContextWithFallback によりリクエストの context を引ける。
 func SessionFrom(ctx context.Context) Session {
-	if gc, ok := ctx.(*gin.Context); ok {
-		ctx = gc.Request.Context()
-	}
 	s, _ := ctx.Value(sessionKey{}).(Session)
 	return s
 }
