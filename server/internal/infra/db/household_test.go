@@ -3,8 +3,8 @@ package db_test
 import (
 	"context"
 	"errors"
-	"sync"
 	"testing"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -219,6 +219,8 @@ func TestHouseholdRepository_SaveNotFound(t *testing.T) {
 	}
 }
 
+// tx1 が世帯行をロックしている間、tx2 の FindByIDForUpdate はブロックされ、
+// tx1 のコミット後に tx1 の参加を含む状態を読む(ロックが無ければ即座に owner のみを読んで失敗する)。
 func TestHouseholdRepository_ForUpdateSerializes(t *testing.T) {
 	ctx := context.Background()
 	gdb := dbtest.New(t)
@@ -232,27 +234,38 @@ func TestHouseholdRepository_ForUpdateSerializes(t *testing.T) {
 	}
 
 	tx := db.Tx{DB: gdb}
-	var wg sync.WaitGroup
+	locked := make(chan struct{})
 	errs := make(chan error, 2)
-	for _, joiner := range []resident.Resident{a, b} {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			errs <- tx.InTx(ctx, func(ctx context.Context) error {
-				cur, err := repo.FindByIDForUpdate(ctx, h.ID)
-				if err != nil {
-					return err
-				}
-				return repo.Save(ctx, cur.Join(joiner, household.RoleMember))
-			})
-		}()
-	}
-	wg.Wait()
-	close(errs)
-	for err := range errs {
-		if err != nil {
+	var seenByTx2 int
+	go func() {
+		errs <- tx.InTx(ctx, func(ctx context.Context) error {
+			cur, err := repo.FindByIDForUpdate(ctx, h.ID)
+			if err != nil {
+				return err
+			}
+			close(locked)
+			time.Sleep(300 * time.Millisecond) // tx2 がロック待ちに入る時間
+			return repo.Save(ctx, cur.Join(a, household.RoleMember))
+		})
+	}()
+	go func() {
+		<-locked
+		errs <- tx.InTx(ctx, func(ctx context.Context) error {
+			cur, err := repo.FindByIDForUpdate(ctx, h.ID)
+			if err != nil {
+				return err
+			}
+			seenByTx2 = len(cur.Members)
+			return repo.Save(ctx, cur.Join(b, household.RoleMember))
+		})
+	}()
+	for range 2 {
+		if err := <-errs; err != nil {
 			t.Fatalf("tx: %v", err)
 		}
+	}
+	if seenByTx2 != 2 {
+		t.Errorf("tx2 saw %d members, want 2 (owner + tx1's joiner): lock did not serialize", seenByTx2)
 	}
 	got, err := repo.FindByID(ctx, h.ID)
 	if err != nil {
