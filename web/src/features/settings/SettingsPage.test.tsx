@@ -58,6 +58,7 @@ function setup(options: { myRole: string; me?: string; patch?: Mock; post?: Mock
   } as unknown as Auth;
   const onSignedOut = vi.fn();
   const onOpenProductMaster = vi.fn();
+  const onOpenArchived = vi.fn();
   const queryClient = new QueryClient();
   const invalidate = vi.spyOn(queryClient, "invalidateQueries");
   render(
@@ -66,11 +67,12 @@ function setup(options: { myRole: string; me?: string; patch?: Mock; post?: Mock
         <SettingsPage
           onSignedOut={onSignedOut}
           onOpenProductMaster={onOpenProductMaster}
+          onOpenArchived={onOpenArchived}
         />
       </AppContextProvider>
     </QueryClientProvider>,
   );
-  return { patch, post, auth, onSignedOut, onOpenProductMaster, invalidate };
+  return { patch, post, auth, onSignedOut, onOpenProductMaster, onOpenArchived, invalidate };
 }
 
 describe("SettingsPage", () => {
@@ -102,12 +104,19 @@ describe("SettingsPage", () => {
   it("オーナーにだけ「商品マスタを編集」が出て、押すと商品マスタを開く", async () => {
     const { onOpenProductMaster } = setup({ myRole: "owner" });
     await userEvent.click(await screen.findByRole("button", { name: /商品マスタを編集/ }));
-    expect(screen.getByText("画像・単位・最低在庫の設定")).toBeTruthy();
+    expect(screen.getByText("画像・単位・最低在庫の設定／商品のアーカイブ")).toBeTruthy();
     expect(onOpenProductMaster).toHaveBeenCalled();
     cleanup();
     setup({ myRole: "viewer", me: "r2" });
     await screen.findByRole("button", { name: "この世帯から退出" });
     expect(screen.queryByRole("button", { name: /商品マスタを編集/ })).toBeNull();
+  });
+
+  it("viewer にも「アーカイブした商品」が出て、押すとアーカイブ済み一覧を開く", async () => {
+    const { onOpenArchived } = setup({ myRole: "viewer", me: "r2" });
+    await userEvent.click(await screen.findByRole("button", { name: /アーカイブした商品/ }));
+    expect(screen.getByText("使うのをやめた商品の確認・復元")).toBeTruthy();
+    expect(onOpenArchived).toHaveBeenCalled();
   });
 
   it("メンバー行を押すとメンバーのダイアログが開く", async () => {

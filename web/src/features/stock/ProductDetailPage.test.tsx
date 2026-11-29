@@ -42,7 +42,9 @@ const movements = [
   },
 ];
 
-function setup(opts: { role?: string; productId?: string; movements?: unknown[] } = {}) {
+function setup(
+  opts: { role?: string; productId?: string; movements?: unknown[]; quantity?: number } = {},
+) {
   const role = opts.role ?? "owner";
   const households = [{ id: "h1", name: "わたしの家", myRole: role, members: [] }];
   const get = vi.fn().mockImplementation(async (path: string) => {
@@ -50,7 +52,7 @@ function setup(opts: { role?: string; productId?: string; movements?: unknown[] 
       return { data: { households } };
     }
     if (path === "/api/households/{householdId}/stocks") {
-      return { data: { stocks: [tea] } };
+      return { data: { stocks: [{ ...tea, quantity: opts.quantity ?? tea.quantity }] } };
     }
     if (path === "/api/products/{productId}/movements") {
       return { data: { movements: opts.movements ?? movements } };
@@ -58,7 +60,8 @@ function setup(opts: { role?: string; productId?: string; movements?: unknown[] 
     return { data: { status: "registered", resident: { id: "r1", displayName: "たろう" } } };
   });
   const onBack = vi.fn();
-  const api = { GET: get } as unknown as Api;
+  const post = vi.fn().mockResolvedValue({});
+  const api = { GET: get, POST: post } as unknown as Api;
   const auth = { getToken: vi.fn().mockResolvedValue("t") } as unknown as Auth;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -68,7 +71,7 @@ function setup(opts: { role?: string; productId?: string; movements?: unknown[] 
       </AppContextProvider>
     </QueryClientProvider>,
   );
-  return { get, onBack };
+  return { get, post, onBack };
 }
 
 // 世帯一覧(権限の元)の取得と反映を待つ。権限が無いことの確認が空振りしないようにする
@@ -145,6 +148,26 @@ describe("ProductDetailPage", () => {
     setup({ role: "owner" });
     await userEvent.click(await screen.findByRole("button", { name: "商品の設定" }));
     expect(await screen.findByRole("dialog")).toBeTruthy();
+  });
+
+  it("設定ダイアログに在庫数が渡り、在庫 0 でアーカイブすると一覧へ戻る", async () => {
+    const { post, onBack } = setup({ role: "owner", quantity: 0 });
+    await userEvent.click(await screen.findByRole("button", { name: "商品の設定" }));
+    await userEvent.click(await screen.findByRole("button", { name: "この商品をアーカイブ" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/api/products/{productId}/archive", {
+        params: { path: { productId: "p1" } },
+      }),
+    );
+    await waitFor(() => expect(onBack).toHaveBeenCalled());
+  });
+
+  it("在庫が残っていると設定ダイアログのアーカイブは押せない", async () => {
+    setup({ role: "owner" });
+    await userEvent.click(await screen.findByRole("button", { name: "商品の設定" }));
+    expect(
+      (screen.getByRole("button", { name: "この商品をアーカイブ" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
   });
 
   it("member には歯車が無い", async () => {

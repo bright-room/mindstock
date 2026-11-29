@@ -14,6 +14,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AddProductPage } from "../features/catalog/AddProductPage";
+import { ArchivedPage } from "../features/catalog/ArchivedPage";
 import { ProductMasterPage } from "../features/catalog/ProductMasterPage";
 import { useActiveHousehold, useHouseholds } from "../features/household/activeHousehold";
 import { canEditStock, canManageMaster } from "../features/household/roles";
@@ -133,6 +134,18 @@ function ProductMasterRoutePage() {
   );
 }
 
+function ArchivedRoutePage() {
+  const navigate = useNavigate();
+  const { active } = useActiveHousehold();
+  return (
+    <SessionGate route="/">
+      {active !== null && (
+        <ArchivedPage householdId={active.id} onBack={() => void navigate({ to: "/settings" })} />
+      )}
+    </SessionGate>
+  );
+}
+
 function ProductDetailRoutePage() {
   const navigate = useNavigate();
   const { active } = useActiveHousehold();
@@ -165,6 +178,7 @@ function SettingsRoutePage() {
   return (
     <SettingsPage
       onOpenProductMaster={() => void navigate({ to: "/products" })}
+      onOpenArchived={() => void navigate({ to: "/products/archived" })}
       onSignedOut={() => {
         // 別のユーザが同じタブでサインインしても前のユーザのデータが見えないよう、全て破棄する
         queryClient.clear();
@@ -278,6 +292,12 @@ const productMasterRoute = createRoute({
   component: ProductMasterRoutePage,
 });
 
+const archivedRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/products/archived",
+  component: ArchivedRoutePage,
+});
+
 const productDetailRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/stock/$productId",
@@ -292,6 +312,7 @@ const routeTree = rootRoute.addChildren([
   needHouseholdRoute,
   addProductRoute,
   productMasterRoute,
+  archivedRoute,
   productDetailRoute,
 ]);
 

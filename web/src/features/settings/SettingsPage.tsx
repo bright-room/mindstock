@@ -21,9 +21,13 @@ import { RenameDialog } from "./RenameDialog";
 
 type OpenDialog = "displayName" | "householdName" | "switcher" | "leave" | "invite" | null;
 
-type Props = { onSignedOut: () => void; onOpenProductMaster: () => void };
+type Props = {
+  onSignedOut: () => void;
+  onOpenProductMaster: () => void;
+  onOpenArchived: () => void;
+};
 
-export function SettingsPage({ onSignedOut, onOpenProductMaster }: Props) {
+export function SettingsPage({ onSignedOut, onOpenProductMaster, onOpenArchived }: Props) {
   const { api, auth } = useApp();
   const queryClient = useQueryClient();
   const session = useSession();
@@ -130,10 +134,16 @@ export function SettingsPage({ onSignedOut, onOpenProductMaster }: Props) {
           <Button variant="outlined" onClick={onOpenProductMaster}>
             <span className="flex flex-col items-center">
               <span>商品マスタを編集</span>
-              <Typography variant="caption">画像・単位・最低在庫の設定</Typography>
+              <Typography variant="caption">画像・単位・最低在庫の設定／商品のアーカイブ</Typography>
             </span>
           </Button>
         )}
+        <Button variant="outlined" onClick={onOpenArchived}>
+          <span className="flex flex-col items-center">
+            <span>アーカイブした商品</span>
+            <Typography variant="caption">使うのをやめた商品の確認・復元</Typography>
+          </span>
+        </Button>
         <ul className="flex flex-col gap-1">
           {active.members.map((member) => (
             <li key={member.residentId}>

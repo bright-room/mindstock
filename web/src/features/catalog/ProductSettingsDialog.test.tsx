@@ -25,22 +25,35 @@ const product: Product = {
   status: "active",
 };
 
-function setup(put?: ReturnType<typeof vi.fn>) {
+const stockOf = (quantity: number) => ({ product, quantity, status: "ok" });
+
+function setup(
+  put?: ReturnType<typeof vi.fn>,
+  options: { quantity?: number; post?: ReturnType<typeof vi.fn>; onArchived?: () => void } = {},
+) {
   const putMock =
     put ?? vi.fn().mockResolvedValue({ data: { ...product, unit: "本", minimumStock: 3 } });
   const onClose = vi.fn();
   const queryClient = new QueryClient();
-  queryClient.setQueryData(["products", "h1"], [product]);
+  queryClient.setQueryData(["stocks", "h1"], [stockOf(options.quantity ?? 1)]);
   const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-  const api = { PUT: putMock } as unknown as Api;
+  const postMock = options.post ?? vi.fn().mockResolvedValue({});
+  const api = { PUT: putMock, POST: postMock } as unknown as Api;
   render(
     <QueryClientProvider client={queryClient}>
       <AppContextProvider api={api} auth={{} as Auth}>
-        <ProductSettingsDialog open product={product} householdId="h1" onClose={onClose} />
+        <ProductSettingsDialog
+          open
+          product={product}
+          quantity={options.quantity ?? 1}
+          householdId="h1"
+          onClose={onClose}
+          onArchived={options.onArchived}
+        />
       </AppContextProvider>
     </QueryClientProvider>,
   );
-  return { put: putMock, onClose, queryClient, invalidate };
+  return { put: putMock, post: postMock, onClose, queryClient, invalidate };
 }
 
 const saveButton = () => screen.getByRole("button", { name: "変更を保存" }) as HTMLButtonElement;
@@ -70,8 +83,8 @@ describe("ProductSettingsDialog", () => {
       }),
     );
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(queryClient.getQueryData<Product[]>(["products", "h1"])).toEqual([
-      { ...product, unit: "本", minimumStock: 3 },
+    expect(queryClient.getQueryData(["stocks", "h1"])).toEqual([
+      { ...stockOf(1), product: { ...product, unit: "本", minimumStock: 3 } },
     ]);
   });
 
@@ -81,7 +94,7 @@ describe("ProductSettingsDialog", () => {
     const view = (p: Product) => (
       <QueryClientProvider client={queryClient}>
         <AppContextProvider api={api} auth={{} as Auth}>
-          <ProductSettingsDialog open product={p} householdId="h1" onClose={vi.fn()} />
+          <ProductSettingsDialog open product={p} quantity={1} householdId="h1" onClose={vi.fn()} />
         </AppContextProvider>
       </QueryClientProvider>
     );
@@ -117,7 +130,7 @@ describe("ProductSettingsDialog", () => {
     await userEvent.click(saveButton());
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(showNotice).toHaveBeenCalledWith("この商品は見つかりませんでした");
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["products", "h1"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["stocks", "h1"] });
   });
 
   it("その他の失敗は通知してダイアログを残す", async () => {
@@ -126,6 +139,46 @@ describe("ProductSettingsDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "本" }));
     await userEvent.click(saveButton());
     await waitFor(() => expect(showNotice).toHaveBeenCalledWith("エラーが発生しました"));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("在庫が残っているとアーカイブできず、理由を出す", () => {
+    setup(undefined, { quantity: 2 });
+    expect(
+      (screen.getByRole("button", { name: "この商品をアーカイブ" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(
+      screen.getByText(
+        "在庫が 2個 残っています。アーカイブは在庫が 0個 のときだけできます。先に使い切ってください。",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("在庫 0 なら押すと archive を POST し、通知して閉じ、在庫とアーカイブ一覧を取り直す", async () => {
+    const onArchived = vi.fn();
+    const { post, onClose, invalidate } = setup(undefined, { quantity: 0, onArchived });
+    expect(screen.getByText(/在庫一覧・買い物リストから外れますが/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "この商品をアーカイブ" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/api/products/{productId}/archive", {
+        params: { path: { productId: "p1" } },
+      }),
+    );
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(onArchived).toHaveBeenCalled();
+    expect(showNotice).toHaveBeenCalledWith("アーカイブしました");
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["stocks", "h1"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["products", "h1", "archived"] });
+  });
+
+  it("アーカイブが 409 なら通知してダイアログを残し、在庫を取り直す", async () => {
+    const post = vi.fn().mockRejectedValue(new ApiError(409, "conflict", "stock"));
+    const { onClose, invalidate } = setup(undefined, { quantity: 0, post });
+    await userEvent.click(screen.getByRole("button", { name: "この商品をアーカイブ" }));
+    await waitFor(() =>
+      expect(showNotice).toHaveBeenCalledWith("在庫が残っているためアーカイブできません"),
+    );
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["stocks", "h1"] });
     expect(onClose).not.toHaveBeenCalled();
   });
 });

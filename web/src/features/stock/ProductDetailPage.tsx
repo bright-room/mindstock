@@ -200,8 +200,10 @@ export function ProductDetailPage({ householdId, productId, onBack }: Props) {
         <ProductSettingsDialog
           open
           product={product}
+          quantity={stock.quantity}
           householdId={householdId}
           onClose={() => setSettingsOpen(false)}
+          onArchived={onBack}
         />
       )}
     </main>
