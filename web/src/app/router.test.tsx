@@ -30,6 +30,9 @@ function routedGet(session: unknown, households: unknown = oneHousehold) {
     if (path === "/api/households") {
       return { data: households };
     }
+    if (path === "/api/households/{householdId}/stocks") {
+      return { data: { stocks: [] } };
+    }
     return { data: session };
   });
 }
@@ -42,7 +45,9 @@ function setup(
 ) {
   const api = { GET: get, POST: post } as unknown as Api;
   const queryClient = new QueryClient();
-  const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
+  const router = createAppRouter(
+    createMemoryHistory({ initialEntries: [path] }),
+  );
   render(
     <AppProviders api={api} auth={auth} queryClient={queryClient}>
       <RouterProvider router={router} />
@@ -57,7 +62,9 @@ describe("起動分岐", () => {
     get.mockRejectedValueOnce(new ApiError(503, "internal", "unavailable"));
     const { router } = setup("/", get);
 
-    expect(await screen.findByText("サーバーに接続できませんでした")).toBeTruthy();
+    expect(
+      await screen.findByText("サーバーに接続できませんでした"),
+    ).toBeTruthy();
     expect(router.state.location.pathname).toBe("/");
 
     await userEvent.click(screen.getByRole("button", { name: "再試行" }));
@@ -69,7 +76,9 @@ describe("起動分岐", () => {
     const get = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
     const { router } = setup("/onboarding", get);
 
-    expect(await screen.findByText("サーバーに接続できませんでした")).toBeTruthy();
+    expect(
+      await screen.findByText("サーバーに接続できませんでした"),
+    ).toBeTruthy();
     expect(router.state.location.pathname).toBe("/onboarding");
   });
 
@@ -91,12 +100,18 @@ describe("起動分岐", () => {
 
 describe("世帯の有無による分岐", () => {
   it("世帯一覧の応答が空(data 無し)ならエラー画面で、世帯 0 件扱いにしない", async () => {
-    const get = vi.fn().mockImplementation(async (path: string) =>
-      path === "/api/households" ? { data: undefined } : { data: { status: "registered" } },
-    );
+    const get = vi
+      .fn()
+      .mockImplementation(async (path: string) =>
+        path === "/api/households"
+          ? { data: undefined }
+          : { data: { status: "registered" } },
+      );
     const { router } = setup("/", get);
 
-    expect(await screen.findByText("サーバーに接続できませんでした")).toBeTruthy();
+    expect(
+      await screen.findByText("サーバーに接続できませんでした"),
+    ).toBeTruthy();
     expect(router.state.location.pathname).toBe("/");
   });
 
@@ -108,17 +123,21 @@ describe("世帯の有無による分岐", () => {
     expect(router.state.location.pathname).toBe("/need-household");
   });
 
-  it("世帯が 1 件ならホームに世帯名が出る", async () => {
+  it("世帯が 1 件なら在庫ホームに世帯名が出る", async () => {
     const get = routedGet({ status: "registered" });
     const { router } = setup("/need-household", get);
 
-    expect(await screen.findByRole("heading", { name: "わたしの家" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "在庫" })).toBeTruthy();
+    expect(screen.getByText("わたしの家")).toBeTruthy();
     expect(router.state.location.pathname).toBe("/");
   });
 });
 
 describe("シェル(ナビ)", () => {
-  const registered = { status: "registered", resident: { id: "r1", displayName: "たろう" } };
+  const registered = {
+    status: "registered",
+    resident: { id: "r1", displayName: "たろう" },
+  };
 
   it("登録済み・世帯ありで / を開くとナビが出る", async () => {
     setup("/", routedGet(registered));
@@ -127,7 +146,9 @@ describe("シェル(ナビ)", () => {
 
   it("/products/new は全画面ページでナビが出ない", async () => {
     setup("/products/new", routedGet(registered));
-    expect(await screen.findByRole("button", { name: "ホームへ" })).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: "ホームへ" }),
+    ).toBeTruthy();
     expect(screen.queryByRole("navigation")).toBeNull();
   });
 
@@ -140,20 +161,28 @@ describe("シェル(ナビ)", () => {
   it("未認証ではウェルカムへ移り、ナビが出ない", async () => {
     const auth = fakeAuth({ getToken: vi.fn().mockResolvedValue(null) });
     const { router } = setup("/", vi.fn(), auth);
-    await waitFor(() => expect(router.state.location.pathname).toBe("/welcome"));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/welcome"),
+    );
     expect(screen.queryByRole("navigation")).toBeNull();
   });
 
   it("未登録ではオンボーディングへ移り、ナビが出ない", async () => {
     const { router } = setup("/", routedGet({ status: "unregistered" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/onboarding"));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/onboarding"),
+    );
     expect(screen.queryByRole("navigation")).toBeNull();
   });
 
   it("接続エラー画面ではナビが出ない", async () => {
-    const get = vi.fn().mockRejectedValue(new ApiError(503, "internal", "unavailable"));
+    const get = vi
+      .fn()
+      .mockRejectedValue(new ApiError(503, "internal", "unavailable"));
     setup("/", get);
-    expect(await screen.findByText("サーバーに接続できませんでした")).toBeTruthy();
+    expect(
+      await screen.findByText("サーバーに接続できませんでした"),
+    ).toBeTruthy();
     expect(screen.queryByRole("navigation")).toBeNull();
   });
 
@@ -176,7 +205,9 @@ describe("サインアウト", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "ログアウト" }));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/welcome"));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/welcome"),
+    );
     expect(queryClient.getQueryData(["households"])).toBeUndefined();
   });
 });
@@ -199,14 +230,20 @@ describe("オンボーディング", () => {
     });
     const { router } = setup("/onboarding", get, fakeAuth(), post);
 
-    await userEvent.click(await screen.findByRole("button", { name: "はじめる" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "はじめる" }),
+    );
     await userEvent.type(screen.getByLabelText("表示名"), "たろう");
     await userEvent.click(screen.getByRole("button", { name: "次へ" }));
     await userEvent.type(screen.getByLabelText("世帯名"), "田中家");
     await userEvent.click(screen.getByRole("button", { name: "確認する" }));
-    await userEvent.click(screen.getByRole("button", { name: "mindstock を始める" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "mindstock を始める" }),
+    );
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/need-household"));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/need-household"),
+    );
     expect(await screen.findByText("まだ世帯がありません")).toBeTruthy();
     expect(screen.getByText("世帯を作成できませんでした")).toBeTruthy();
   });
@@ -214,29 +251,42 @@ describe("オンボーディング", () => {
 
 describe("認可コールバック", () => {
   it("失敗したらメッセージとウェルカム画面へのリンクを出す", async () => {
-    const auth = fakeAuth({ handleCallback: vi.fn().mockRejectedValue(new Error("state mismatch")) });
+    const auth = fakeAuth({
+      handleCallback: vi.fn().mockRejectedValue(new Error("state mismatch")),
+    });
     const { router } = setup("/auth/callback", vi.fn(), auth);
 
-    expect(await screen.findByText("サインインを完了できませんでした")).toBeTruthy();
+    expect(
+      await screen.findByText("サインインを完了できませんでした"),
+    ).toBeTruthy();
     expect(router.state.location.pathname).toBe("/auth/callback");
 
-    await userEvent.click(screen.getByRole("link", { name: "ウェルカム画面に戻る" }));
+    await userEvent.click(
+      screen.getByRole("link", { name: "ウェルカム画面に戻る" }),
+    );
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/welcome"));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/welcome"),
+    );
   });
 });
 
 function householdsWithRole(myRole: string) {
-  return { households: [{ id: "h1", name: "わたしの家", myRole, members: [] }] };
+  return {
+    households: [{ id: "h1", name: "わたしの家", myRole, members: [] }],
+  };
 }
 
 describe("商品の画面の権限", () => {
-  const registered = { status: "registered", resident: { id: "r1", displayName: "たろう" } };
+  const registered = {
+    status: "registered",
+    resident: { id: "r1", displayName: "たろう" },
+  };
 
   it("閲覧者はホームに「商品を追加」「商品マスタ」が出ず、/products/new と /products は / へ戻される", async () => {
     const get = routedGet(registered, householdsWithRole("viewer"));
     const { router } = setup("/", get);
-    expect(await screen.findByRole("heading", { name: "わたしの家" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "在庫" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "商品を追加" })).toBeNull();
     expect(screen.queryByRole("button", { name: "商品マスタ" })).toBeNull();
 
@@ -250,18 +300,21 @@ describe("商品の画面の権限", () => {
   it("編集者(member)は「商品を追加」は出るが「商品マスタ」は出ず、/products は / へ戻される", async () => {
     const get = routedGet(registered, householdsWithRole("member"));
     const { router } = setup("/", get);
-    expect(await screen.findByRole("button", { name: "商品を追加" })).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: "商品を追加" }),
+    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "商品マスタ" })).toBeNull();
 
     await act(() => router.navigate({ to: "/products" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
   });
 
-  it("オーナーはホームの「商品マスタ」から /products を開ける", async () => {
+  it("オーナーは /products で商品マスタを開ける", async () => {
     const get = routedGet(registered, householdsWithRole("owner"));
-    const { router } = setup("/", get);
-    await userEvent.click(await screen.findByRole("button", { name: "商品マスタ" }));
-    expect(await screen.findByRole("heading", { name: "商品マスタ" })).toBeTruthy();
+    const { router } = setup("/products", get);
+    expect(
+      await screen.findByRole("heading", { name: "商品マスタ" }),
+    ).toBeTruthy();
     expect(router.state.location.pathname).toBe("/products");
   });
 });

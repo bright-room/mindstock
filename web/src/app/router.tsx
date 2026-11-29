@@ -15,12 +15,20 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AddProductPage } from "../features/catalog/AddProductPage";
 import { ProductMasterPage } from "../features/catalog/ProductMasterPage";
-import { useActiveHousehold, useHouseholds } from "../features/household/activeHousehold";
+import {
+  useActiveHousehold,
+  useHouseholds,
+} from "../features/household/activeHousehold";
 import { canEditStock, canManageMaster } from "../features/household/roles";
 import { NeedHouseholdPage } from "../features/household/NeedHouseholdPage";
 import { OnboardingPage as OnboardingScreen } from "../features/onboarding/OnboardingPage";
+import { StockHomePage } from "../features/stock/StockHomePage";
 import { SettingsPage } from "../features/settings/SettingsPage";
-import { sessionView, useSession, type StartRoute } from "../features/session/useSession";
+import {
+  sessionView,
+  useSession,
+  type StartRoute,
+} from "../features/session/useSession";
 import { WelcomePage } from "../features/welcome/WelcomePage";
 import { useApp } from "./AppProviders";
 import { AppShell } from "./AppShell";
@@ -34,7 +42,13 @@ function Loading() {
   );
 }
 
-function SessionError({ onRetry, retrying }: { onRetry: () => void; retrying: boolean }) {
+function SessionError({
+  onRetry,
+  retrying,
+}: {
+  onRetry: () => void;
+  retrying: boolean;
+}) {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-4">
       <Typography>サーバーに接続できませんでした</Typography>
@@ -46,7 +60,13 @@ function SessionError({ onRetry, retrying }: { onRetry: () => void; retrying: bo
 }
 
 // セッションの状態に応じて、読み込み中・エラー・別画面への遷移・この画面(children)を出し分ける。
-function SessionGate({ route, children }: { route: StartRoute; children: ReactNode }) {
+function SessionGate({
+  route,
+  children,
+}: {
+  route: StartRoute;
+  children: ReactNode;
+}) {
   const session = useSession();
   const households = useHouseholds();
   const view = sessionView(session, households);
@@ -64,30 +84,27 @@ function SessionGate({ route, children }: { route: StartRoute; children: ReactNo
         />
       );
     case "route":
-      return view.route === route ? children : <Navigate to={view.route} replace />;
+      return view.route === route ? (
+        children
+      ) : (
+        <Navigate to={view.route} replace />
+      );
   }
 }
 
-// Task 7 で在庫ホームに置き換わるまでの仮のホーム。
 function IndexPage() {
   const navigate = useNavigate();
   const { active } = useActiveHousehold();
+  if (active === null) {
+    return null;
+  }
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-4">
-      <Typography variant="h4" component="h1">
-        {active?.name}
-      </Typography>
-      {active !== null && canEditStock(active.myRole) && (
-        <Button variant="contained" onClick={() => void navigate({ to: "/products/new" })}>
-          商品を追加
-        </Button>
-      )}
-      {active !== null && canManageMaster(active.myRole) && (
-        <Button variant="outlined" onClick={() => void navigate({ to: "/products" })}>
-          商品マスタ
-        </Button>
-      )}
-    </main>
+    <StockHomePage
+      householdId={active.id}
+      // 商品詳細のルートは次のタスクで追加し、ここで遷移させる
+      onOpenProduct={() => {}}
+      onAddProduct={() => void navigate({ to: "/products/new" })}
+    />
   );
 }
 
@@ -141,7 +158,9 @@ function OnboardingPage() {
   const navigate = useNavigate();
   return (
     <SessionGate route="/onboarding">
-      <OnboardingScreen onFinished={(to) => void navigate({ to, replace: true })} />
+      <OnboardingScreen
+        onFinished={(to) => void navigate({ to, replace: true })}
+      />
     </SessionGate>
   );
 }
@@ -165,7 +184,9 @@ function NeedHouseholdRoutePage() {
   const navigate = useNavigate();
   return (
     <SessionGate route="/need-household">
-      <NeedHouseholdPage onReady={() => void navigate({ to: "/", replace: true })} />
+      <NeedHouseholdPage
+        onReady={() => void navigate({ to: "/", replace: true })}
+      />
     </SessionGate>
   );
 }
