@@ -83,6 +83,22 @@ describe("SettingsPage", () => {
     expect(screen.getByText("家族の招待はオーナー(たろう)が行えます。")).toBeTruthy();
   });
 
+  it("オーナーにだけ「家族を招待」が出る", async () => {
+    setup({ myRole: "owner" });
+    expect(await screen.findByRole("button", { name: "家族を招待" })).toBeTruthy();
+    cleanup();
+    setup({ myRole: "viewer", me: "r2" });
+    await screen.findByRole("button", { name: "この世帯から退出" });
+    expect(screen.queryByRole("button", { name: "家族を招待" })).toBeNull();
+  });
+
+  it("メンバー行を押すとメンバーのダイアログが開く", async () => {
+    setup({ myRole: "owner" });
+    await userEvent.click(await screen.findByRole("button", { name: /はなこ/ }));
+    expect(screen.getByRole("heading", { name: "メンバー" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "世帯から外す" })).toBeTruthy();
+  });
+
   it("世帯名を変更すると trim 済みで PATCH し、世帯一覧を無効化する", async () => {
     const { patch, invalidate } = setup({ myRole: "owner" });
     await userEvent.click(await screen.findByRole("button", { name: "世帯名を変更" }));

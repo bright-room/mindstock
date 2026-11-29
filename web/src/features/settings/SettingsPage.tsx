@@ -1,4 +1,5 @@
 import Button from "@mui/material/Button";
+import ButtonBase from "@mui/material/ButtonBase";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
@@ -12,11 +13,13 @@ import { useApp } from "../../app/AppProviders";
 import { showNotice } from "../../app/notice";
 import { useActiveHousehold } from "../household/activeHousehold";
 import { HouseholdSwitcherDialog } from "../household/HouseholdSwitcherDialog";
+import { InviteDialog } from "../household/InviteDialog";
+import { MemberDialog } from "../household/MemberDialog";
 import { isOwner, roleLabel } from "../household/roles";
 import { useSession } from "../session/useSession";
 import { RenameDialog } from "./RenameDialog";
 
-type OpenDialog = "displayName" | "householdName" | "switcher" | "leave" | null;
+type OpenDialog = "displayName" | "householdName" | "switcher" | "leave" | "invite" | null;
 
 export function SettingsPage({ onSignedOut }: { onSignedOut: () => void }) {
   const { api, auth } = useApp();
@@ -24,6 +27,7 @@ export function SettingsPage({ onSignedOut }: { onSignedOut: () => void }) {
   const session = useSession();
   const { active } = useActiveHousehold();
   const [dialog, setDialog] = useState<OpenDialog>(null);
+  const [memberId, setMemberId] = useState<string | null>(null);
 
   const resident = session.data?.resident;
   if (active === null || resident === undefined) {
@@ -32,6 +36,8 @@ export function SettingsPage({ onSignedOut }: { onSignedOut: () => void }) {
   const householdId = active.id;
   const owner = isOwner(active.myRole);
   const ownerMember = active.members.find((member) => isOwner(member.role));
+  // 世帯一覧の再取得で除外されていれば undefined になり、ダイアログは閉じる
+  const selectedMember = active.members.find((member) => member.residentId === memberId);
 
   const refreshHouseholds = () => queryClient.invalidateQueries({ queryKey: ["households"] });
 
@@ -111,17 +117,27 @@ export function SettingsPage({ onSignedOut }: { onSignedOut: () => void }) {
         )}
         <ul className="flex flex-col gap-1">
           {active.members.map((member) => (
-            <li key={member.residentId} className="flex items-center gap-2">
-              <Typography>{member.displayName}</Typography>
-              {member.residentId === resident.id && (
-                <Typography variant="caption">あなた</Typography>
-              )}
-              <Typography variant="caption" className="ml-auto">
-                {roleLabel(member.role)}
-              </Typography>
+            <li key={member.residentId}>
+              <ButtonBase
+                className="flex w-full items-center gap-2 py-1 text-left"
+                onClick={() => setMemberId(member.residentId)}
+              >
+                <Typography>{member.displayName}</Typography>
+                {member.residentId === resident.id && (
+                  <Typography variant="caption">あなた</Typography>
+                )}
+                <Typography variant="caption" className="ml-auto">
+                  {roleLabel(member.role)}
+                </Typography>
+              </ButtonBase>
             </li>
           ))}
         </ul>
+        {owner && (
+          <Button variant="outlined" onClick={() => setDialog("invite")}>
+            家族を招待
+          </Button>
+        )}
         {!owner && ownerMember !== undefined && (
           <Typography variant="body2">
             家族の招待はオーナー({ownerMember.displayName})が行えます。
@@ -162,6 +178,19 @@ export function SettingsPage({ onSignedOut }: { onSignedOut: () => void }) {
         onSubmit={renameHousehold}
       />
       <HouseholdSwitcherDialog open={dialog === "switcher"} onClose={() => setDialog(null)} />
+      <InviteDialog
+        open={dialog === "invite"}
+        household={active}
+        onClose={() => setDialog(null)}
+      />
+      {selectedMember !== undefined && (
+        <MemberDialog
+          open
+          household={active}
+          member={selectedMember}
+          onClose={() => setMemberId(null)}
+        />
+      )}
       <Dialog open={dialog === "leave"} onClose={() => setDialog(null)}>
         <DialogTitle>この世帯から退出</DialogTitle>
         <DialogContent>
