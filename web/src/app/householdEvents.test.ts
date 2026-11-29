@@ -107,6 +107,25 @@ describe("createHouseholdEvents", () => {
     expect(s.fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it("503 は 1 秒後に再試行する", async () => {
+    const s = setup([sse("", 503), sse("")]);
+    const disconnect = s.connect("h1", { onEvent: s.onEvent, onReconnect: s.onReconnect });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.fetchImpl).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(s.fetchImpl).toHaveBeenCalledTimes(2);
+    expect(s.onUnauthorized).not.toHaveBeenCalled();
+    disconnect();
+  });
+
+  it("2xx でも event-stream でなければ再試行する", async () => {
+    const s = setup([new Response("<html>", { status: 200 }), sse("")]);
+    const disconnect = s.connect("h1", { onEvent: s.onEvent, onReconnect: s.onReconnect });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(s.fetchImpl).toHaveBeenCalledTimes(2);
+    disconnect();
+  });
+
   it("disconnect でリクエストを中断し、以後再接続しない", async () => {
     const s = setup([sse(""), sse("")]);
     const disconnect = s.connect("h1", { onEvent: s.onEvent, onReconnect: s.onReconnect });

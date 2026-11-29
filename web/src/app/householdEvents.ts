@@ -77,7 +77,14 @@ export function createHouseholdEvents(
           onUnauthorized();
           throw new StopError("unauthorized");
         }
-        if (!res.ok) throw new StopError(`status ${res.status}`);
+        // 4xx は止める。5xx(デプロイ中のプロキシの 502/503 など)や想定外の応答は一時的な失敗として再試行する
+        if (res.status >= 400 && res.status < 500) {
+          throw new StopError(`status ${res.status}`);
+        }
+        if (!res.ok) throw new Error(`status ${res.status}`);
+        if (!res.headers.get("content-type")?.includes("text/event-stream")) {
+          throw new Error("unexpected content-type");
+        }
         delay = null;
         if (connectedBefore) handlers.onReconnect();
         connectedBefore = true;
