@@ -7,10 +7,6 @@ COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
 RUN npm run build
-# フォントは woff2 のみ配信する(woff フォールバックを外し、バイナリ embed を約 11MB 削減。
-# 現行ブラウザは全て woff2 対応。イメージ 50MB 未満の目標のため)
-RUN rm -f /src/server/web/dist/assets/*.woff \
- && sed -i -E 's/,url\([^)]*\.woff\)format\("woff"\)//g' /src/server/web/dist/assets/*.css
 
 # 2. Go ビルド(SPA を embed する)
 FROM golang:1.27-alpine AS server
