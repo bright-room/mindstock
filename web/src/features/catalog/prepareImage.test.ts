@@ -8,12 +8,17 @@ afterEach(() => {
 
 const file = new File(["raw"], "photo.heic", { type: "image/heic" });
 
-function stubCanvas(blob: Blob | null) {
-  const drawImage = vi.fn();
+function stubCanvas(blob: Blob | null, hasContext = true) {
+  const calls: string[] = [];
+  const ctx = {
+    fillStyle: "",
+    fillRect: vi.fn(() => calls.push("fillRect")),
+    drawImage: vi.fn(() => calls.push("drawImage")),
+  };
   const toBlob = vi.fn((cb: (b: Blob | null) => void) => cb(blob));
-  const canvas = { width: 0, height: 0, getContext: () => ({ drawImage }), toBlob };
+  const canvas = { width: 0, height: 0, getContext: () => (hasContext ? ctx : null), toBlob };
   vi.spyOn(document, "createElement").mockReturnValue(canvas as unknown as HTMLElement);
-  return { canvas, toBlob };
+  return { canvas, toBlob, ctx, calls };
 }
 
 function stubBitmap(width: number, height: number) {
@@ -52,6 +57,22 @@ describe("prepareImage", () => {
   it("createImageBitmap が無ければ元のファイルを返す", async () => {
     vi.stubGlobal("createImageBitmap", undefined);
     await expect(prepareImage(file)).resolves.toBe(file);
+  });
+
+  it("描画の前に白で塗りつぶす(透過を黒にしない)", async () => {
+    stubBitmap(300, 200);
+    const { ctx, calls } = stubCanvas(new Blob(["jpeg"]));
+    await prepareImage(file);
+    expect(ctx.fillStyle).toBe("#fff");
+    expect(ctx.fillRect).toHaveBeenCalledWith(0, 0, 300, 200);
+    expect(calls).toEqual(["fillRect", "drawImage"]);
+  });
+
+  it("2d コンテキストが取れなければ元のファイルを返す", async () => {
+    stubBitmap(300, 200);
+    const { toBlob } = stubCanvas(new Blob(["jpeg"]), false);
+    await expect(prepareImage(file)).resolves.toBe(file);
+    expect(toBlob).not.toHaveBeenCalled();
   });
 
   it("toBlob が null なら元のファイルを返す", async () => {
