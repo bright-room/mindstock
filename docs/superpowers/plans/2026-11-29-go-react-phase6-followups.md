@@ -29,6 +29,8 @@
 
 ## フェーズ 7(本番切替の準備)に回す
 
+**フェーズ 7 で 6 項目とも対応済み**(計画 `2026-11-30-go-react-phase7-release-prep.md`、申し送り `2026-11-30-go-react-phase7-followups.md`)。
+
 phase1 申し送り(`2026-11-29-go-react-phase1-followups.md`)の「フェーズ 6(本番切替)までに対応する」6 項目。フェーズ 6 の範囲を Kotlin の削除と書き換えに絞ったため、フェーズ 7 に回す。
 
 - Dockerfile の node 段でフォントの削除と CSS の `url()` の sed 削除をしている。minifier の出力形式が変わると黙って効かなくなる。必要なウェイトとサブセットに絞る方式に置き換える。

@@ -2,9 +2,10 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { woff2Only } from "./vite-plugins/woff2Only";
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [woff2Only(), react(), tailwindcss()],
   build: {
     // フォントは base64 で CSS に埋め込まず、別ファイルのまま配る
     assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined),

@@ -22,6 +22,8 @@ async function bootstrap() {
   });
   const router = createAppRouter();
   const onUnauthorized = () => {
+    // サーバが拒否したトークンを localStorage に残さない
+    void auth.signOut();
     queryClient.removeQueries({ queryKey: ["session"] });
     void router.navigate({ to: "/welcome", replace: true });
   };
