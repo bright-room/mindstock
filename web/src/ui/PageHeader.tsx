@@ -14,13 +14,19 @@ export function PageHeader({ title, onBack, household, actions, children }: Prop
   return (
     <section className="rounded-b-band bg-band px-5 pb-5 pt-6 text-white">
       <div className="mx-auto flex max-w-xl flex-col gap-4">
-        <header className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-3">
-            {onBack !== undefined && (
+        {onBack !== undefined ? (
+          <header className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
               <IconButton tone="onBand" label="戻る" onClick={onBack}>
                 <ChevronLeft size={22} aria-hidden="true" />
               </IconButton>
-            )}
+              {actions !== undefined && <div className="flex shrink-0 gap-2">{actions}</div>}
+            </div>
+            <h1 className="m-0 line-clamp-2 text-[26px] font-extrabold">{title}</h1>
+          </header>
+        ) : (
+        <header className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-3">
             <div className="flex min-w-0 flex-col gap-0.5">
               {household !== undefined && (
                 <button
@@ -37,6 +43,7 @@ export function PageHeader({ title, onBack, household, actions, children }: Prop
           </div>
           {actions !== undefined && <div className="flex shrink-0 gap-2">{actions}</div>}
         </header>
+        )}
         {children}
       </div>
     </section>

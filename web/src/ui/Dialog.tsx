@@ -20,7 +20,8 @@ export function Dialog({ open, onClose, title, description, children, actions }:
         <RadixDialog.Content
           {...(description ? {} : { "aria-describedby": undefined })}
           {...restoreFocus}
-          className="fixed top-1/2 left-1/2 z-50 max-h-[85vh] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-card bg-surface p-6 text-ink shadow-lg"
+          tabIndex={-1}
+          className="outline-none fixed top-1/2 left-1/2 z-50 max-h-[85vh] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-card bg-surface p-6 text-ink shadow-lg"
         >
           <RadixDialog.Title className="text-lg font-bold">{title}</RadixDialog.Title>
           {description ? (

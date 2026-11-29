@@ -40,6 +40,14 @@ describe("重ね表示", () => {
     expect(screen.getByRole("dialog", { name: "世帯を作成" })).toBeTruthy();
   });
 
+  it("開いた直後のフォーカスは dialog 自体にある", async () => {
+    const user = userEvent.setup();
+    render(<Opener />);
+    await user.click(screen.getByRole("button", { name: "開く" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(document.activeElement).toBe(dialog);
+  });
+
   it("Escape で onClose が呼ばれ、フォーカスが開いたボタンに戻る", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
