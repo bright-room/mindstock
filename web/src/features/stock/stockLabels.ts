@@ -10,7 +10,7 @@ export function statusLabel(status: StockStatus): string {
     case "low":
       return "在庫わずか";
     case "out":
-      return "在庫ぎれ";
+      return "在庫切れ";
   }
 }
 

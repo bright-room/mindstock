@@ -55,7 +55,7 @@ describe("ラベル", () => {
   it("状態と予測", () => {
     expect(statusLabel("ok")).toBe("在庫あり");
     expect(statusLabel("low")).toBe("在庫わずか");
-    expect(statusLabel("out")).toBe("在庫ぎれ");
+    expect(statusLabel("out")).toBe("在庫切れ");
     expect(forecastLabel(15)).toBe("あと約15日");
   });
 });
