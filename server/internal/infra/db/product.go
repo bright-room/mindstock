@@ -107,6 +107,7 @@ func (row productRow) toDomain() (product.Product, error) {
 		Unit:         unit,
 		MinimumStock: min,
 		Image:        image,
+		Status:       product.StatusActive,
 	}, nil
 }
 
