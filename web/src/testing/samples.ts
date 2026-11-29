@@ -56,6 +56,39 @@ export const stocks: Schemas["Stock"][] = [
   stock(6, "ティッシュ", "箱", 2, 5, "ok", 30),
 ];
 
+const HOUR = 60 * 60 * 1000;
+
+export const movements: Schemas["Movement"][] = [
+  {
+    id: 3,
+    kind: "consumption",
+    quantity: 1,
+    effectiveQuantity: 1,
+    occurredAt: new Date(Date.now() - 2 * HOUR).toISOString(),
+    actor: { residentId: "00000000-0000-4000-8000-0000000000a1", displayName: "たろう" },
+    note: "朝食",
+  },
+  {
+    id: 2,
+    kind: "replenishment",
+    quantity: 6,
+    effectiveQuantity: 4,
+    occurredAt: new Date(Date.now() - 72 * HOUR).toISOString(),
+    actor: { residentId: "00000000-0000-4000-8000-0000000000a2", displayName: "はなこ" },
+    note: "まとめ買い",
+    correction: { quantity: 4, reason: "数え間違い" },
+  },
+  {
+    id: 1,
+    kind: "consumption",
+    quantity: 2,
+    effectiveQuantity: 2,
+    occurredAt: new Date(Date.now() - 10 * 24 * HOUR).toISOString(),
+    actor: { residentId: "00000000-0000-4000-8000-0000000000a1", displayName: "たろう" },
+    note: "",
+  },
+];
+
 export const session: Schemas["SessionStatus"] = {
   status: "registered",
   resident: { id: "00000000-0000-4000-8000-0000000000a1", displayName: "たろう" },

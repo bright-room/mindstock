@@ -1,17 +1,20 @@
-import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
-import CircularProgress from "@mui/material/CircularProgress";
-import Typography from "@mui/material/Typography";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError } from "../../api/client";
 import { showNotice } from "../../app/notice";
+import { Button } from "../../ui/Button";
+import { ErrorState } from "../../ui/ErrorState";
+import { EmptyState } from "../../ui/EmptyState";
+import { PageHeader } from "../../ui/PageHeader";
+import { Spinner } from "../../ui/Spinner";
+import { StatusChip } from "../../ui/StatusChip";
+import { Thumbnail } from "../../ui/Thumbnail";
 import { ProductSettingsDialog } from "../catalog/ProductSettingsDialog";
 import { useHouseholds } from "../household/activeHousehold";
 import { canEditStock, canManageMaster } from "../household/roles";
 import { CorrectDialog } from "./CorrectDialog";
 import { MoveSheet } from "./MoveSheet";
-import { forecastLabel, relativeTime, statusLabel } from "./stockLabels";
+import { forecastLabel, relativeTime } from "./stockLabels";
 import { useMovements, useSetWanted, useStocks, type Movement } from "./useStocks";
 
 type Props = { householdId: string; productId: string; onBack: () => void };
@@ -32,28 +35,30 @@ function MovementRow({
   const consumption = movement.kind === "consumption";
   const sign = consumption ? "−" : "+";
   return (
-    <li className="flex flex-col gap-1 border-b border-gray-200 py-3">
+    <li className="flex flex-col gap-1 rounded-row bg-surface px-4 py-3">
       <div className="flex items-center gap-2">
-        <Typography component="span">{consumption ? "消費" : "補充"}</Typography>
-        <Typography component="span">{`${sign}${movement.effectiveQuantity}${unit}`}</Typography>
+        <span className="font-bold">{consumption ? "消費" : "補充"}</span>
+        <span className="font-bold">{`${sign}${movement.effectiveQuantity}${unit}`}</span>
         {movement.correction !== undefined && (
           <>
-            <Typography component="s" variant="body2">{`${movement.quantity}${unit}`}</Typography>
-            <Chip size="small" label="訂正済" />
+            <s className="text-sm text-ink-sub">{`${movement.quantity}${unit}`}</s>
+            <span className="rounded-full bg-tint px-2 py-0.5 text-[11px] font-extrabold text-primary-ink">
+              訂正済
+            </span>
           </>
         )}
         {canCorrect && (
-          <Button size="small" className="ml-auto" onClick={onCorrect}>
+          <Button variant="ghost" size="sm" className="ml-auto" onClick={onCorrect}>
             訂正
           </Button>
         )}
       </div>
-      <Typography variant="caption">
+      <p className="m-0 text-xs text-ink-sub">
         {`${movement.actor.displayName} · ${relativeTime(new Date(movement.occurredAt), now)}`}
-      </Typography>
-      {movement.note !== "" && <Typography variant="body2">{movement.note}</Typography>}
+      </p>
+      {movement.note !== "" && <p className="m-0 text-sm">{movement.note}</p>}
       {movement.correction !== undefined && (
-        <Typography variant="body2">{`訂正理由: ${movement.correction.reason}`}</Typography>
+        <p className="m-0 text-sm text-ink-sub">{`訂正理由: ${movement.correction.reason}`}</p>
       )}
     </li>
   );
@@ -76,26 +81,31 @@ export function ProductDetailPage({ householdId, productId, onBack }: Props) {
   if (stocks.isPending) {
     return (
       <main className="mx-auto flex max-w-xl justify-center p-4">
-        <CircularProgress />
+        <Spinner />
       </main>
     );
   }
   if (stocks.isError) {
     return (
-      <main className="mx-auto flex max-w-xl flex-col items-center gap-2 p-4">
-        <Typography>読み込めませんでした</Typography>
-        <Button variant="outlined" onClick={() => void stocks.refetch()}>
-          再試行
-        </Button>
-        <Button onClick={onBack}>戻る</Button>
+      <main>
+        <PageHeader title="商品" onBack={onBack} />
+        <div className="mx-auto max-w-xl px-5">
+          <ErrorState
+            message="読み込めませんでした"
+            onRetry={() => void stocks.refetch()}
+            retrying={stocks.isRefetching}
+          />
+        </div>
       </main>
     );
   }
   if (stock === undefined) {
     return (
-      <main className="mx-auto flex max-w-xl flex-col items-center gap-2 p-4">
-        <Typography>商品が見つかりませんでした</Typography>
-        <Button onClick={onBack}>戻る</Button>
+      <main>
+        <PageHeader title="商品" onBack={onBack} />
+        <div className="mx-auto max-w-xl px-5">
+          <EmptyState title="商品が見つかりませんでした" />
+        </div>
       </main>
     );
   }
@@ -120,96 +130,87 @@ export function ProductDetailPage({ householdId, productId, onBack }: Props) {
   const now = new Date();
 
   return (
-    <main className="mx-auto flex max-w-xl flex-col gap-4 p-4">
-      <header className="flex items-center gap-2">
-        <Button onClick={onBack}>戻る</Button>
-        <Typography variant="h5" component="h1" className="min-w-0 flex-1" noWrap>
-          {product.name}
-        </Typography>
-        {manageable && (
-          <Button onClick={() => setSettingsOpen(true)}>商品の設定</Button>
-        )}
-      </header>
-      <section className="flex items-center gap-3">
-        {product.imageUrl !== undefined ? (
-          <img
-            src={product.imageUrl}
-            alt={`${product.name}の画像`}
-            className="size-20 shrink-0 rounded object-cover"
-          />
-        ) : (
-          <div
-            aria-hidden
-            className="flex size-20 shrink-0 items-center justify-center rounded bg-gray-100"
-          >
-            {product.name.slice(0, 1)}
+    <main>
+      <PageHeader
+        title={product.name}
+        onBack={onBack}
+        actions={
+          manageable && (
+            <Button variant="secondary" size="sm" onClick={() => setSettingsOpen(true)}>
+              商品の設定
+            </Button>
+          )
+        }
+      >
+        <div className="flex items-center gap-4">
+          <Thumbnail name={product.name} imageUrl={product.imageUrl} size={48} />
+          <div className="flex flex-col gap-1">
+            <p className="m-0 text-[40px] font-extrabold leading-none">{`${stock.quantity}${product.unit}`}</p>
+            <div className="flex items-center gap-2">
+              <StatusChip status={stock.status} />
+              {stock.forecastDays !== undefined && (
+                <span className="text-sm text-band-sub">{`· ${forecastLabel(stock.forecastDays)}`}</span>
+              )}
+            </div>
+            <p className="m-0 text-sm text-band-sub">{`最低在庫 ${product.minimumStock}${product.unit}`}</p>
           </div>
-        )}
-        <div className="flex flex-col gap-1">
-          <Typography variant="h4" component="p">{`${stock.quantity}${product.unit}`}</Typography>
-          <div className="flex items-center gap-1">
-            <Chip size="small" label={statusLabel(stock.status)} />
-            {stock.forecastDays !== undefined && (
-              <Typography variant="caption">{`· ${forecastLabel(stock.forecastDays)}`}</Typography>
-            )}
-          </div>
-          <Typography variant="body2">{`最低在庫 ${product.minimumStock}${product.unit}`}</Typography>
         </div>
-      </section>
-      {editable && (
-        <div className="flex gap-2">
-          <Button variant="contained" onClick={() => setSheetMode("replenish")}>
-            補充
-          </Button>
-          <Button variant="outlined" onClick={() => setSheetMode("consume")}>
-            消費
-          </Button>
-        </div>
-      )}
-      {stock.need === "shortage" ? (
-        <Typography variant="body2">在庫が少ないため、買い物リストに表示中です</Typography>
-      ) : (
-        editable && (
-          <Button
-            variant="outlined"
-            className="self-start"
-            disabled={setWanted.isPending}
-            onClick={() => void toggleWanted(stock.need !== "wanted")}
-          >
-            {stock.need === "wanted" ? "買い物リストから外す" : "買い物リストに入れる"}
-          </Button>
-        )
-      )}
-      <section>
-        <Typography variant="h6" component="h2">
-          履歴
-        </Typography>
-        {movements.isPending ? (
-          <CircularProgress className="self-center" />
-        ) : movements.isError ? (
-          <div className="flex flex-col items-center gap-2 py-4">
-            <Typography>読み込めませんでした</Typography>
-            <Button variant="outlined" onClick={() => void movements.refetch()}>
-              再試行
+      </PageHeader>
+      <div className="mx-auto flex max-w-xl flex-col gap-4 px-5 pt-4 pb-8">
+        {editable && (
+          <div className="flex gap-2">
+            <Button className="flex-1" onClick={() => setSheetMode("replenish")}>
+              補充
+            </Button>
+            <Button variant="secondary" className="flex-1" onClick={() => setSheetMode("consume")}>
+              消費
             </Button>
           </div>
-        ) : movements.data.length === 0 ? (
-          <Typography variant="body2">まだ履歴がありません</Typography>
-        ) : (
-          <ul>
-            {movements.data.map((movement) => (
-              <MovementRow
-                key={movement.id}
-                movement={movement}
-                unit={product.unit}
-                canCorrect={editable}
-                onCorrect={() => setCorrecting(movement)}
-                now={now}
-              />
-            ))}
-          </ul>
         )}
-      </section>
+        {stock.need === "shortage" ? (
+          <p className="m-0 text-sm text-ink-sub">在庫が少ないため、買い物リストに表示中です</p>
+        ) : (
+          editable && (
+            <Button
+              variant="secondary"
+              className="self-start"
+              disabled={setWanted.isPending}
+              onClick={() => void toggleWanted(stock.need !== "wanted")}
+            >
+              {stock.need === "wanted" ? "買い物リストから外す" : "買い物リストに入れる"}
+            </Button>
+          )
+        )}
+        <section className="flex flex-col gap-2">
+          <h2 className="m-0 text-lg font-bold">履歴</h2>
+          {movements.isPending ? (
+            <div className="flex justify-center py-4">
+              <Spinner />
+            </div>
+          ) : movements.isError ? (
+            <ErrorState
+              message="読み込めませんでした"
+              onRetry={() => void movements.refetch()}
+              retrying={movements.isRefetching}
+            />
+          ) : movements.data.length === 0 ? (
+            <p className="m-0 text-sm text-ink-sub">まだ履歴がありません</p>
+          ) : (
+            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+              {movements.data.map((movement) => (
+                <MovementRow
+                  key={movement.id}
+                  movement={movement}
+                  unit={product.unit}
+                  canCorrect={editable}
+                  onCorrect={() => setCorrecting(movement)}
+                  now={now}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
       {sheetMode !== null && (
         <MoveSheet
           open

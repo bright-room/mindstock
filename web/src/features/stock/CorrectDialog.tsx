@@ -1,13 +1,10 @@
-import Button from "@mui/material/Button";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogTitle from "@mui/material/DialogTitle";
-import TextField from "@mui/material/TextField";
 import { useState } from "react";
 import { ApiError } from "../../api/client";
 import { showNotice } from "../../app/notice";
+import { Button } from "../../ui/Button";
+import { Dialog } from "../../ui/Dialog";
 import { QuantityStepper } from "../../ui/QuantityStepper";
+import { TextField } from "../../ui/TextField";
 import { useCorrect, useInvalidateStock, type Movement } from "./useStocks";
 
 type Props = {
@@ -51,26 +48,26 @@ export function CorrectDialog({ open, movement, householdId, productId, onClose 
   };
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
-      <DialogTitle>数量を訂正</DialogTitle>
-      <DialogContent className="flex flex-col gap-4">
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="数量を訂正"
+      actions={
+        <Button disabled={!valid || correct.isPending} onClick={() => void submit()}>
+          訂正を記録する
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-4">
         <QuantityStepper value={quantity} min={1} onChange={setQuantity} />
         <TextField
+          label="訂正の理由"
           value={reason}
           onChange={(event) => setReason(event.target.value)}
           placeholder="訂正の理由（入力推奨）"
-          slotProps={{ htmlInput: { maxLength: 255 } }}
+          maxLength={255}
         />
-      </DialogContent>
-      <DialogActions>
-        <Button
-          variant="contained"
-          disabled={!valid || correct.isPending}
-          onClick={() => void submit()}
-        >
-          訂正を記録する
-        </Button>
-      </DialogActions>
+      </div>
     </Dialog>
   );
 }
