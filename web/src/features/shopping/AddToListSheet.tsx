@@ -2,6 +2,7 @@ import Button from "@mui/material/Button";
 import Drawer from "@mui/material/Drawer";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError } from "../../api/client";
 import { showNotice } from "../../app/notice";
@@ -17,6 +18,7 @@ type Props = {
 
 export function AddToListSheet({ open, householdId, stocks, onClose }: Props) {
   const setWanted = useSetWanted(householdId);
+  const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
   // 在庫の再取得で候補から消えるまでの局所状態
   const [added, setAdded] = useState<Record<string, boolean>>({});
@@ -30,16 +32,24 @@ export function AddToListSheet({ open, householdId, stocks, onClose }: Props) {
       setAdded((prev) => ({ ...prev, [stock.product.id]: true }));
       showNotice("買い物リストに追加しました");
     } catch (error) {
-      showNotice(
-        error instanceof ApiError && error.status === 409
-          ? "この商品はアーカイブされています"
-          : "保存できませんでした",
-      );
+      if (error instanceof ApiError && error.status === 409) {
+        showNotice("この商品はアーカイブされています");
+        void queryClient.invalidateQueries({ queryKey: ["stocks", householdId] });
+        return;
+      }
+      showNotice("保存できませんでした");
     }
   };
 
+  // 開き直したときに前回の検索語・追加済み表示を持ち越さない
+  const close = () => {
+    setQuery("");
+    setAdded({});
+    onClose();
+  };
+
   return (
-    <Drawer anchor="bottom" open={open} onClose={onClose}>
+    <Drawer anchor="bottom" open={open} onClose={close}>
       <div className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4">
         <Typography variant="h6" component="h2">
           在庫から追加
@@ -77,7 +87,7 @@ export function AddToListSheet({ open, householdId, stocks, onClose }: Props) {
             })}
           </ul>
         )}
-        <Button onClick={onClose}>閉じる</Button>
+        <Button onClick={close}>閉じる</Button>
       </div>
     </Drawer>
   );
