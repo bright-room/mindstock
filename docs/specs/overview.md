@@ -85,7 +85,7 @@ domain(集約・値オブジェクト・ドメインエラー)← どの層か�
 | `stock.changed` | 在庫の変動(補充・消費・訂正・手動希望) |
 | `product.changed` | 商品の採用・独自追加・設定変更・画像・アーカイブ・復元 |
 | `household.changed` | 世帯名・メンバー・招待の変更、居住者の表示名変更(本人が属する全世帯へ) |
-| `membership.revoked` | 自分が世帯から除外された |
+| `membership.revoked` | 世帯から除外された、または自分が退出した(本人の購読だけに届き、別タブの購読も閉じる) |
 
 サーバは更新系のユースケースがコミットした後にだけ、プロセス内のブローカーへ発行する(replica 1 前提)。クライアントは受けたイベントに応じて TanStack Query のクエリを無効化する。詳細は [household.md](household.md)(UC10)と [inventory.md](inventory.md)。
 

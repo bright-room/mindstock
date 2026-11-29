@@ -15,6 +15,8 @@ mindstock の認証は外部 IdP(Zitadel)に完全に委譲されている。サ
 
 認証が不要なのは `GET /healthz`、`GET /config.json`、SPA の静的ファイルだけである。`/api` 配下で定義された経路はすべて `Authenticate` を通り、未定義の `/api/...` は認証を経ずに `404 not_found` になる。
 
+gin は `405` を返さない。定義済みのパスへ別のメソッドで来た場合も `404 not_found` になる。`/api` 以外でも GET/HEAD 以外のリクエストは SPA に回らず JSON の `404 not_found` を返す。
+
 ## ユースケース
 
 ### UC-1: 初回サインイン(未認証 → 認可画面)
@@ -129,7 +131,7 @@ mindstock の認証は外部 IdP(Zitadel)に完全に委譲されている。サ
 | `PATCH /api/residents/me` | `renameMe` | `DisplayNameRequest {displayName}` | `200` `Resident` | `400 validation` / `401 unauthorized` / `403 not_registered` / `404 not_found` / `500 internal` |
 
 - `GET /api/session` は認証済みであれば未登録でも呼べる。追加の DB 参照はせず、`Authenticate` が解決したセッションをそのまま返す
-- 住人そのものの詳細仕様は resident コンテキストの担当。ここでは認証・セッションとの接点のみ記載する
+- 居住者そのものの詳細仕様は resident コンテキストの担当。ここでは認証・セッションとの接点のみ記載する
 - 上記以外の `/api` の経路はすべて登録済みのセッションを要求する(次表)
 
 ### 登録ガードの一覧(session の観点)
@@ -147,7 +149,7 @@ mindstock の認証は外部 IdP(Zitadel)に完全に委譲されている。サ
 |---|---|
 | `GET /healthz` | `ok` を返す。アクセスログには出さない |
 | `GET /config.json` | SPA が起動時に取得する公開設定 `{issuer, clientId, redirectUri, postLogoutRedirectUri, scope}`。`Cache-Control: no-cache` |
-| 静的ファイル・SPA | `/assets/*` 以外で該当ファイルが無ければ `index.html` を返す。`/assets/*` の欠落は `404`。`/api` 配下の未定義の経路は `404 not_found`(JSON) |
+| 静的ファイル・SPA | `/assets/*` 以外で該当ファイルが無ければ `index.html` を返す。`/assets/*` の欠落は `404`。`/api` 配下の未定義の経路と GET/HEAD 以外のリクエストは `404 not_found`(JSON。`405` は返さない) |
 
 ## 認証フロー
 

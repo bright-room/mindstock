@@ -48,7 +48,7 @@ mindstock のテスト方針。**意味のあるテストだけを書く**。テ
 
 ### push の前に流す
 
-- server(`server/` で): `go vet ./...` / `go test -race ./...` / `golangci-lint run`
+- server(`server/` で): `go vet ./...` / `go test ./...`(SSE ブローカーやトランザクションなど並行処理を触ったときは `-race` も付ける) / `golangci-lint run`
 - web(`web/` で): `npm run lint` / `npm test`。型検査は `npm run build`(`tsc -b`)で行われるので、型を触ったらこれも流す。
 - API を変えたら `mise run gen` を流し、生成物の差分もコミットする。
 
