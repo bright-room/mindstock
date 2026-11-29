@@ -13,7 +13,6 @@ require (
 	github.com/lestrrat-go/jwx/v3 v3.5.0
 	github.com/oapi-codegen/runtime v1.9.1
 	github.com/testcontainers/testcontainers-go v0.45.0
-	github.com/testcontainers/testcontainers-go/modules/minio v0.45.0
 	github.com/testcontainers/testcontainers-go/modules/postgres v0.45.0
 	golang.org/x/image v0.48.0
 	gorm.io/driver/postgres v1.6.3
