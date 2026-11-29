@@ -149,6 +149,27 @@ func (e SessionStatusStatus) Valid() bool {
 	}
 }
 
+// Defines values for ShoppingNeed.
+const (
+	None     ShoppingNeed = "none"
+	Shortage ShoppingNeed = "shortage"
+	Wanted   ShoppingNeed = "wanted"
+)
+
+// Valid indicates whether the value is a known member of the ShoppingNeed enum.
+func (e ShoppingNeed) Valid() bool {
+	switch e {
+	case None:
+		return true
+	case Shortage:
+		return true
+	case Wanted:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StockStatus.
 const (
 	Low StockStatus = "low"
@@ -168,6 +189,34 @@ func (e StockStatus) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// ActivityEntry defines model for ActivityEntry.
+type ActivityEntry struct {
+	Actor struct {
+		DisplayName string             `json:"displayName"`
+		ResidentId  openapi_types.UUID `json:"residentId"`
+	} `json:"actor"`
+	Correction *struct {
+		Quantity int32  `json:"quantity"`
+		Reason   string `json:"reason"`
+	} `json:"correction,omitempty"`
+	EffectiveQuantity int32        `json:"effectiveQuantity"`
+	Id                int64        `json:"id"`
+	Kind              MovementKind `json:"kind"`
+	Note              string       `json:"note"`
+	OccurredAt        time.Time    `json:"occurredAt"`
+	Product           struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+		Unit string             `json:"unit"`
+	} `json:"product"`
+	Quantity int32 `json:"quantity"`
+}
+
+// ActivityList defines model for ActivityList.
+type ActivityList struct {
+	Entries []ActivityEntry `json:"entries"`
 }
 
 // AddCustomProductRequest defines model for AddCustomProductRequest.
@@ -344,12 +393,17 @@ type SessionStatus struct {
 // SessionStatusStatus defines model for SessionStatus.Status.
 type SessionStatusStatus string
 
+// ShoppingNeed defines model for ShoppingNeed.
+type ShoppingNeed string
+
 // Stock defines model for Stock.
 type Stock struct {
-	ForecastDays *int32      `json:"forecastDays,omitempty"`
-	Product      Product     `json:"product"`
-	Quantity     int32       `json:"quantity"`
-	Status       StockStatus `json:"status"`
+	ForecastDays *int32       `json:"forecastDays,omitempty"`
+	Need         ShoppingNeed `json:"need"`
+	Product      Product      `json:"product"`
+	Quantity     int32        `json:"quantity"`
+	Status       StockStatus  `json:"status"`
+	Wanted       bool         `json:"wanted"`
 }
 
 // StockList defines model for StockList.
@@ -359,6 +413,11 @@ type StockList struct {
 
 // StockStatus defines model for StockStatus.
 type StockStatus string
+
+// WantedRequest defines model for WantedRequest.
+type WantedRequest struct {
+	Wanted *bool `json:"wanted"`
+}
 
 // HouseholdId defines model for HouseholdId.
 type HouseholdId = openapi_types.UUID
@@ -442,6 +501,9 @@ type ReplenishJSONRequestBody = MoveRequest
 // ChangeProductSettingsJSONRequestBody defines body for ChangeProductSettings for application/json ContentType.
 type ChangeProductSettingsJSONRequestBody = ProductSettingsRequest
 
+// SetWantedJSONRequestBody defines body for SetWanted for application/json ContentType.
+type SetWantedJSONRequestBody = WantedRequest
+
 // RegisterResidentJSONRequestBody defines body for RegisterResident for application/json ContentType.
 type RegisterResidentJSONRequestBody = DisplayNameRequest
 
@@ -465,6 +527,9 @@ type ServerInterface interface {
 	// RenameHousehold 世帯名を変更する
 	// (PATCH /api/households/{householdId})
 	RenameHousehold(c *gin.Context, householdId HouseholdId)
+	// ListActivity 世帯の採用中の商品の補充・消費を新しい順に返す
+	// (GET /api/households/{householdId}/activity)
+	ListActivity(c *gin.Context, householdId HouseholdId)
 	// ListInvitations 有効な招待の一覧を返す
 	// (GET /api/households/{householdId}/invitations)
 	ListInvitations(c *gin.Context, householdId HouseholdId)
@@ -528,6 +593,9 @@ type ServerInterface interface {
 	// UnarchiveProduct アーカイブ済みの商品を復元する
 	// (POST /api/products/{productId}/unarchive)
 	UnarchiveProduct(c *gin.Context, productId ProductId)
+	// SetWanted 商品の手動希望(買い物リストに載せる)を設定する
+	// (PUT /api/products/{productId}/wanted)
+	SetWanted(c *gin.Context, productId ProductId)
 	// RegisterResident 居住者を登録する
 	// (POST /api/residents)
 	RegisterResident(c *gin.Context)
@@ -657,6 +725,31 @@ func (siw *ServerInterfaceWrapper) RenameHousehold(c *gin.Context) {
 	}
 
 	siw.Handler.RenameHousehold(c, householdId)
+}
+
+// ListActivity operation middleware
+func (siw *ServerInterfaceWrapper) ListActivity(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId HouseholdId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", c.Param("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter householdId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListActivity(c, householdId)
 }
 
 // ListInvitations operation middleware
@@ -1222,6 +1315,31 @@ func (siw *ServerInterfaceWrapper) UnarchiveProduct(c *gin.Context) {
 	siw.Handler.UnarchiveProduct(c, productId)
 }
 
+// SetWanted operation middleware
+func (siw *ServerInterfaceWrapper) SetWanted(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "productId" -------------
+	var productId ProductId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "productId", c.Param("productId"), &productId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter productId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.SetWanted(c, productId)
+}
+
 // RegisterResident operation middleware
 func (siw *ServerInterfaceWrapper) RegisterResident(c *gin.Context) {
 
@@ -1315,6 +1433,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/api/products/:productId/replenishments", wrapper.Replenish)
 	router.POST(options.BaseURL+"/api/products/:productId/consumptions", wrapper.Consume)
 	router.POST(options.BaseURL+"/api/movements/:movementId/corrections", wrapper.Correct)
+	router.PUT(options.BaseURL+"/api/products/:productId/wanted", wrapper.SetWanted)
+	router.GET(options.BaseURL+"/api/households/:householdId/activity", wrapper.ListActivity)
 	router.POST(options.BaseURL+"/api/products/:productId/archive", wrapper.ArchiveProduct)
 	router.POST(options.BaseURL+"/api/products/:productId/unarchive", wrapper.UnarchiveProduct)
 }
@@ -1724,6 +1844,98 @@ func (response RenameHousehold404JSONResponse) VisitRenameHouseholdResponse(w ht
 type RenameHousehold500JSONResponse struct{ InternalErrorJSONResponse }
 
 func (response RenameHousehold500JSONResponse) VisitRenameHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListActivityRequestObject struct {
+	HouseholdId HouseholdId `json:"householdId"`
+}
+
+type ListActivityResponseObject interface {
+	VisitListActivityResponse(w http.ResponseWriter) error
+}
+
+type ListActivity200JSONResponse ActivityList
+
+func (response ListActivity200JSONResponse) VisitListActivityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListActivity400JSONResponse struct{ ValidationErrorJSONResponse }
+
+func (response ListActivity400JSONResponse) VisitListActivityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListActivity401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListActivity401JSONResponse) VisitListActivityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListActivity403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListActivity403JSONResponse) VisitListActivityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListActivity404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListActivity404JSONResponse) VisitListActivityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListActivity500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ListActivity500JSONResponse) VisitListActivityResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
@@ -3800,6 +4012,107 @@ func (response UnarchiveProduct500JSONResponse) VisitUnarchiveProductResponse(w 
 	return err
 }
 
+type SetWantedRequestObject struct {
+	ProductId ProductId `json:"productId"`
+	Body      *SetWantedJSONRequestBody
+}
+
+type SetWantedResponseObject interface {
+	VisitSetWantedResponse(w http.ResponseWriter) error
+}
+
+type SetWanted204Response struct {
+}
+
+func (response SetWanted204Response) VisitSetWantedResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetWanted400JSONResponse struct{ ValidationErrorJSONResponse }
+
+func (response SetWanted400JSONResponse) VisitSetWantedResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetWanted401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SetWanted401JSONResponse) VisitSetWantedResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetWanted403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SetWanted403JSONResponse) VisitSetWantedResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetWanted404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SetWanted404JSONResponse) VisitSetWantedResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetWanted409JSONResponse struct{ ConflictJSONResponse }
+
+func (response SetWanted409JSONResponse) VisitSetWantedResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetWanted500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SetWanted500JSONResponse) VisitSetWantedResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RegisterResidentRequestObject struct {
 	Body *RegisterResidentJSONRequestBody
 }
@@ -4022,6 +4335,9 @@ type StrictServerInterface interface {
 	// RenameHousehold 世帯名を変更する
 	// (PATCH /api/households/{householdId})
 	RenameHousehold(ctx context.Context, request RenameHouseholdRequestObject) (RenameHouseholdResponseObject, error)
+	// ListActivity 世帯の採用中の商品の補充・消費を新しい順に返す
+	// (GET /api/households/{householdId}/activity)
+	ListActivity(ctx context.Context, request ListActivityRequestObject) (ListActivityResponseObject, error)
 	// ListInvitations 有効な招待の一覧を返す
 	// (GET /api/households/{householdId}/invitations)
 	ListInvitations(ctx context.Context, request ListInvitationsRequestObject) (ListInvitationsResponseObject, error)
@@ -4085,6 +4401,9 @@ type StrictServerInterface interface {
 	// UnarchiveProduct アーカイブ済みの商品を復元する
 	// (POST /api/products/{productId}/unarchive)
 	UnarchiveProduct(ctx context.Context, request UnarchiveProductRequestObject) (UnarchiveProductResponseObject, error)
+	// SetWanted 商品の手動希望(買い物リストに載せる)を設定する
+	// (PUT /api/products/{productId}/wanted)
+	SetWanted(ctx context.Context, request SetWantedRequestObject) (SetWantedResponseObject, error)
 	// RegisterResident 居住者を登録する
 	// (POST /api/residents)
 	RegisterResident(ctx context.Context, request RegisterResidentRequestObject) (RegisterResidentResponseObject, error)
@@ -4311,6 +4630,32 @@ func (sh *strictHandler) RenameHousehold(ctx *gin.Context, householdId Household
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(RenameHouseholdResponseObject); ok {
 		if err := validResponse.VisitRenameHouseholdResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListActivity operation middleware
+func (sh *strictHandler) ListActivity(ctx *gin.Context, householdId HouseholdId) {
+	var request ListActivityRequestObject
+
+	request.HouseholdId = householdId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ListActivity(ctx, request.(ListActivityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListActivity")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListActivityResponseObject); ok {
+		if err := validResponse.VisitListActivityResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {
@@ -5019,6 +5364,50 @@ func (sh *strictHandler) UnarchiveProduct(ctx *gin.Context, productId ProductId)
 	}
 }
 
+// SetWanted operation middleware
+func (sh *strictHandler) SetWanted(ctx *gin.Context, productId ProductId) {
+	var request SetWantedRequestObject
+
+	request.ProductId = productId
+
+	var body SetWantedJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.SetWanted(ctx, request.(SetWantedRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetWanted")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(SetWantedResponseObject); ok {
+		if err := validResponse.VisitSetWantedResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // RegisterResident operation middleware
 func (sh *strictHandler) RegisterResident(ctx *gin.Context) {
 	var request RegisterResidentRequestObject
@@ -5132,61 +5521,66 @@ func (sh *strictHandler) GetSession(ctx *gin.Context) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"7F3bUxtH1v9XqP6+B/ursSVf8lUtb45zw4m9XrPePLhcW4OmQWNLM/JMDw5LqYoZBZtrzJLYjgO5OCEG",
+	"Q8CXkITYBv8xzUjiv9jqnrvUcxGgieLVGzB9OX3O75w+l+5mFOTkYkmWoIRU0DsKSrzCFyGCCv3tA1lT",
+	"YV4uCH0C+VWUQC8o8SgPOCDxRQh6Qd7XggMKvKGJChRAL1I0yAE1l4dFnnQdlJUij0Av0DSRtEQjJdJd",
+	"RYooDYFymQN90rCIeCTK0llZgCHT5cinqHmaxz0vD8MilFDoEopeg0QrECX0/6cBB4qiJBa1Iug94S5H",
+	"lBAcggqd96IiC1oufNqS+/1gfLsEVVGIWp/iNTjITGXSWS3JkgopNs7K0mBBzCHyc06WEJToj3ypVBBz",
+	"VI6Za6oskb95k/yvAgdBL/ifjIe6jPVVzbyrKLJiTSRANaeIJTII6AW1tV/NuYkjtQcv92aeV7cmsP4a",
+	"66tYf3wUlDnwnqwMiIIApfYTUl15vPdgDuszdPpPj1QXVy2ifOT0SQgqEl+wBmk7Sdj4BVde4cqceWt8",
+	"r7KCjRVceYwrrwgpF2T0nqxJQvupMJ/s1J89xPqMuf6lubiC9fsWh/CYjvUdrH+L9SfVyTHz2Tf00yPy",
+	"iTYgZF6WeA3lZUX8F0yB1PrqbH3lFSH19Xj9ke6nEFcmCC+NJ7jyM9Zndrdmq+s/EAr/wRdEgVKRklTN",
+	"8R/NqQUfDWVHU6nqnckhcVhEI+9KSBmhJBQKfx0EvVeip3MsIShzo6CkyCWoINFSZtsYgd7GD6KQwDY4",
+	"pma0+YMmiYhtlz1LdAXQQekYdo+r7hzywDWYQ009HIKbG14tcy6DPhJVxpqghBRneQgW1TgxBdlddmfk",
+	"FYUfaaLMGb2ZMg6cEYSzmorkor05XII3NMgi8RovMdlp7zn9SM5db9yUTp30b0rZ5k3pwGLyS6iBFvZq",
+	"5RKKW2mOR3xBHupDsNiXDGsH5EGypQbJSr7ms16/fStTmPBDpMfSJTKE3SGGSraKuHqRSEH8i45TD2tA",
+	"JlGyosAcsYChYLmh8RIS0Ui02E+wxK5A3rbN0exzp3C7sGh9R1RLBX7kAl+EocQKXpv4af2NWRO6G0+D",
+	"9tiuMpTIwq+AYXenopj1bawckGT0TwUOiSqCCv3DoOs5WR8HqbPAgZzj2XFAtL0ZH00+RYSqyg8lWJzt",
+	"tTvtWet7X+ElxA8U4CW5EFhRERYHoAI4MCzCm1BhEuKGKftWOWuW5Ig/b1HVBHYOFEecFUT1p21aU2nb",
+	"+NrjeySzuOkyhK3dbtCWfMEei+MU3Dd4JGmRupOML6H2zYslw1WmCQNKArkFYRqCczpQNFkhVtf9nlww",
+	"vqXGml7f8NHkXVQgUbcI5FwI8yQOzsXgHBHstJWwRcPL+QPiJLZBSazPDQsJBN5+oqLWJA9HaIWM2CuS",
+	"czlNUaBwBgVWJPAIHkMinbGpz7730vAN00dG2NqKUGIsjM8hud2CTCocFuU51zVp0Sdptx8CBwcJXcPw",
+	"b61RIQrMlFZzw+uiJMSB35Hrh6RtmUsRpjHQpDCgK+D8/GxmWoA0zoajvZAoJH9oc8dxVhRYKkBJVPPk",
+	"o+VJqVrRiupZjoszDns7cBKTLbglXoQfvRV4Q7OWdzEsG5AP5oNjTWdC70ss8kPwslJggmbfoXAL4a+K",
+	"eKTFctdmS7/VuLXkRjBPHhFIu8RECIYNFzslkhwtjpjjwOIOHEFSP0RIlIbU0L0rlag9aZQelKRPgXlq",
+	"F4gJUHJ5cRgKTLV1Uu6t71jiPnYqMckO1Rg2yTclqLhRQnT4RPqGyu3g/lyor9MPVVWUJU8KDTP7uBzp",
+	"ezntAorsmWRfxKtJvl+vxjE+QhH783KpJEpDFyAMbABqXlYQiXE5cJOXkB13S5DJd1cXguselBWY41X0",
+	"Dj+iJjVsNhlRbAqQXOb8Kd+ERqJFTyeZUaVM8EyqzTVPdwZkuQB5KTQBHNjZ7Sn9zIdQYEuQzMs2pCr5",
+	"lNyMWmKMM6L2oKGkNNsiWSOrK8g3AQfk60wEfUyXGaq7oczkwCfHhuRj9l//j/y5iWC7MzMTr8Kcpoho",
+	"pJ+wwJprAPIKVM5oKO/99p4DknMf/x3YFQxKBv3qgSaPUMkqg4jSoEzpFRExO8SSC5RzPWcu9hErBhXV",
+	"KpFkj584nqVOZQlKfEkEveDU8ezxU4Cj5U9KU4YviRk7k5txZTkEKasIo2iwS3wZ0A+JxbcTmYAL1MGv",
+	"2GXVGxpURry66o3WCtHsQQpikW5ZXkcBDvJaAYHek1mOsUvyn9iBWTYbE6ZdbSjYnsxmD61y1ZhAZhVL",
+	"lxZrm9/XfpmrfrNI5HQ6mw0b1SUz01hpo/1OxPcL1BBpp1PxnbzKcZkDbyUhL1jc9WsCRYlfB65cJQJQ",
+	"tWKRJzU6gI01bLzGlXVsPDXv3jI/17Exb87NmpOzWN/Yq6yYE7d2t8bqtzexvmzxDusPsDFNp2lGcmZg",
+	"5Ng1XsqMXuOlciisP5Ll61rJltbbI+d4KQTbwSMDVvkgObhTghq7AN7I1z8B2E5nT8f3cMv3KaDz3JkL",
+	"PVhfZoK0Nr68++qrRjAGc8hs8Ikq+sBr1kaMBPPdLGNEDx/sbt0zt55gfYMo2qPlN8i6OIcriIwaVomN",
+	"+frrL7D+gDp9ssoQ1FkF8gi6TLRVH6robVkYOXwh+TP/5XK50dCUm4By4vBpYIFkd3uxOjGH9bvYmMH6",
+	"txYfu1sXsAFlzDsMIig7Yv1SHxsn56GMVXoKaQpXXh1l2YjMqC8BUrYOGqJcvhmKlyDZgvxQbNitWKv0",
+	"mmT8JxatbamTgJxNB8jVhc3qvafmzgw1An8SFHfcnmhxzpybJY7a0mR1YTN8DwziO8PbJ4Yit0bnWNEh",
+	"YLxNIAsco2LhbPOlOX3X3WmOVO89pef7Pt377tbRLuT2bWn1jepnD2tfrOxurWN9w3bE9I36D4vm+Diu",
+	"vKz+OlF//hIb836GY33N2edj8dlQaA6FaJ+vXceitKGqzsLp4qQ59TvWV6vTC+bOeIMD2IVoS55mCC8T",
+	"uJl9qqpBT1odubf7c+Ep+6Y+zrAOwT94UX844zqnFve7AN4HgC3cGvMORxPu6T6bmRnNyQIsW9m6AkSw",
+	"GeuX4LB8/dDAzsU2b7g9wzC4py1yA8fMl55RXb6P9W+7UDoAlBxG3sX6QjI0FSA/TGHDNpUfkc+HGQXF",
+	"QWFvbMy8/eLNhcLp7F/iO7hXmlJ09aaxMekwP6Elsk9+Zka9M0wxtogc9zjvVILbaod8t9ESAu/Bkrl0",
+	"rwu81ICHKw/J/abKHL3rNB/AoS0LC4dcWI7mbJ6Xhmw82YeR08VUB7h93UzOf42O6Bvm9u/m5PPW00D+",
+	"E1mhMfZFp9FBtYhVXnYPRCTDYsMJt7aG7f6zbKwrkE7Ww84tWenmbmLpgIkli62JQ/bGC4sdGbOH3apM",
+	"OX53WMS6dPx625z6zg3e39w6dedZcl9FG+truztfY2MS61/Vpn+q3171sqvGvCOjFm17hhfkkptJDdMi",
+	"7yJsh2pQ803dztEeKxne1Z4/VntcRWnYS7BuvffwyBFTQgXyTlmGukb9VpOOrTx4Z0hZDsziivlirevA",
+	"pFEZs3jd5NU4GGSnbpmws28+HiBxG5+JbUfpy6abaT6dQg2u3MeVn3Dlc1z50X4ipmtBU0oR/0zPx0xa",
+	"eRbvZIG+4saW8aDNXJNFKdzLOCeL0v5TxmnCNjLlYd4xqB92/890BOsNBOqyY3LXHIkEN3b3CmFm1HtB",
+	"rZzxrspGOMT2Ux8tg9T3llu7XOHmV0gSOcKMzHZ9xaiu/9DNbKcGYft8jD5tn4/RN6p3n+7dvkOMqy2L",
+	"IITdGG7UfYyvnLFv/kVEc1aD/cZz3ruAyQok2PieZurXsLGEK91KSXp4ciOeJhHQA7COgz+D9YfYuI31",
+	"W1h/3JPtIZ4WiYlmsf4d1v99NAZvvjvikRaTtIIHRtvhG0z/ixX7NZWOwnahnRa0Lewa8w7nExhGeks/",
+	"vs7sIK5oXYM9ROOYTSXZ5Ku4de8THcx01r54aVbI9mveuYeNKau2TKYvaQwTd7lUkHnhUOETZu2KWgGJ",
+	"JV5BGXLB8pjAIz4InoZ3mRzku9cxB0SJp3W2mKv7RfZ7Z+lWmLtoTxft1F2o0GzLuhNNUY+hujhmLi3X",
+	"d170vHXiZOkT4in0nLv47vs9pDKxvYiNqdrCppVM3X39tbn+pdUvzoMIvBMTmkw977bqUKMceAyHlRhY",
+	"muzeNmiDf9t8sUDfMJ/9WF3fjL9hwMRj4BWkCJ/2ktPuDfVqnXi069Wm7dU6nE/g1ar2w0UUphoKO+3W",
+	"8MxRByI25CGmrq/xhhptc/bL3W1SQaguju1uf+Zin31GjYl9TYpNdl12mqSV7jJ3Hpvjla7RTLHGH0hu",
+	"Of9fwzsY40gkAaC8B4eYprQfIuvFog40n8GnlPaf8183N77qojftHK2+UZ2cNqfvmlsz1cWFI/Xnv2H9",
+	"09rkY1xZxcbv5B976Gv1V5PW9ZyjtCBgCSoIaudCRaTTaj0g57461x44Mh6YT/lAlrtA5mVE67/eOCey",
+	"no3vbt+pj/0R9xE7DY8OK+gFQ4tLIRjLWG9ERj6EcR52GL6yqeAr4Cr+geDqtJdY6rdXzYlbJGJ/uFJb",
+	"ehH1NoVqPa4ZmhJ6HyL7/c12PswUfOKT+XzXS5IrM37DlWVc+bk29Wt1fHrfEms3/2t3dui/t9pgku0/",
+	"xJNgVKgMO96PphRAL8iQf170nwEA",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

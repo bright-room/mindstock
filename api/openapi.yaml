@@ -753,6 +753,60 @@ paths:
           $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/products/{productId}/wanted:
+    put:
+      operationId: setWanted
+      summary: 商品の手動希望(買い物リストに載せる)を設定する
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WantedRequest'
+      responses:
+        '204':
+          description: 設定した
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/households/{householdId}/activity:
+    get:
+      operationId: listActivity
+      summary: 世帯の採用中の商品の補充・消費を新しい順に返す
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/HouseholdId'
+      responses:
+        '200':
+          description: 活動の一覧(新しい順)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityList'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/products/{productId}/archive:
     post:
       operationId: archiveProduct
@@ -1051,9 +1105,12 @@ components:
     StockStatus:
       type: string
       enum: [out, low, ok]
+    ShoppingNeed:
+      type: string
+      enum: [shortage, wanted, none]
     Stock:
       type: object
-      required: [product, quantity, status]
+      required: [product, quantity, status, wanted, need]
       properties:
         product:
           $ref: '#/components/schemas/Product'
@@ -1062,6 +1119,10 @@ components:
           format: int32
         status:
           $ref: '#/components/schemas/StockStatus'
+        wanted:
+          type: boolean
+        need:
+          $ref: '#/components/schemas/ShoppingNeed'
         forecastDays:
           type: integer
           format: int32
@@ -1122,6 +1183,39 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Movement'
+    ActivityEntry:
+      allOf:
+        - $ref: '#/components/schemas/Movement'
+        - type: object
+          required: [product]
+          properties:
+            product:
+              type: object
+              required: [id, name, unit]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
+                unit:
+                  type: string
+    ActivityList:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityEntry'
+    WantedRequest:
+      type: object
+      required: [wanted]
+      properties:
+        wanted:
+          type: boolean
+          # 欠落(既定値 false)と false を区別するためポインタにする。
+          x-go-type: '*bool'
     MoveRequest:
       type: object
       required: [quantity, occurredAt]

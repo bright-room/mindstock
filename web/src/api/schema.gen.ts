@@ -383,6 +383,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/products/{productId}/wanted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 商品の手動希望(買い物リストに載せる)を設定する */
+        put: operations["setWanted"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/{householdId}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 世帯の採用中の商品の補充・消費を新しい順に返す */
+        get: operations["listActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/products/{productId}/archive": {
         parameters: {
             query?: never;
@@ -524,11 +558,15 @@ export interface components {
         };
         /** @enum {string} */
         StockStatus: "out" | "low" | "ok";
+        /** @enum {string} */
+        ShoppingNeed: "shortage" | "wanted" | "none";
         Stock: {
             product: components["schemas"]["Product"];
             /** Format: int32 */
             quantity: number;
             status: components["schemas"]["StockStatus"];
+            wanted: boolean;
+            need: components["schemas"]["ShoppingNeed"];
             /** Format: int32 */
             forecastDays?: number;
         };
@@ -561,6 +599,20 @@ export interface components {
         };
         MovementList: {
             movements: components["schemas"]["Movement"][];
+        };
+        ActivityEntry: components["schemas"]["Movement"] & {
+            product: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                unit: string;
+            };
+        };
+        ActivityList: {
+            entries: components["schemas"]["ActivityEntry"][];
+        };
+        WantedRequest: {
+            wanted: boolean;
         };
         MoveRequest: {
             /** Format: int32 */
@@ -1410,6 +1462,63 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setWanted: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: components["parameters"]["ProductId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WantedRequest"];
+            };
+        };
+        responses: {
+            /** @description 設定した */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listActivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 活動の一覧(新しい順) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityList"];
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

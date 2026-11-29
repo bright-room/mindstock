@@ -48,6 +48,37 @@ func (h *Handler) ListMovements(ctx context.Context, req api.ListMovementsReques
 	return api.ListMovements200JSONResponse{Movements: out}, nil
 }
 
+func (h *Handler) ListActivity(ctx context.Context, req api.ListActivityRequestObject) (api.ListActivityResponseObject, error) {
+	me, err := RequireRegistered(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := h.stock.Activity(ctx, me.ID, dhousehold.ID(req.HouseholdId))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]api.ActivityEntry, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, toAPIActivity(r))
+	}
+	return api.ListActivity200JSONResponse{Entries: out}, nil
+}
+
+func (h *Handler) SetWanted(ctx context.Context, req api.SetWantedRequestObject) (api.SetWantedResponseObject, error) {
+	me, err := RequireRegistered(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// wanted が欠落しているとポインタが nil になる(false との区別のため)。
+	if req.Body == nil || req.Body.Wanted == nil {
+		return nil, fmt.Errorf("%w: wanted is required", domain.ErrValidation)
+	}
+	if err := h.stock.SetWanted(ctx, me.ID, dproduct.ID(req.ProductId), dstock.WantedOf(*req.Body.Wanted)); err != nil {
+		return nil, err
+	}
+	return api.SetWanted204Response{}, nil
+}
+
 func (h *Handler) Replenish(ctx context.Context, req api.ReplenishRequestObject) (api.ReplenishResponseObject, error) {
 	me, err := RequireRegistered(ctx)
 	if err != nil {
@@ -156,6 +187,8 @@ func toAPIStock(v appstock.StockView) api.Stock {
 		Product:  toAPIProduct(v.Product),
 		Quantity: v.Quantity.Int32(),
 		Status:   api.StockStatus(v.Status.String()),
+		Wanted:   v.Wanted.IsWanted(),
+		Need:     api.ShoppingNeed(v.Need.String()),
 	}
 	if d, ok := v.Forecast(); ok {
 		n := d.Int32()
@@ -182,5 +215,24 @@ func toAPIMovement(r appstock.HistoryRow) api.Movement {
 			Reason   string `json:"reason"`
 		}{Quantity: q.Int32(), Reason: reason.String()}
 	}
+	return out
+}
+
+// toAPIActivity は活動の 1 行を API 型に変換する。変動の写像は toAPIMovement に任せる。
+func toAPIActivity(r appstock.ActivityRow) api.ActivityEntry {
+	m := toAPIMovement(r.HistoryRow)
+	out := api.ActivityEntry{
+		Actor:             m.Actor,
+		Correction:        m.Correction,
+		EffectiveQuantity: m.EffectiveQuantity,
+		Id:                m.Id,
+		Kind:              m.Kind,
+		Note:              m.Note,
+		OccurredAt:        m.OccurredAt,
+		Quantity:          m.Quantity,
+	}
+	out.Product.Id = uuid.UUID(r.Product.ID)
+	out.Product.Name = r.Product.Name.String()
+	out.Product.Unit = r.Product.Unit.String()
 	return out
 }

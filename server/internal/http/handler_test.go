@@ -118,6 +118,7 @@ type services struct {
 	hrepo     *householdtest.Households
 	prepo     *producttest.Products
 	movements *stocktest.Movements
+	wanted    *stocktest.Wanted
 }
 
 func newServices(cat *producttest.Catalog) services {
@@ -128,6 +129,7 @@ func newServices(cat *producttest.Catalog) services {
 		hrepo:      hrepo,
 		prepo:      prepo,
 		movements:  stocktest.NewMovements(),
+		wanted:     stocktest.NewWanted(),
 		households: apphousehold.NewService(hrepo, householdtest.NewInvitations(), passTx{}),
 		catalog:    appcatalog.NewService(cat),
 		products:   appproduct.NewService(prepo, hrepo, cat, images, passTx{}),
@@ -139,7 +141,7 @@ func newEngineWith(repo *fakeRepo, s services) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	svc := appresident.NewService(repo, passTx{})
 	return NewRouter(RouterDeps{
-		API:  NewHandler(svc, s.households, s.catalog, s.products, appstock.NewService(s.prepo, s.movements, stocktest.NewWanted(), s.hrepo, repo, producttest.NewImages(), passTx{}, time.Now)),
+		API:  NewHandler(svc, s.households, s.catalog, s.products, appstock.NewService(s.prepo, s.movements, s.wanted, s.hrepo, repo, producttest.NewImages(), passTx{}, time.Now)),
 		Auth: Authenticate(fakeVerifier{}, svc),
 		SPA:  fstest.MapFS{},
 		// 本番(main.go)と同じ storage.MaxUploadBytes + 64 KiB。

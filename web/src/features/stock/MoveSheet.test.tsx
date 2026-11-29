@@ -29,6 +29,8 @@ function tea(quantity: number): Stock {
     },
     quantity,
     status: "ok",
+    wanted: false,
+    need: "none",
   };
 }
 

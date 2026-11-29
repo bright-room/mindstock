@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	dhousehold "github.com/bright-room/mindstock/server/internal/domain/household"
+	dproduct "github.com/bright-room/mindstock/server/internal/domain/product"
 	"github.com/bright-room/mindstock/server/internal/http/api"
 )
 
@@ -24,6 +25,7 @@ func (h householdEnv) addProduct(t *testing.T, hh api.Household, body string) ap
 	}
 	var p api.Product
 	decode(t, w, &p)
+	h.wanted.Add(dhousehold.ID(hh.Id), dproduct.ID(p.Id))
 	return p
 }
 
