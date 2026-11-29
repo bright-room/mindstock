@@ -118,3 +118,70 @@ func TestTx_Rollback(t *testing.T) {
 		t.Errorf("FindByID after rollback error = %v, want ErrNotFound", err)
 	}
 }
+
+func TestTx_NestedJoinsOuter(t *testing.T) {
+	ctx := context.Background()
+	gdb := dbtest.New(t)
+	repo := db.NewResidentRepository(gdb)
+	tx := db.Tx{DB: gdb}
+	a := newResident(t, "sub-a", "あ")
+	b := newResident(t, "sub-b", "い")
+	boom := errors.New("boom")
+	err := tx.InTx(ctx, func(ctx context.Context) error {
+		if err := repo.Create(ctx, a); err != nil {
+			return err
+		}
+		// 内側が成功しても、外側が失敗すれば内側の書き込みも巻き戻る(外側に参加している)
+		if err := tx.InTx(ctx, func(ctx context.Context) error { return repo.Create(ctx, b) }); err != nil {
+			return err
+		}
+		return boom
+	})
+	if !errors.Is(err, boom) {
+		t.Fatalf("InTx error = %v, want boom", err)
+	}
+	for _, r := range []resident.Resident{a, b} {
+		if _, err := repo.FindBySubject(ctx, r.Subject); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("FindBySubject(%s) error = %v, want ErrNotFound", r.Subject.String(), err)
+		}
+	}
+}
+
+func TestTx_NestedCommitsOnce(t *testing.T) {
+	ctx := context.Background()
+	gdb := dbtest.New(t)
+	repo := db.NewResidentRepository(gdb)
+	tx := db.Tx{DB: gdb}
+	a := newResident(t, "sub-a", "あ")
+	b := newResident(t, "sub-b", "い")
+	err := tx.InTx(ctx, func(ctx context.Context) error {
+		if err := repo.Create(ctx, a); err != nil {
+			return err
+		}
+		return tx.InTx(ctx, func(ctx context.Context) error { return repo.Create(ctx, b) })
+	})
+	if err != nil {
+		t.Fatalf("InTx: %v", err)
+	}
+	for _, r := range []resident.Resident{a, b} {
+		if _, err := repo.FindBySubject(ctx, r.Subject); err != nil {
+			t.Errorf("FindBySubject(%s): %v", r.Subject.String(), err)
+		}
+	}
+}
+
+func TestDBTest_TruncatesBetweenCalls(t *testing.T) {
+	ctx := context.Background()
+	gdb := dbtest.New(t)
+	if err := db.NewResidentRepository(gdb).Create(ctx, newResident(t, "sub-1", "たろう")); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	gdb = dbtest.New(t)
+	var n int64
+	if err := gdb.Table("residents").Count(&n).Error; err != nil {
+		t.Fatalf("count: %v", err)
+	}
+	if n != 0 {
+		t.Errorf("residents count = %d, want 0", n)
+	}
+}
