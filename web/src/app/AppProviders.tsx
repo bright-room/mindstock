@@ -2,17 +2,22 @@ import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { createContext, useContext, type ReactNode } from "react";
 import type { Api } from "../api/client";
 import type { Auth } from "./auth";
+import { noopEvents, type ConnectHouseholdEvents } from "./householdEvents";
 
-type AppContext = { api: Api; auth: Auth };
+type AppContext = { api: Api; auth: Auth; events: ConnectHouseholdEvents };
+
+// events は省略可。省略時は何も接続しない(テストや Storybook 向け)
+type AppContextProps = Omit<AppContext, "events"> & { events?: ConnectHouseholdEvents };
 
 const Context = createContext<AppContext | null>(null);
 
 export function AppContextProvider({
   api,
   auth,
+  events = noopEvents,
   children,
-}: AppContext & { children: ReactNode }) {
-  return <Context.Provider value={{ api, auth }}>{children}</Context.Provider>;
+}: AppContextProps & { children: ReactNode }) {
+  return <Context.Provider value={{ api, auth, events }}>{children}</Context.Provider>;
 }
 
 export function useApp(): AppContext {
@@ -26,12 +31,13 @@ export function useApp(): AppContext {
 export function AppProviders({
   api,
   auth,
+  events,
   queryClient,
   children,
-}: AppContext & { queryClient: QueryClient; children: ReactNode }) {
+}: AppContextProps & { queryClient: QueryClient; children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
-      <AppContextProvider api={api} auth={auth}>
+      <AppContextProvider api={api} auth={auth} events={events}>
         {children}
       </AppContextProvider>
     </QueryClientProvider>

@@ -1,0 +1,106 @@
+import { fetchEventSource } from "@microsoft/fetch-event-source";
+import type { components } from "../api/schema.gen";
+
+type ProductEventData = components["schemas"]["ProductEventData"];
+
+export type HouseholdEvent =
+  | { type: "stock.changed"; productId: string }
+  | { type: "product.changed"; productId: string }
+  | { type: "household.changed" }
+  | { type: "membership.revoked" };
+
+export type HouseholdEventHandlers = {
+  onEvent: (e: HouseholdEvent) => void;
+  onReconnect: () => void;
+};
+
+/** 世帯のイベントを購読する。戻り値の関数で切断する。 */
+export type ConnectHouseholdEvents = (
+  householdId: string,
+  handlers: HouseholdEventHandlers,
+) => () => void;
+
+const initialDelayMs = 1000;
+const maxDelayMs = 30000;
+
+/** 再接続までの待ち時間。1 秒から倍々で、上限は 30 秒。 */
+export function nextRetryDelay(previous: number | null): number {
+  if (previous === null) return initialDelayMs;
+  return Math.min(previous * 2, maxDelayMs);
+}
+
+/** 再試行せずに止めるためのエラー。 */
+class StopError extends Error {}
+/** サーバが正常に閉じたあと、再接続させるためのエラー。 */
+class RetryError extends Error {}
+
+function parseEvent(name: string, data: string): HouseholdEvent | null {
+  switch (name) {
+    case "stock.changed":
+    case "product.changed": {
+      const { productId } = JSON.parse(data) as ProductEventData;
+      return { type: name, productId };
+    }
+    case "household.changed":
+    case "membership.revoked":
+      return { type: name };
+    default:
+      return null;
+  }
+}
+
+export function createHouseholdEvents(
+  getToken: () => Promise<string | null>,
+  onUnauthorized: () => void,
+  fetchImpl: typeof fetch = (...args) => fetch(...args),
+): ConnectHouseholdEvents {
+  return (householdId, handlers) => {
+    const controller = new AbortController();
+    const url = `${window.location.origin}/api/households/${householdId}/events`;
+    let delay: number | null = null;
+    let connectedBefore = false;
+
+    // ライブラリは headers を最初の 1 回しか評価しないので、毎回ここでトークンを付ける
+    const fetchWithToken: typeof fetch = async (input, init) => {
+      const token = await getToken();
+      const headers = new Headers(init?.headers);
+      if (token !== null) headers.set("Authorization", `Bearer ${token}`);
+      return fetchImpl(input, { ...init, headers });
+    };
+
+    fetchEventSource(url, {
+      openWhenHidden: true,
+      fetch: fetchWithToken,
+      signal: controller.signal,
+      async onopen(res) {
+        if (res.status === 401) {
+          onUnauthorized();
+          throw new StopError("unauthorized");
+        }
+        if (!res.ok) throw new StopError(`status ${res.status}`);
+        delay = null;
+        if (connectedBefore) handlers.onReconnect();
+        connectedBefore = true;
+      },
+      onmessage(msg) {
+        const event = parseEvent(msg.event, msg.data);
+        if (event !== null) handlers.onEvent(event);
+      },
+      // サーバが正常に閉じるとライブラリは再接続しないので、投げて onerror 経由で再試行させる
+      onclose() {
+        throw new RetryError("closed");
+      },
+      onerror(err) {
+        if (err instanceof StopError) throw err;
+        delay = nextRetryDelay(delay);
+        return delay;
+      },
+    }).catch(() => {
+      // 止める用のエラーは、ここで握りつぶす(状態は呼び出し側に通知済み)
+    });
+
+    return () => controller.abort();
+  };
+}
+
+export const noopEvents: ConnectHouseholdEvents = () => () => {};
