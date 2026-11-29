@@ -1,0 +1,169 @@
+package product
+
+import (
+	"context"
+	"io"
+
+	"github.com/bright-room/mindstock/server/internal/app"
+	appcatalog "github.com/bright-room/mindstock/server/internal/app/catalog"
+	apphousehold "github.com/bright-room/mindstock/server/internal/app/household"
+	"github.com/bright-room/mindstock/server/internal/domain/barcode"
+	dcatalog "github.com/bright-room/mindstock/server/internal/domain/catalog"
+	dhousehold "github.com/bright-room/mindstock/server/internal/domain/household"
+	dproduct "github.com/bright-room/mindstock/server/internal/domain/product"
+	dresident "github.com/bright-room/mindstock/server/internal/domain/resident"
+)
+
+// View は画面に返す商品。画像があれば presigned URL を持つ。
+type View struct {
+	Product  dproduct.Product
+	imageURL dproduct.ImageURL
+	hasImage bool
+}
+
+// ImageURL は画像があるときだけ ok が true になる。
+func (v View) ImageURL() (dproduct.ImageURL, bool) {
+	return v.imageURL, v.hasImage
+}
+
+type Service struct {
+	products   Repository
+	households apphousehold.Repository
+	catalog    appcatalog.Repository
+	images     ImageStorage
+	tx         app.TxRunner
+}
+
+func NewService(products Repository, households apphousehold.Repository, catalog appcatalog.Repository, images ImageStorage, tx app.TxRunner) *Service {
+	return &Service{products: products, households: households, catalog: catalog, images: images, tx: tx}
+}
+
+// view は商品に画像 URL を添える。トランザクションの外で呼ぶ。
+func (s *Service) view(ctx context.Context, p dproduct.Product) (View, error) {
+	key, ok := p.Image.Key()
+	if !ok {
+		return View{Product: p}, nil
+	}
+	url, err := s.images.URL(ctx, key)
+	if err != nil {
+		return View{}, err
+	}
+	return View{Product: p, imageURL: url, hasImage: true}, nil
+}
+
+// authorize は世帯を読み、check(世帯集約の RequireXxx)で actor を判定する。
+func (s *Service) authorize(ctx context.Context, hid dhousehold.ID, check func(dhousehold.Household) error) error {
+	h, err := s.households.FindByID(ctx, hid)
+	if err != nil {
+		return err
+	}
+	return check(h)
+}
+
+// List は世帯の商品を作成順に返す。世帯のメンバーなら誰でも見られる。
+func (s *Service) List(ctx context.Context, actor dresident.ID, hid dhousehold.ID) ([]View, error) {
+	err := s.authorize(ctx, hid, func(h dhousehold.Household) error { return h.RequireMember(actor) })
+	if err != nil {
+		return nil, err
+	}
+	ps, err := s.products.ListByHousehold(ctx, hid)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]View, 0, len(ps))
+	for _, p := range ps {
+		v, err := s.view(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+func (s *Service) create(ctx context.Context, p dproduct.Product) (View, error) {
+	err := s.tx.InTx(ctx, func(ctx context.Context) error {
+		return s.products.Create(ctx, p)
+	})
+	if err != nil {
+		return View{}, err
+	}
+	return s.view(ctx, p)
+}
+
+// Adopt はカタログ商品を世帯の商品として採用する。
+func (s *Service) Adopt(ctx context.Context, actor dresident.ID, hid dhousehold.ID, item dcatalog.ItemID, unit dproduct.Unit, min dproduct.MinimumStock) (View, error) {
+	err := s.authorize(ctx, hid, func(h dhousehold.Household) error { return h.RequireCanEditStock(actor) })
+	if err != nil {
+		return View{}, err
+	}
+	it, err := s.catalog.FindByID(ctx, item)
+	if err != nil {
+		return View{}, err
+	}
+	return s.create(ctx, dproduct.Adopt(hid, it, unit, min))
+}
+
+// AddCustom はカタログに依らず独自の商品を追加する。
+func (s *Service) AddCustom(ctx context.Context, actor dresident.ID, hid dhousehold.ID, name dproduct.Name, bc barcode.Barcode, unit dproduct.Unit, min dproduct.MinimumStock) (View, error) {
+	err := s.authorize(ctx, hid, func(h dhousehold.Household) error { return h.RequireCanEditStock(actor) })
+	if err != nil {
+		return View{}, err
+	}
+	return s.create(ctx, dproduct.AddCustom(hid, name, bc, unit, min))
+}
+
+// requireMasterManager は商品が属する世帯で actor がマスタを管理できることを確認する。
+func (s *Service) requireMasterManager(ctx context.Context, actor dresident.ID, p dproduct.Product) error {
+	return s.authorize(ctx, p.HouseholdID, func(h dhousehold.Household) error { return h.RequireCanManageMaster(actor) })
+}
+
+// update は商品をロックして読み、認可のうえ fn で更新した結果を保存して返す。
+func (s *Service) update(ctx context.Context, actor dresident.ID, pid dproduct.ID, fn func(dproduct.Product) dproduct.Product) (View, error) {
+	var updated dproduct.Product
+	err := s.tx.InTx(ctx, func(ctx context.Context) error {
+		current, err := s.products.FindByIDForUpdate(ctx, pid)
+		if err != nil {
+			return err
+		}
+		if err := s.requireMasterManager(ctx, actor, current); err != nil {
+			return err
+		}
+		updated = fn(current)
+		return s.products.Save(ctx, updated)
+	})
+	if err != nil {
+		return View{}, err
+	}
+	return s.view(ctx, updated)
+}
+
+func (s *Service) ChangeSettings(ctx context.Context, actor dresident.ID, pid dproduct.ID, unit dproduct.Unit, min dproduct.MinimumStock) (View, error) {
+	return s.update(ctx, actor, pid, func(p dproduct.Product) dproduct.Product {
+		return p.ChangeSettings(unit, min)
+	})
+}
+
+// UploadImage は画像を保存して商品に紐づける。権限の無い人にストレージを使わせないよう、保存の前に認可する。
+func (s *Service) UploadImage(ctx context.Context, actor dresident.ID, pid dproduct.ID, raw io.Reader) (View, error) {
+	p, err := s.products.FindByID(ctx, pid)
+	if err != nil {
+		return View{}, err
+	}
+	if err := s.requireMasterManager(ctx, actor, p); err != nil {
+		return View{}, err
+	}
+	key, err := s.images.Store(ctx, raw)
+	if err != nil {
+		return View{}, err
+	}
+	return s.update(ctx, actor, pid, func(p dproduct.Product) dproduct.Product {
+		return p.ChangeImage(key)
+	})
+}
+
+func (s *Service) RemoveImage(ctx context.Context, actor dresident.ID, pid dproduct.ID) (View, error) {
+	return s.update(ctx, actor, pid, func(p dproduct.Product) dproduct.Product {
+		return p.RemoveImage()
+	})
+}
