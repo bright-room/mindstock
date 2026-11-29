@@ -7,10 +7,12 @@ type Props = {
   checked: boolean;
   onCheckedChange: (v: boolean) => void;
   label: string;
+  // true なら文言は見せず、アクセシブルネームだけに使う(隣に名前を出す行向け)
+  hideLabel?: boolean;
   className?: string;
 };
 
-export function Checkbox({ checked, onCheckedChange, label, className }: Props) {
+export function Checkbox({ checked, onCheckedChange, label, hideLabel = false, className }: Props) {
   const id = useId();
   return (
     <label
@@ -19,6 +21,7 @@ export function Checkbox({ checked, onCheckedChange, label, className }: Props) 
     >
       <Radix.Root
         id={id}
+        aria-label={hideLabel ? label : undefined}
         checked={checked}
         onCheckedChange={(v) => onCheckedChange(v === true)}
         className="flex size-6 shrink-0 items-center justify-center rounded-[8px] border-2 border-line bg-surface data-[state=checked]:border-primary data-[state=checked]:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink"
@@ -27,7 +30,7 @@ export function Checkbox({ checked, onCheckedChange, label, className }: Props) 
           <Check aria-hidden="true" className="size-4 text-ink" />
         </Radix.Indicator>
       </Radix.Root>
-      {label}
+      {hideLabel ? null : label}
     </label>
   );
 }

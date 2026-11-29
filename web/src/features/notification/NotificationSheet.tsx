@@ -1,8 +1,6 @@
-import Drawer from "@mui/material/Drawer";
-import List from "@mui/material/List";
-import ListItemButton from "@mui/material/ListItemButton";
-import ListItemText from "@mui/material/ListItemText";
-import Typography from "@mui/material/Typography";
+import { EmptyState } from "../../ui/EmptyState";
+import { ListGroup, ListRow } from "../../ui/ListGroup";
+import { Sheet } from "../../ui/Sheet";
 import { useStocks } from "../stock/useStocks";
 import { stockAlerts, type StockAlert } from "./alerts";
 
@@ -29,26 +27,31 @@ export function NotificationSheet({ open, householdId, onClose, onOpenProduct }:
   const alerts = stockAlerts(stocks.data ?? []);
 
   return (
-    <Drawer anchor="bottom" open={open} onClose={onClose}>
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-2 p-4">
-        <Typography variant="h6" component="h2">
-          お知らせ
-        </Typography>
-        <Typography variant="body2">在庫減少のお知らせ（将来は Web Push で端末に通知）</Typography>
-        <List>
-          {alerts.map((alert) => (
-            <ListItemButton
-              key={alert.stock.product.id}
-              onClick={() => {
-                onClose();
-                onOpenProduct(alert.stock.product.id);
-              }}
-            >
-              <ListItemText primary={alert.stock.product.name} secondary={alertText(alert)} />
-            </ListItemButton>
-          ))}
-        </List>
-      </div>
-    </Drawer>
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="お知らせ"
+      description="在庫減少のお知らせ（将来は Web Push で端末に通知）"
+    >
+      {alerts.length === 0 ? (
+        <EmptyState title="お知らせはありません" />
+      ) : (
+        <div className="rounded-card bg-ground p-2">
+          <ListGroup>
+            {alerts.map((alert) => (
+              <ListRow
+                key={alert.stock.product.id}
+                title={alert.stock.product.name}
+                subtitle={alertText(alert)}
+                onClick={() => {
+                  onClose();
+                  onOpenProduct(alert.stock.product.id);
+                }}
+              />
+            ))}
+          </ListGroup>
+        </div>
+      )}
+    </Sheet>
   );
 }

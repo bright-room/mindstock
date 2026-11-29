@@ -92,7 +92,9 @@ describe("AppShell", () => {
     await userEvent.click(within(nav).getByRole("button", { name: "お知らせ" }));
     expect(await screen.findByText(subtitle)).toBeTruthy();
 
-    await userEvent.click(within(nav).getByText("わたしの家"));
+    // Radix のシートは背面を pointer-events: none にするため、状態の持ち越しを見る目的で検査を外す
+    const behind = userEvent.setup({ pointerEventsCheck: 0 });
+    await behind.click(within(nav).getByText("わたしの家"));
     await userEvent.click(within(await screen.findByRole("dialog")).getByText("実家"));
     await waitFor(() => expect(screen.queryByText(subtitle)).toBeNull());
 

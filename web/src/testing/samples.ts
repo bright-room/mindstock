@@ -93,3 +93,17 @@ export const session: Schemas["SessionStatus"] = {
   status: "registered",
   resident: { id: "00000000-0000-4000-8000-0000000000a1", displayName: "たろう" },
 };
+
+function entry(id: number, movement: Schemas["Movement"], s: Schemas["Stock"]): Schemas["ActivityEntry"] {
+  return {
+    ...movement,
+    id,
+    product: { id: s.product.id, name: s.product.name, unit: s.product.unit },
+  };
+}
+
+export const activity: Schemas["ActivityEntry"][] = [
+  entry(13, movements[0], stocks[0]),
+  entry(12, movements[1], stocks[1]),
+  entry(11, movements[2], stocks[3]),
+];
