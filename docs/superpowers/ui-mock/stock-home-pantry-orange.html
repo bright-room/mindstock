@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>B' パントリーオレンジ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#A84A12}a:hover{color:#7A340B}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FAF6F2; color: #2A1A10; font-family: 'M PLUS Rounded 1c', system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+  <section style="background: #C25A1C; color: #FFFFFF; padding: 24px 20px 20px 20px; display: flex; flex-direction: column; gap: 16px; border-radius: 0 0 28px 28px">
+    <header style="display: flex; align-items: center; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <button style="all: unset; display: flex; align-items: center; gap: 4px; font-size: 13px; color: #FFE3CF">わが家
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+        </button>
+        <h1 style="margin: 0; font-size: 30px; font-weight: 800">在庫</h1>
+      </div>
+      <div style="display: flex; gap: 8px">
+        <button aria-label="お知らせ" style="all: unset; width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,0.16); display: flex; align-items: center; justify-content: center; position: relative">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.8" aria-hidden="true"><path d="M6 8a6 6 0 1112 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10 21h4"></path></svg>
+          <span style="position: absolute; top: 9px; right: 10px; width: 9px; height: 9px; border-radius: 50%; background: #FFD08A"></span>
+        </button>
+        <button aria-label="商品を追加" style="all: unset; width: 44px; height: 44px; border-radius: 50%; background: #FFFFFF; display: flex; align-items: center; justify-content: center">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C25A1C" stroke-width="2.6" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+        </button>
+      </div>
+    </header>
+    <button style="all: unset; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 20px; background: #FFFFFF; color: #2A1A10">
+      <span style="width: 48px; height: 48px; border-radius: 16px; background: #FFE0C2; color: #8A3A0B; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 800">3</span>
+      <span style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-size: 15px; font-weight: 700">点 買い物リストにあります</span>
+        <span style="font-size: 13px; color: #6B5446">切らし 1 ・ そろそろ 2</span>
+      </span>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#C25A1C" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+    </button>
+  </section>
+  <div style="flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 16px 20px 0 20px; overflow: hidden">
+    <label style="display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 16px; border-radius: 999px; background: #FFFFFF; border: 1.5px solid #EADBD0; color: #6B5446">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+      <input placeholder="在庫を検索" style="all: unset; flex: 1; font-size: 16px; color: #2A1A10">
+    </label>
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <span style="font-size: 14px; font-weight: 700">すべて <span style="color: #6B5446; font-weight: 500">6点</span></span>
+      <div style="display: flex; padding: 3px; border-radius: 999px; background: #F0E4DA">
+        <button aria-label="リスト表示" onClick="{{showList}}" style="{{listBtn}}">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
+        </button>
+        <button aria-label="グリッド表示" onClick="{{showGrid}}" style="{{gridBtn}}">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"></rect><rect x="13" y="4" width="7" height="7" rx="2"></rect><rect x="4" y="13" width="7" height="7" rx="2"></rect><rect x="13" y="13" width="7" height="7" rx="2"></rect></svg>
+        </button>
+      </div>
+    </div>
+    <sc-if value="{{isGrid}}" hint-placeholder-val="{{ true }}">
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+        <sc-for list="{{items}}" as="item" hint-placeholder-count="6">
+          <button style="all: unset; display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 20px; background: #FFFFFF; box-shadow: 0 1px 0 #EADBD0">
+            <span style="display: flex; align-items: center; justify-content: space-between">
+              <span style="width: 36px; height: 36px; border-radius: 12px; background: #FDEBDD; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #A84A12">{{item.initial}}</span>
+              <span style="{{item.chip}}">{{item.status}}</span>
+            </span>
+            <span style="font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{item.name}}</span>
+            <span style="display: flex; align-items: baseline; justify-content: space-between">
+              <span style="font-size: 20px; font-weight: 800">{{item.qty}}</span>
+              <span style="font-size: 11px; color: #6B5446">{{item.sub}}</span>
+            </span>
+          </button>
+        </sc-for>
+      </div>
+    </sc-if>
+    <sc-if value="{{isList}}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <sc-for list="{{items}}" as="item" hint-placeholder-count="6">
+          <button style="all: unset; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 18px; background: #FFFFFF; box-shadow: 0 1px 0 #EADBD0">
+            <span style="width: 40px; height: 40px; border-radius: 12px; background: #FDEBDD; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #A84A12">{{item.initial}}</span>
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+              <span style="font-size: 15px; font-weight: 700">{{item.name}}</span>
+              <span style="font-size: 12px; color: #6B5446">{{item.sub}}</span>
+            </span>
+            <span style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px">
+              <span style="font-size: 17px; font-weight: 800; white-space: nowrap">{{item.qty}}</span>
+              <span style="{{item.chip}}">{{item.status}}</span>
+            </span>
+          </button>
+        </sc-for>
+      </div>
+    </sc-if>
+  </div>
+  <nav aria-label="メイン" style="margin: 8px 20px 16px 20px; display: flex; justify-content: space-around; height: 60px; border-radius: 999px; background: #2A1A10">
+    <sc-for list="{{nav}}" as="n" hint-placeholder-count="4">
+      <button style="{{n.style}}">{{n.label}}</button>
+    </sc-for>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"view":{"editor":"enum","options":["grid","list"],"default":"grid"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var view = (this.state && this.state.view) || this.props.view || 'grid';
+    var b = 'font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; ';
+    var chip = { out: b + 'background: #D93A2B; color: #FFFFFF', low: b + 'background: #FFC46B; color: #2A1A10', ok: b + 'background: #FBE6D6; color: #8A3A0B' };
+    var label = { out: '切らし', low: 'そろそろ', ok: '十分' };
+    var rows = [
+      ['牛乳', '0本', 'out', '3日前に補充'],
+      ['トイレットペーパー', '2ロール', 'low', 'あと約5日'],
+      ['シャンプー', '1本', 'low', 'あと約9日'],
+      ['お米', '3kg', 'ok', 'あと約20日'],
+      ['洗濯洗剤', '2本', 'ok', '12日前に補充'],
+      ['ティッシュ', '5箱', 'ok', 'あと約30日']
+    ];
+    var items = rows.map(function (r) {
+      return { name: r[0], initial: r[0].slice(0, 1), qty: r[1], status: label[r[2]], chip: chip[r[2]], sub: r[3] };
+    });
+    var tb = 'all: unset; width: 40px; height: 32px; border-radius: 999px; display: flex; align-items: center; justify-content: center; cursor: pointer; ';
+    var on = tb + 'background: #FFFFFF; color: #A84A12; box-shadow: 0 1px 2px rgba(42,26,16,0.15)';
+    var off = tb + 'color: #6B5446';
+    var self = this;
+    var base = 'all: unset; display: flex; align-items: center; justify-content: center; height: 44px; margin-top: 8px; padding: 0 16px; border-radius: 999px; font-size: 13px; font-weight: 700; ';
+    var nav = [['在庫', true], ['買い物', false], ['履歴', false], ['設定', false]].map(function (n) {
+      return { label: n[0], style: base + (n[1] ? 'background: #E8833A; color: #2A1A10' : 'color: #F3DCCB') };
+    });
+    return {
+      items: items,
+      nav: nav,
+      isGrid: view === 'grid',
+      isList: view === 'list',
+      listBtn: view === 'list' ? on : off,
+      gridBtn: view === 'grid' ? on : off,
+      showList: function () { self.setState({ view: 'list' }); },
+      showGrid: function () { self.setState({ view: 'grid' }); }
+    };
+  }
+}
+</script>
+</body>
+</html>
