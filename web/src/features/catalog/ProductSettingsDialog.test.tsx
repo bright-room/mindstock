@@ -70,7 +70,7 @@ describe("ProductSettingsDialog", () => {
   });
 
   it("単位と最低在庫を変えて保存すると 1 回の PUT で送り、一覧キャッシュへ反映して閉じる", async () => {
-    const { put, onClose, queryClient } = setup();
+    const { put, onClose, queryClient, invalidate } = setup();
     await userEvent.click(screen.getByRole("button", { name: "本" }));
     const min = screen.getByLabelText("最低在庫");
     await userEvent.clear(min);
@@ -86,6 +86,7 @@ describe("ProductSettingsDialog", () => {
     expect(queryClient.getQueryData(["stocks", "h1"])).toEqual([
       { ...stockOf(1), product: { ...product, unit: "本", minimumStock: 3 } },
     ]);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["stocks", "h1"] });
   });
 
   it("開いたまま product が画像付きに差し替わるとプレビューが出て、入力中の単位は保たれる", async () => {

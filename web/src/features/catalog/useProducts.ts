@@ -95,7 +95,11 @@ export function useChangeProductSettings(
     },
     onSuccess: async (product) => {
       updateCache(product);
-      await queryClient.invalidateQueries({ queryKey: ["activity", householdId] });
+      // status / need は最低在庫からサーバで算出されるため、行の差し替えに加えて取り直す
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["stocks", householdId] }),
+        queryClient.invalidateQueries({ queryKey: ["activity", householdId] }),
+      ]);
     },
   });
 }
