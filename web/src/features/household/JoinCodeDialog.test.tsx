@@ -28,9 +28,9 @@ function joinButton(): HTMLButtonElement {
 
 describe("JoinCodeDialog", () => {
   it("小文字で入力すると大文字コードでプレビューを取り、世帯名と権限を出す", async () => {
-    const get = vi
-      .fn()
-      .mockResolvedValue({ data: { householdName: "わたしの家", role: "member" } });
+    const get = vi.fn().mockResolvedValue({
+      data: { householdName: "わたしの家", role: "member" },
+    });
     setup(get);
     await userEvent.type(screen.getByLabelText("招待コード"), "k7m2pq");
     expect(await screen.findByText("わたしの家")).toBeTruthy();
@@ -72,5 +72,25 @@ describe("JoinCodeDialog", () => {
     expect(post).toHaveBeenCalledWith("/api/invitations/{code}/join", {
       params: { path: { code: "K7M2PQ" } },
     });
+  });
+
+  it("閉じて開き直すと入力が空に戻る", async () => {
+    const get = vi.fn().mockResolvedValue({ data: { householdName: "実家", role: "member" } });
+    const api = { GET: get, POST: vi.fn() } as unknown as Api;
+    const tree = (open: boolean) => (
+      <QueryClientProvider client={client}>
+        <AppContextProvider api={api} auth={{} as Auth}>
+          <JoinCodeDialog open={open} onClose={vi.fn()} onJoined={vi.fn()} />
+        </AppContextProvider>
+      </QueryClientProvider>
+    );
+    const client = new QueryClient();
+    const { rerender } = render(tree(true));
+    await userEvent.type(screen.getByLabelText("招待コード"), "k7m2pq");
+    expect((screen.getByLabelText("招待コード") as HTMLInputElement).value).toBe("K7M2PQ");
+    rerender(tree(false));
+    await waitFor(() => expect(screen.queryByLabelText("招待コード")).toBeNull());
+    rerender(tree(true));
+    expect((screen.getByLabelText("招待コード") as HTMLInputElement).value).toBe("");
   });
 });

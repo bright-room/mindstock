@@ -10,7 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { CreateHouseholdDialog } from "./CreateHouseholdDialog";
 import { JoinCodeDialog } from "./JoinCodeDialog";
-import { useActiveHousehold, type Household } from "./activeHousehold";
+import { useActivateHousehold, useActiveHousehold, type Household } from "./activeHousehold";
 import { roleLabel } from "./roles";
 
 type Sub = "create" | "join" | null;
@@ -18,6 +18,7 @@ type Sub = "create" | "join" | null;
 export function HouseholdSwitcherDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
   const { households, active, setActive } = useActiveHousehold();
+  const activate = useActivateHousehold();
   const [sub, setSub] = useState<Sub>(null);
 
   const choose = (id: string) => {
@@ -26,7 +27,7 @@ export function HouseholdSwitcherDialog({ open, onClose }: { open: boolean; onCl
   };
 
   const finish = async (household: Household) => {
-    setActive(household.id);
+    activate(household);
     await queryClient.invalidateQueries({ queryKey: ["households"] });
     setSub(null);
     onClose();

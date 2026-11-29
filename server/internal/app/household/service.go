@@ -32,7 +32,10 @@ func NewService(households Repository, invitations InvitationRepository, tx app.
 // Create は actor をオーナーとする世帯を作成する。
 func (s *Service) Create(ctx context.Context, actor dresident.Resident, name dhousehold.Name) (dhousehold.Household, error) {
 	h := dhousehold.Create(name, actor)
-	if err := s.households.Create(ctx, h); err != nil {
+	err := s.tx.InTx(ctx, func(ctx context.Context) error {
+		return s.households.Create(ctx, h)
+	})
+	if err != nil {
 		return dhousehold.Household{}, err
 	}
 	return h, nil
@@ -183,6 +186,14 @@ func (s *Service) Join(ctx context.Context, actor dresident.Resident, code dhous
 		}
 		h, err := s.households.FindByIDForUpdate(ctx, inv.HouseholdID)
 		if err != nil {
+			return err
+		}
+		// 失効は世帯ロックを取ってから行われるので、ロック後に読み直して並行する失効を取りこぼさない。
+		inv, err = s.invitations.FindByCode(ctx, code)
+		if err != nil {
+			return err
+		}
+		if err := inv.RequireUsable(); err != nil {
 			return err
 		}
 		joined = h.Join(actor, inv.Role)

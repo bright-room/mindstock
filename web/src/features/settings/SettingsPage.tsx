@@ -21,7 +21,9 @@ import { RenameDialog } from "./RenameDialog";
 
 type OpenDialog = "displayName" | "householdName" | "switcher" | "leave" | "invite" | null;
 
-export function SettingsPage({ onSignedOut }: { onSignedOut: () => void }) {
+type Props = { onSignedOut: () => void; onBack: () => void };
+
+export function SettingsPage({ onSignedOut, onBack }: Props) {
   const { api, auth } = useApp();
   const queryClient = useQueryClient();
   const session = useSession();
@@ -38,6 +40,10 @@ export function SettingsPage({ onSignedOut }: { onSignedOut: () => void }) {
   const ownerMember = active.members.find((member) => isOwner(member.role));
   // 世帯一覧の再取得で除外されていれば undefined になり、ダイアログは閉じる
   const selectedMember = active.members.find((member) => member.residentId === memberId);
+  if (memberId !== null && selectedMember === undefined) {
+    // 除外されたメンバーが再参加しても、ダイアログが勝手に開き直らないようにする
+    setMemberId(null);
+  }
 
   const refreshHouseholds = () => queryClient.invalidateQueries({ queryKey: ["households"] });
 
@@ -78,7 +84,12 @@ export function SettingsPage({ onSignedOut }: { onSignedOut: () => void }) {
       });
     } catch (error) {
       await onHouseholdError(error);
-      showNotice("退出できませんでした");
+      // 404 は既に世帯の外にいる(除外済み・世帯削除済み)ので、退出できたのと同じ結果になる。
+      if (error instanceof ApiError && error.status === 404) {
+        showNotice("世帯から退出しました");
+      } else {
+        showNotice("退出できませんでした");
+      }
       return;
     }
     showNotice("世帯から退出しました");
@@ -87,9 +98,12 @@ export function SettingsPage({ onSignedOut }: { onSignedOut: () => void }) {
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-md flex-col gap-8 p-4">
-      <Typography variant="h5" component="h1">
-        設定
-      </Typography>
+      <div className="flex items-center justify-between">
+        <Typography variant="h5" component="h1">
+          設定
+        </Typography>
+        <Button onClick={onBack}>ホームへ</Button>
+      </div>
 
       <section className="flex flex-col gap-2">
         <Typography variant="h6" component="h2">
@@ -178,11 +192,7 @@ export function SettingsPage({ onSignedOut }: { onSignedOut: () => void }) {
         onSubmit={renameHousehold}
       />
       <HouseholdSwitcherDialog open={dialog === "switcher"} onClose={() => setDialog(null)} />
-      <InviteDialog
-        open={dialog === "invite"}
-        household={active}
-        onClose={() => setDialog(null)}
-      />
+      <InviteDialog open={dialog === "invite"} household={active} onClose={() => setDialog(null)} />
       {selectedMember !== undefined && (
         <MemberDialog
           open
@@ -194,7 +204,9 @@ export function SettingsPage({ onSignedOut }: { onSignedOut: () => void }) {
       <Dialog open={dialog === "leave"} onClose={() => setDialog(null)}>
         <DialogTitle>この世帯から退出</DialogTitle>
         <DialogContent>
-          <DialogContentText>この世帯から退出しますか? 在庫の共有が解除されます。</DialogContentText>
+          <DialogContentText>
+            この世帯から退出しますか? 在庫の共有が解除されます。
+          </DialogContentText>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setDialog(null)}>やめる</Button>

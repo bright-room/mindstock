@@ -4,17 +4,17 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { CreateHouseholdDialog } from "./CreateHouseholdDialog";
 import { JoinCodeDialog } from "./JoinCodeDialog";
-import { useActiveHousehold, type Household } from "./activeHousehold";
+import { useActivateHousehold, type Household } from "./activeHousehold";
 
 type Dialog = "create" | "join" | null;
 
 export function NeedHouseholdPage({ onReady }: { onReady: () => void }) {
   const queryClient = useQueryClient();
-  const { setActive } = useActiveHousehold();
+  const activate = useActivateHousehold();
   const [dialog, setDialog] = useState<Dialog>(null);
 
   const finish = async (household: Household) => {
-    setActive(household.id);
+    activate(household);
     await queryClient.invalidateQueries({ queryKey: ["households"] });
     onReady();
   };

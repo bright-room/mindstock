@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "../../api/client";
@@ -18,7 +18,12 @@ function setup() {
           data: {
             households: [
               { id: "h1", name: "わたしの家", myRole: "owner", members },
-              { id: "h2", name: "実家", myRole: "viewer", members: [...members, ...members] },
+              {
+                id: "h2",
+                name: "実家",
+                myRole: "viewer",
+                members: [...members, ...members],
+              },
             ],
           },
         }
@@ -51,5 +56,52 @@ describe("HouseholdSwitcherDialog", () => {
     setup();
     expect(await screen.findByText("新しい世帯をつくる(空の在庫から始めます)")).toBeTruthy();
     expect(screen.getByText("招待コードで参加(家族や同居人の世帯に加わる)")).toBeTruthy();
+  });
+
+  it("新規作成した世帯が一覧の再取得中も選択されたままになる", async () => {
+    localStorage.setItem("mindstock.active_household.v1", "h2");
+    const members = [{ residentId: "r1", displayName: "たろう", role: "owner" }];
+    const make = (id: string) => ({
+      id,
+      name: `${id}の家`,
+      myRole: "owner",
+      members,
+    });
+    let created = false;
+    let listCalls = 0;
+    const get = vi.fn().mockImplementation(async (path: string) => {
+      if (path !== "/api/households") {
+        return { data: { status: "registered" } };
+      }
+      listCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      return {
+        data: {
+          households: created ? [make("h1"), make("h2"), make("h3")] : [make("h1"), make("h2")],
+        },
+      };
+    });
+    const post = vi.fn().mockImplementation(async () => {
+      created = true;
+      return { data: make("h3") };
+    });
+    const api = { GET: get, POST: post } as unknown as Api;
+    const auth = {
+      getToken: vi.fn().mockResolvedValue("t"),
+    } as unknown as Auth;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AppContextProvider api={api} auth={auth}>
+          <HouseholdSwitcherDialog open onClose={vi.fn()} />
+        </AppContextProvider>
+      </QueryClientProvider>,
+    );
+    await screen.findByText("h2の家");
+    await userEvent.click(screen.getByText("新しい世帯をつくる(空の在庫から始めます)"));
+    await userEvent.type(await screen.findByLabelText("世帯名"), "x");
+    await userEvent.click(screen.getByRole("button", { name: "この世帯をつくる" }));
+    await waitFor(() => expect(listCalls).toBe(2));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(localStorage.getItem("mindstock.active_household.v1")).toBe("h3");
   });
 });

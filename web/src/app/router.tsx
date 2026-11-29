@@ -89,6 +89,7 @@ function SettingsRoutePage() {
   return (
     <SessionGate route="/">
       <SettingsPage
+        onBack={() => void navigate({ to: "/" })}
         onSignedOut={() => {
           // 別のユーザが同じタブでサインインしても前のユーザのデータが見えないよう、全て破棄する
           queryClient.clear();
@@ -154,7 +155,11 @@ function RootLayout() {
 }
 
 const rootRoute = createRootRoute({ component: RootLayout });
-const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: IndexPage });
+const indexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/",
+  component: IndexPage,
+});
 const welcomeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/welcome",

@@ -1,4 +1,4 @@
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 import type { components } from "../../api/schema.gen";
 import { useApp } from "../../app/AppProviders";
@@ -73,4 +73,17 @@ export function useActiveHousehold(): {
   }, [active, stored]);
 
   return { households, active, setActive: writeStored };
+}
+
+// 作成・参加した世帯を一覧キャッシュへ先に入れてから選択する。
+// 再取得が終わるまで一覧に無いと、pickActive が先頭へ倒れて保存 ID が書き換わってしまう。
+export function useActivateHousehold(): (household: Household) => void {
+  const queryClient = useQueryClient();
+  return (household) => {
+    queryClient.setQueryData<Household[]>(["households"], (old) => [
+      ...(old ?? []).filter((existing) => existing.id !== household.id),
+      household,
+    ]);
+    writeStored(household.id);
+  };
 }

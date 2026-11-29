@@ -30,9 +30,14 @@ function messageFor(error: unknown): string {
   return "招待コードを確認できませんでした";
 }
 
-type Props = { open: boolean; onClose: () => void; onJoined: (household: Household) => void };
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  onJoined: (household: Household) => void;
+};
 
-export function JoinCodeDialog({ open, onClose, onJoined }: Props) {
+// フォームは Dialog の子なので、閉じるたびに破棄され、開くたびに空から始まる。
+function JoinForm({ onClose, onJoined }: Omit<Props, "open">) {
   const { api } = useApp();
   const [input, setInput] = useState("");
   const code = normalizeCode(input);
@@ -77,7 +82,7 @@ export function JoinCodeDialog({ open, onClose, onJoined }: Props) {
   }
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
+    <>
       <DialogTitle>招待コードで参加</DialogTitle>
       <DialogContent className="flex flex-col gap-4">
         <Typography variant="body2">
@@ -114,6 +119,14 @@ export function JoinCodeDialog({ open, onClose, onJoined }: Props) {
           参加する
         </Button>
       </DialogActions>
+    </>
+  );
+}
+
+export function JoinCodeDialog({ open, onClose, onJoined }: Props) {
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
+      <JoinForm onClose={onClose} onJoined={onJoined} />
     </Dialog>
   );
 }

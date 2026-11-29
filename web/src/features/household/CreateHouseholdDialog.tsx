@@ -19,16 +19,23 @@ function isValid(name: string): boolean {
   return length >= 1 && length <= MAX_NAME_LENGTH;
 }
 
-type Props = { open: boolean; onClose: () => void; onCreated: (household: Household) => void };
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  onCreated: (household: Household) => void;
+};
 
-export function CreateHouseholdDialog({ open, onClose, onCreated }: Props) {
+// フォームは Dialog の子なので、閉じるたびに破棄され、開くたびに空から始まる。
+function CreateForm({ onClose, onCreated }: Omit<Props, "open">) {
   const { api } = useApp();
   const [name, setName] = useState("");
   const [failed, setFailed] = useState(false);
 
   const create = useMutation({
     mutationFn: async (householdName: string): Promise<Household> => {
-      const { data } = await api.POST("/api/households", { body: { name: householdName } });
+      const { data } = await api.POST("/api/households", {
+        body: { name: householdName },
+      });
       if (data === undefined) {
         throw new Error("empty response");
       }
@@ -49,34 +56,40 @@ export function CreateHouseholdDialog({ open, onClose, onCreated }: Props) {
   };
 
   return (
+    <form onSubmit={submit}>
+      <DialogTitle>世帯をつくる</DialogTitle>
+      <DialogContent className="flex flex-col gap-4">
+        <Typography variant="body2">
+          在庫を共有する単位です。あなたがオーナーになります。あとから家族を招待できます。
+        </Typography>
+        <TextField
+          label="世帯名"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          autoFocus
+          error={failed}
+          helperText={failed ? "世帯を作成できませんでした" : undefined}
+        />
+        <div className="flex flex-wrap gap-2">
+          {SUGGESTIONS.map((suggestion) => (
+            <Chip key={suggestion} label={suggestion} onClick={() => setName(suggestion)} />
+          ))}
+        </div>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>キャンセル</Button>
+        <Button type="submit" variant="contained" disabled={!isValid(name) || create.isPending}>
+          {create.isPending ? "作成中…" : "この世帯をつくる"}
+        </Button>
+      </DialogActions>
+    </form>
+  );
+}
+
+export function CreateHouseholdDialog({ open, onClose, onCreated }: Props) {
+  return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
-      <form onSubmit={submit}>
-        <DialogTitle>世帯をつくる</DialogTitle>
-        <DialogContent className="flex flex-col gap-4">
-          <Typography variant="body2">
-            在庫を共有する単位です。あなたがオーナーになります。あとから家族を招待できます。
-          </Typography>
-          <TextField
-            label="世帯名"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            autoFocus
-            error={failed}
-            helperText={failed ? "世帯を作成できませんでした" : undefined}
-          />
-          <div className="flex flex-wrap gap-2">
-            {SUGGESTIONS.map((suggestion) => (
-              <Chip key={suggestion} label={suggestion} onClick={() => setName(suggestion)} />
-            ))}
-          </div>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={onClose}>キャンセル</Button>
-          <Button type="submit" variant="contained" disabled={!isValid(name) || create.isPending}>
-            {create.isPending ? "作成中…" : "この世帯をつくる"}
-          </Button>
-        </DialogActions>
-      </form>
+      <CreateForm onClose={onClose} onCreated={onCreated} />
     </Dialog>
   );
 }

@@ -42,7 +42,10 @@ function setup(options: { myRole: string; me?: string; patch?: Mock; post?: Mock
       : {
           data: {
             status: "registered",
-            resident: { id: me, displayName: me === "r1" ? "たろう" : "はなこ" },
+            resident: {
+              id: me,
+              displayName: me === "r1" ? "たろう" : "はなこ",
+            },
           },
         },
   );
@@ -54,16 +57,17 @@ function setup(options: { myRole: string; me?: string; patch?: Mock; post?: Mock
     getToken: vi.fn().mockResolvedValue("t"),
   } as unknown as Auth;
   const onSignedOut = vi.fn();
+  const onBack = vi.fn();
   const queryClient = new QueryClient();
   const invalidate = vi.spyOn(queryClient, "invalidateQueries");
   render(
     <QueryClientProvider client={queryClient}>
       <AppContextProvider api={api} auth={auth}>
-        <SettingsPage onSignedOut={onSignedOut} />
+        <SettingsPage onSignedOut={onSignedOut} onBack={onBack} />
       </AppContextProvider>
     </QueryClientProvider>,
   );
-  return { patch, post, auth, onSignedOut, invalidate };
+  return { patch, post, auth, onSignedOut, onBack, invalidate };
 }
 
 describe("SettingsPage", () => {
@@ -132,7 +136,9 @@ describe("SettingsPage", () => {
     await userEvent.type(input, "ジロー");
     await userEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() =>
-      expect(patch).toHaveBeenCalledWith("/api/residents/me", { body: { displayName: "ジロー" } }),
+      expect(patch).toHaveBeenCalledWith("/api/residents/me", {
+        body: { displayName: "ジロー" },
+      }),
     );
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["session"] }));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["households"] });
@@ -158,6 +164,29 @@ describe("SettingsPage", () => {
     await userEvent.click(await screen.findByRole("button", { name: "この世帯から退出" }));
     await userEvent.click(screen.getByRole("button", { name: "退出する" }));
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["households"] }));
+  });
+
+  it("退出が 404 なら既に退出済みとして通知する", async () => {
+    const post = vi.fn().mockRejectedValue(new ApiError(404, "not_found", "gone"));
+    setup({ myRole: "viewer", me: "r2", post });
+    await userEvent.click(await screen.findByRole("button", { name: "この世帯から退出" }));
+    await userEvent.click(screen.getByRole("button", { name: "退出する" }));
+    await waitFor(() => expect(showNotice).toHaveBeenCalledWith("世帯から退出しました"));
+    expect(showNotice).not.toHaveBeenCalledWith("退出できませんでした");
+  });
+
+  it("退出が 404 以外で失敗したら失敗を通知する", async () => {
+    const post = vi.fn().mockRejectedValue(new ApiError(500, "internal", "boom"));
+    setup({ myRole: "viewer", me: "r2", post });
+    await userEvent.click(await screen.findByRole("button", { name: "この世帯から退出" }));
+    await userEvent.click(screen.getByRole("button", { name: "退出する" }));
+    await waitFor(() => expect(showNotice).toHaveBeenCalledWith("退出できませんでした"));
+  });
+
+  it("「ホームへ」で onBack を呼ぶ", async () => {
+    const { onBack } = setup({ myRole: "owner" });
+    await userEvent.click(await screen.findByRole("button", { name: "ホームへ" }));
+    expect(onBack).toHaveBeenCalled();
   });
 
   it("切り替えで別の世帯を選ぶと保存 ID が変わる", async () => {

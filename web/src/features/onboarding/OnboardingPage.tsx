@@ -7,7 +7,7 @@ import { useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import { useApp } from "../../app/AppProviders";
 import { showNotice } from "../../app/notice";
-import { useActiveHousehold, type Household } from "../household/activeHousehold";
+import { useActivateHousehold, type Household } from "../household/activeHousehold";
 
 const MAX_DISPLAY_NAME_LENGTH = 100;
 const MAX_HOUSEHOLD_NAME_LENGTH = 30;
@@ -34,14 +34,16 @@ type Props = { onFinished: (to: Destination) => void };
 export function OnboardingPage({ onFinished }: Props) {
   const { api } = useApp();
   const queryClient = useQueryClient();
-  const { setActive } = useActiveHousehold();
+  const activate = useActivateHousehold();
   const [step, setStep] = useState<Step>(1);
   const [displayName, setDisplayName] = useState("");
   const [householdName, setHouseholdName] = useState("");
 
   const finish = useMutation({
     mutationFn: async (): Promise<Destination> => {
-      await api.POST("/api/residents", { body: { displayName: displayName.trim() } });
+      await api.POST("/api/residents", {
+        body: { displayName: displayName.trim() },
+      });
       let destination: Destination = "/need-household";
       if (householdName.trim() !== "") {
         try {
@@ -52,7 +54,7 @@ export function OnboardingPage({ onFinished }: Props) {
           if (household === undefined) {
             throw new Error("empty response");
           }
-          setActive(household.id);
+          activate(household);
           destination = "/";
         } catch {
           // 登録は済んでいるので、世帯だけ後からつくってもらう。
