@@ -104,7 +104,7 @@ services:
 
   # compose up 時に Garage を宣言的にセットアップする(冪等)。
   # layout 設定 / bucket / 固定 dev アクセスキーを作成する。資格情報は固定値で
-  # application.yaml の external.storage デフォルトと一致するため、ファイル出力は不要。
+  # server/internal/config/config.go の STORAGE_* 既定値と一致するため、ファイル出力は不要。
   # dxflrs/garage は scratch イメージで shell を持たないため、alpine で
   # admin API(:3903)を curl 越しに叩く(zitadel-init と同じ方式)。
   garage-init:

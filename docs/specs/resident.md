@@ -6,11 +6,11 @@ resident は mindstock の利用者(居住者)を表すコンテキスト。提�
 
 1. **初回登録** — 外部 IdP(Zitadel)で認証されたが mindstock に未登録の利用者が、表示名を入力して居住者として登録される
 2. **表示名の変更** — 登録済みの居住者が自分の表示名を変更する
-3. **認証アイデンティティからの居住者解決** — WebSocket 接続時に JWT の `sub` から居住者を引き当て、接続のセッション状態(登録済み / 未登録)を決める
+3. **認証主体からの居住者解決** — リクエストごとに JWT の `sub` から居住者を引き当て、そのリクエストのセッション状態(登録済み / 未登録)を決める
 
-集約 `Resident` は `id + profile(displayName)` のみを持つ薄い構造で、状態遷移や計算といったドメインロジックは持たない。業務ルールは値オブジェクトの値域検証と、presentation 層のガード(登録済み / 未登録の分岐)に現れる。
+集約 `resident.Resident` は `ID` / `Subject` / `DisplayName` だけを持つ薄い構造で、状態遷移や計算といったドメインロジックはほとんど持たない(表示名を差し替える `Rename` のみ)。業務ルールは値オブジェクトの値域検証と、http 層のガード(登録済み / 未登録の分岐)に現れる。
 
-居住者は他コンテキストから広く参照される。世帯(household)のメンバーは `Resident` を composition で保持し、在庫変動(stock)は記録者を `ResidentId` で持つ。逆に resident から他コンテキストへの依存はない。
+居住者は他コンテキストから広く参照される。世帯(household)の集約は、メンバーとして `resident.Resident` を役割とともに保持する。在庫変動(stock)は記録者を `resident.ID` で持つ。逆に resident から他コンテキストへのドメイン上の依存はない(表示名変更の通知のため、app 層が所属世帯の一覧だけを参照する)。
 
 ## ユースケース
 
@@ -20,26 +20,27 @@ resident は mindstock の利用者(居住者)を表すコンテキスト。提�
 
 **基本フロー**
 
-1. 利用者が外部 IdP で認証を済ませ、取得した JWT で WebSocket `/api/rpc` に接続する
-2. サーバ(`MindstockAuthPlugin`)が JWT を検証し、`AuthIdentity(ZITADEL, AuthSubject(sub))` を組み立てる
-3. サーバが `ResidentRepository.findByAuth` で居住者を探すが見つからず、セッションを `MindstockSession.Unregistered` として保存する
-4. フロントエンドが `SessionRpcService.whoami()` を呼び、`SessionStatus.Unregistered` を受けてオンボーディング画面へ遷移する
-5. 利用者がオンボーディングのステップ(Welcome → Name → Household → Confirm)を進め、表示名を入力して確定する
-6. フロントエンドが入力文字列から `DisplayName` を生成する(この時点で trim と値域検証が走る)
-7. `ResidentRegisterRpcService.register(displayName)` が呼ばれる
-8. `ResidentRegisterController` が `allowUnregistered` ガードを通し、セッションが `Unregistered` であることを確認して `ResidentRegisterService.register(session.identity, displayName)` を呼ぶ
-9. `ResidentRegisterDataSource.registerResident` が 1 トランザクション内で `residents` / `resident_auth_identities` / `resident_display_names` に 1 行ずつ INSERT する。`ResidentId` はここで `ResidentId.create()`(UUIDv7)により採番される
-10. 採番済み `Resident` が `RpcResult.Ok` で返る
-11. フロントエンドが WebSocket を再接続する(`AuthFlow.onResidentRegistered`)。再接続後のセッションは `Registered` になる
-12. 続けて世帯名が入力されていれば世帯作成へ、空なら「世帯なし」状態へ遷移する(関連コンテキスト参照: household)
+1. 利用者が外部 IdP で認証を済ませ、取得したアクセストークン(JWT)を `Authorization: Bearer` に付けて `GET /api/session` を呼ぶ
+2. サーバ(`httpapi.Authenticate`)が JWT を検証し、`sub` から `resident.AuthSubject` を組み立てる
+3. サーバが `resident.Service.Resolve` で居住者を探すが `domain.ErrNotFound` になり、セッションを `Registered: false` として request context に載せる
+4. `GET /api/session` が `{"status": "unregistered"}` を返し、フロントエンドがオンボーディング画面(`/onboarding`)へ遷移する
+5. 利用者がオンボーディングの 4 ステップ(ようこそ → 表示名 → 世帯名 → 確認)を進め、表示名を入力して確定する。表示名の入力欄は trim 後 1〜100 文字でないと次へ進めない
+6. フロントエンドが `POST /api/residents` に `{"displayName": …}` を送る(送信前に前後の空白を除く)
+7. `Handler.RegisterResident` が `resident.NewDisplayName` で値を検証し、`resident.Service.Register(subject, name)` を呼ぶ。このエンドポイントは未登録セッションでも通る
+8. `Service.Register` が 1 トランザクション内で `FindBySubject` により未登録を確かめ、`resident.Register` で `resident.ID`(UUIDv7)を採番した居住者を作って `Repository.Create` する
+9. 採番済みの居住者が `201` と `Resident`(`id` / `displayName`)で返る
+10. 続けて世帯名が入力されていれば `POST /api/households` で世帯作成へ、空なら「世帯なし」(`/need-household`)へ遷移する(関連コンテキスト参照: household)。画面の振り分けのため、`session` と `households` のクエリを取り直す
+
+次のリクエストから、同じトークンでも `Resolve` が成功してセッションが登録済みになる。接続やトークンを取り直す手順は不要。
 
 **代替・例外フロー**
 
-- **6' 表示名が値域外**: フロントエンドで `IllegalArgumentException` を捕捉し、`RpcError.BadRequest("displayName", "invalid")` 相当のトーストを表示して送信しない(`OnboardingViewModel.submit`)
-- **8' セッションが `Registered`**: `RpcResult.Err(RpcError.Conflict("already registered"))` を返し、`ResidentRegisterService.register` は呼ばない
-- **8'' JWT の有効期限切れ**: `runGuarded` が現在時刻と `session.exp` を比較し、`RpcResult.Err(RpcError.Unauthorized("token expired"))` で短絡する
-- **11' 再接続失敗**: フロントエンドがトーストを表示し、送信中フラグを戻す(登録自体はサーバ側で完了している)
-- **2' JWT 検証失敗 / `sub` 欠落 / `exp` 欠落**: WebSocket ハンドシェイクの段階で HTTP 401 を返す
+- **5' / 7' 表示名が値域外**: フロントエンドは送信しない。サーバに届いた場合は `domain.ErrValidation` → `400`(`code: validation`)
+- **7'' 既に登録済み**: `Service.Register` が `domain.ErrConflict` を返し `409`(`code: conflict`)。フロントエンドは「すでに登録されています」と通知し、`session` を取り直してホームへ振り分け直す
+- **8' 同一 `sub` の同時登録**: 後から `Create` した側が一意制約違反になり、リポジトリが `domain.ErrConflict` に変換して `409` を返す
+- **10' 世帯作成に失敗**: 居住者の登録は済んでいるので、「世帯を作成できませんでした」と通知して世帯なし状態へ進む
+- **2' JWT 検証失敗 / `sub` 欠落 / `exp` 欠落 / Bearer 欠落**: `401`(`code: unauthorized`)
+- **3' 居住者の検索が `ErrNotFound` 以外で失敗**: 未登録とはみなさず `500` を返す
 
 ### UC2: 表示名を変更する
 
@@ -47,226 +48,204 @@ resident は mindstock の利用者(居住者)を表すコンテキスト。提�
 
 **基本フロー**
 
-1. 利用者が設定画面で新しい表示名を入力する
-2. `ResidentRegisterRpcService.rename(displayName)` が呼ばれる
-3. `ResidentRegisterController` が `requireRegistered` ガードで `residentId` を取り出し、`ResidentRegisterService.rename(residentId, displayName)` を呼ぶ
-4. `ResidentRegisterDataSource.appendDisplayName` が `resident_display_names` に 1 行 INSERT する(既存行は更新しない)
-5. `RpcResult.Ok(Unit)` が返る
-6. フロントエンドがローカル状態に新しい表示名を反映し、世帯情報を再取得してメンバー一覧の自分の表示名も更新する(`SettingsViewModel.renameDisplayName`)
+1. 利用者が設定画面の表示名変更ダイアログで新しい表示名を入力する
+2. フロントエンドが `PATCH /api/residents/me` に `{"displayName": …}` を送る
+3. `Handler.RenameMe` が `RequireRegistered` で操作者の居住者を取り出し、`resident.NewDisplayName` で検証して `resident.Service.Rename(id, name)` を呼ぶ
+4. `Service.Rename` が 1 トランザクション内で `FindByID` → `Resident.Rename` → `Repository.Save`(表示名の UPDATE)を行い、本人が所属する世帯の一覧を取得する
+5. コミット後、所属するすべての世帯に `app.HouseholdChanged` を publish する(SSE で `household.changed`。本人の別タブや他メンバーの画面のメンバー一覧が更新される)
+6. 更新後の `Resident` が `200` で返る
+7. フロントエンドが `session` と世帯一覧のクエリを取り直し、自分の表示名とメンバー一覧上の表示名を更新する
 
 **代替・例外フロー**
 
-- **3' セッションが `Unregistered`**: `RpcResult.Err(RpcError.Unauthorized("registration required"))`
-- **2' 表示名が値域外**: `DisplayName` の生成時点で `IllegalArgumentException`。RPC まで到達した場合は `runGuarded` が `RpcError.BadRequest("request", <例外メッセージ>)` に翻訳する
-- **5' 失敗時**: フロントエンドは `FailureHandler.onMutationFailure` により、`Unauthorized` なら再認証、それ以外はトースト表示
+- **3' セッションが未登録**: `403`(`code: not_registered`)
+- **3'' 表示名が値域外**: `domain.ErrValidation` → `400`(`code: validation`)
+- **4' 対象の居住者が存在しない**: `domain.ErrNotFound` → `404`
+- **2' トークンが無効**: `401`
 
-### UC3: 接続時に居住者を解決する
+### UC3: リクエストごとに居住者を解決する
 
-**アクター**: サーバ(`MindstockAuthPlugin`)。利用者の接続操作が契機
+**アクター**: サーバ(`httpapi.Authenticate` ミドルウェア)。利用者の API 呼び出しが契機
 
 **基本フロー**
 
-1. WebSocket ハンドシェイクの subprotocol から Bearer トークンを取り出す(`WsBearerTokenExtractor`)
-2. RSA256 / issuer / audience / leeway を指定した検証器で JWT を検証する
-3. `sub` と `exp` を取り出し、`AuthIdentity(AuthProvider.ZITADEL, AuthSubject(sub))` と接続単位のトレース ID(`callId`)を組み立てる
-4. `ResidentRepository.findByAuth(identity)` を `Dispatchers.IO` 上で呼ぶ(JDBC の blocking 呼び出しのため)
-5. 居住者が見つかれば `MindstockSession.Registered(identity, resident.id, exp, callId)`、`ResourceNotFoundException` なら `MindstockSession.Unregistered(identity, exp, callId)` を `call.attributes` に格納する
+1. `Authorization` ヘッダから Bearer トークンを取り出す(スキーム名は大文字小文字を区別しない)
+2. `auth.Verifier.Verify` が RS256 / issuer / audience / 有効期限を検証する(許容する時刻ずれは 30 秒)
+3. `sub` を取り出して `resident.NewAuthSubject` で `resident.AuthSubject` を作る
+4. `resident.Service.Resolve(subject)` が `Repository.FindBySubject` で居住者を引く
+5. 居住者が見つかれば `Session{Subject, Resident, Registered: true}`、`domain.ErrNotFound` なら `Session{Subject, Registered: false}` を request context に格納する(`httpapi.SessionFrom` で取り出す)
 
 **代替・例外フロー**
 
-- **1' トークンが取り出せない**: HTTP 401
-- **2' 検証失敗**: HTTP 401
-- **3' `sub` が null または空白 / `exp` が null**: HTTP 401
-- **4' `ResourceNotFoundException` 以外の例外(DB 障害等)**: 握り潰さず伝播させる。未登録へ降格させない(`MindstockAuthPluginTest` が検証)
+- **1' トークンが取り出せない(ヘッダ無し・Bearer 以外のスキーム・値が空)**: `401`
+- **2' 検証失敗**: `401`(`auth.ErrInvalidToken` は `domain.ErrUnauthenticated` をラップする)
+- **3' `sub` が空白のみ**: `401`
+- **4' `domain.ErrNotFound` 以外のエラー(DB 障害等)**: 握り潰さず `500`。未登録へ降格させない
 
-### UC4: 自分自身を照会する(whoami)
+セッションはリクエスト単位で、サーバ側に保持されない。居住者の登録・改名は次のリクエストから即座に反映される。
 
-**アクター**: 接続中の利用者(未登録でも可)
+### UC4: 自分自身を照会する(`GET /api/session`)
+
+**アクター**: 認証済みの利用者(未登録でも可)
 
 **基本フロー**
 
-1. フロントエンドが起動直後に `SessionRpcService.whoami()` を呼ぶ
-2. `SessionController` が `allowUnregistered` ガードを通す
-3. セッションが `Registered` なら `ResidentService.me(session.residentId)` で `Resident` を取得し `SessionStatus.Registered(resident)` を返す。`Unregistered` なら `SessionStatus.Unregistered` を返す
-4. フロントエンドが結果でホーム画面 / オンボーディング画面を分岐する
+1. フロントエンドが起動直後に、トークンがあれば `GET /api/session` を呼ぶ
+2. `Handler.GetSession` が request context のセッションを見る(追加の DB 参照はしない。`Authenticate` が解決済み)
+3. 登録済みなら `{"status": "registered", "resident": {"id", "displayName"}}`、未登録なら `{"status": "unregistered"}` を返す
+4. フロントエンドが結果でホーム / オンボーディング / 世帯なしを分岐する(`/` / `/onboarding` / `/need-household`)
 
-**代替・例外フロー**
+> UC4 は session コンテキストに属する。resident 側は `Authenticate` が解決した居住者を提供する立場。関連コンテキスト参照: session(認証)。
 
-- **3' `Registered` だが `findById` が見つけられない**: `ResourceNotFoundException` → `RpcError.NotFound`
+## API
 
-> UC4 の RPC は session コンテキストに属する。resident 側は `ResidentService.me` を提供する立場。関連コンテキスト参照: session(認証)。
+実装: `server/internal/http`(`handler.go` / `middleware.go` / `errors.go`)。定義: `api/openapi.yaml`。認証はすべて Bearer JWT。
 
-## RPC インターフェース
+| メソッド・パス | operationId | リクエスト | レスポンス | エラー |
+|---|---|---|---|---|
+| `POST /api/residents` | `registerResident` | `DisplayNameRequest {displayName}` | `201` `Resident {id, displayName}` | `400 validation`(表示名の値域違反)/ `401 unauthorized` / `409 conflict`(登録済み)/ `500 internal` |
+| `PATCH /api/residents/me` | `renameMe` | `DisplayNameRequest {displayName}` | `200` `Resident` | `400 validation` / `401 unauthorized` / `403 not_registered`(未登録)/ `404 not_found`(居住者が存在しない)/ `500 internal` |
 
-### `ResidentRegisterRpcService`
+- 認証主体も居住者 ID も引数には取らない。`sub` はトークンから、居住者 ID は `Authenticate` が解決したセッションから取る(他人になりすませない)
+- `POST /api/residents` は登録済みかどうかを `Service.Register` の中で判定する。未登録を要求する別のガードは無い
+- 居住者の読み取り専用エンドポイントは無い。自分の照会は `GET /api/session`(session コンテキスト)で、他人の表示名は世帯のメンバー一覧(household コンテキスト)経由で得る
+- 居住者の変更は SSE の `household.changed` を所属する全世帯へ発行する(改名のみ。登録では発行しない。登録時点では世帯に属さない)
 
-`rpc/src/commonMain/kotlin/net/brightroom/mindstock/rpc/resident/ResidentRegisterRpcService.kt`(`@Rpc`)
-実装: `ResidentRegisterController`(`backend/api/src/main/kotlin/net/brightroom/mindstock/presentation/rpc/resident/ResidentRegisterController.kt`)
+### 参考: 隣接コンテキストの関連エンドポイント
 
-| メソッド名 | リクエスト | レスポンス | 発生しうるエラー |
-|---|---|---|---|
-| `register` | `displayName: DisplayName` | `RpcResult<Resident, RpcError>` | `Conflict("already registered")`(セッションが `Registered`)/ `BadRequest`(表示名の値域違反)/ `Unauthorized("token expired")` / `Internal`(上記以外の例外) |
-| `rename` | `displayName: DisplayName` | `RpcResult<Unit, RpcError>` | `Unauthorized("registration required")`(セッションが `Unregistered`)/ `BadRequest`(表示名の値域違反)/ `Unauthorized("token expired")` / `Internal` |
-
-- ガード: `register` は `allowUnregistered`、`rename` は `requireRegistered`
-- 認証アイデンティティと居住者 ID はいずれも引数に取らず、接続時のセッションから取る
-- resident コンテキストに読み取り専用の RPC service は存在しない。居住者の参照は `SessionRpcService.whoami()`(session コンテキスト)経由
-
-### 参考: 隣接コンテキストの関連メソッド
-
-| service | メソッド | 関連 |
+| メソッド・パス | operationId | 関連 |
 |---|---|---|
-| `SessionRpcService` | `whoami()` | `SessionStatus.Registered(resident: Resident)` として `Resident` を返す。関連コンテキスト参照: session(認証) |
+| `GET /api/session` | `getSession` | `SessionStatus {status, resident?}` として居住者を返す。関連コンテキスト参照: session(認証) |
 
 ## データモデル
 
-### 集約: `Resident`
+### 集約: `resident.Resident`
 
-`domain/src/commonMain/kotlin/net/brightroom/mindstock/domain/model/resident/Resident.kt`
+`server/internal/domain/resident/resident.go`
 
 ```
 Resident
-├── id: ResidentId
-└── profile: ResidentProfile
-    └── displayName: DisplayName
+├── ID: resident.ID(UUIDv7)
+├── Subject: resident.AuthSubject
+└── DisplayName: resident.DisplayName
 ```
 
-- `@Serializable data class`。操作メソッドを持たない(表示名の変更は Repository への追記として行われ、集約にメソッドは無い)
-- `createdAt` は集約に持たない(インフラメタとして `residents.created_at` にのみ存在)
+- 値型の struct。操作は `Register(subject, name)`(新規の居住者を作る関数)と `Rename(name)`(表示名を差し替えた新しい `Resident` を返す)
+- 認証プロバイダの区別は持たない(IdP は Zitadel のみ。認証プロバイダ・認証アイデンティティ・プロフィールといった中間の型は設けない)
+- 作成日時・更新日時は集約に持たない(DB の `created_at` / `updated_at` にのみ存在)
 
 ### 値オブジェクト
 
 | 型 | 実体 | 不変条件 | 違反時 |
 |---|---|---|---|
-| `ResidentId` | `Uuid` | なし。`create()` が UUIDv7 を生成 | — |
-| `DisplayName` | `String` | 生成時に trim。trim 後 1〜100 文字(`MAX_LENGTH = 100`) | `IllegalArgumentException("DisplayName must be 1..100 chars after trim")` |
-| `AuthSubject` | `String` | 空白のみを禁止(`isNotBlank`) | `IllegalArgumentException("AuthSubject must not be blank")` |
-| `AuthProvider` | enum | `ZITADEL` の 1 値のみ | — |
-| `AuthIdentity` | `provider + subject` の data class | なし(構成要素の不変条件に委ねる) | — |
-| `ResidentProfile` | `displayName` の data class | なし | — |
+| `resident.ID` | `uuid.UUID` | なし。`NewID()` が UUIDv7 を生成。`ParseID` で文字列から復元 | `ParseID` は不正な文字列で `domain.ErrValidation` |
+| `resident.DisplayName` | `string` | 生成時に前後の空白を除く。除いた後 1〜100 文字(`utf8.RuneCountInString` で数える) | `domain.ErrValidation`(`display name must be 1-100 characters`) |
+| `resident.AuthSubject` | `string` | 前後の空白を除いた結果が空でない | `domain.ErrValidation`(`auth subject must not be blank`) |
 
-`DisplayName` はコンストラクタが `private` で、`companion object` の `operator fun invoke(raw: String)` が `raw.trim()` を渡して生成する。したがって `DisplayName("  たろう  ")` は `"たろう"` になる。
+`DisplayName` と `AuthSubject` は構造体のフィールドが非公開で、`NewDisplayName` / `NewAuthSubject` 経由でのみ作れる。したがって `NewDisplayName("  たろう  ")` は `"たろう"` になる。文字数は Unicode のコードポイント(rune)単位で数えるため、絵文字を含む名前も 100 文字として扱われる。
 
-### DB テーブル(Exposed 定義 / `V1__init.sql`)
+### DB テーブル(GORM モデル `residentRow` / `infra/db/resident.go`、`AutoMigrate`)
 
-#### `residents`(`ResidentsTable`)
+#### `residents`
 
 | カラム | 型 | 制約 |
 |---|---|---|
 | `id` | `uuid` | PRIMARY KEY |
-| `created_at` | `TIMESTAMP` | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
+| `auth_subject` | `text` | NOT NULL, UNIQUE INDEX |
+| `display_name` | `text` | NOT NULL |
+| `created_at` | `timestamptz` | GORM が登録時に設定 |
+| `updated_at` | `timestamptz` | GORM が更新時に設定 |
 
-#### `resident_auth_identities`(`ResidentAuthIdentitiesTable`)
+- UNIQUE `auth_subject` — 1 つの認証主体は高々 1 居住者。違反は `gorm.ErrDuplicatedKey`(`TranslateError: true`)として検出し、`domain.ErrConflict` に変換する
+- 表示名は上書き(UPDATE)で保存する。履歴は残さない(履歴を読み出す経路が無かったため、追記のみの履歴にはしない)
+- 文字数の上限は DB には持たせず、`DisplayName` の検証のみで守る
 
-| カラム | 型 | 制約 |
-|---|---|---|
-| `id` | `BIGSERIAL` | PRIMARY KEY |
-| `resident_id` | `uuid` | NOT NULL, FK → `residents(id)` ON DELETE RESTRICT |
-| `provider` | `VARCHAR(20)` | NOT NULL(`AuthProvider` の名前を格納) |
-| `subject` | `VARCHAR(255)` | NOT NULL |
-| `linked_at` | `TIMESTAMP` | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
+### 現在値の解決
 
-- UNIQUE `(provider, subject)` — 1 つの認証アイデンティティは高々 1 居住者
-- INDEX `(resident_id)`
-- テーブル構造上は 1 居住者に複数の認証アイデンティティを紐づけられるが、追加リンクを行う機能は実装されていない
-
-#### `resident_display_names`(`ResidentDisplayNamesTable`)
-
-| カラム | 型 | 制約 |
-|---|---|---|
-| `id` | `BIGSERIAL` | PRIMARY KEY |
-| `resident_id` | `uuid` | NOT NULL, FK → `residents(id)` ON DELETE RESTRICT |
-| `display_name` | `VARCHAR(100)` | NOT NULL |
-| `recorded_at` | `TIMESTAMP` | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
-
-- INDEX `(resident_id, id)`
-- append-only。現在の表示名は「同一 `resident_id` の中で `id` が最大の行」
-
-### 現在値の解決(Hydration)
-
-`ResidentHydration.kt` の `latestResidentDisplayNames()` が、`rowNumber().over().partitionBy(resident_id).orderBy(id DESC)` を付けたサブクエリ(alias `latest_display_names`)を組み立て、`ResidentDataSource` がそれを `residents` と INNER JOIN したうえで `rn = 1` で絞る。
+`ResidentRepository.FindBySubject` / `FindByID` が `residents` を 1 行引いて `toDomain()` で `Resident` に復元する。復元時にも `NewAuthSubject` / `NewDisplayName` を通すため、DB の値が不正なら `corrupt resident` エラー(`500`)になる。
 
 ### application 層インターフェース
 
-| interface | メソッド | 説明 |
-|---|---|---|
-| `ResidentRepository` | `findByAuth(authIdentity): Resident` | 認証アイデンティティで解決。未登録なら `ResourceNotFoundException` |
-| `ResidentRepository` | `findById(id): Resident` | ID で解決。不在なら `ResourceNotFoundException` |
-| `ResidentRegisterRepository` | `registerResident(authIdentity, displayName): Resident` | 3 テーブルへ INSERT し、採番済み `Resident` を返す |
-| `ResidentRegisterRepository` | `appendDisplayName(residentId, displayName)` | `resident_display_names` へ 1 行追記(register / rename 兼用) |
+`server/internal/app/resident/repository.go`
 
-| service | メソッド | 説明 |
-|---|---|---|
-| `ResidentService` | `me(actor: ResidentId): Resident` | `findById` へ素通し |
-| `ResidentRegisterService` | `register(authIdentity, displayName): Resident` | `registerResident` へ素通し |
-| `ResidentRegisterService` | `rename(actor, displayName)` | `appendDisplayName` へ素通し |
+| メソッド | 説明 |
+|---|---|
+| `FindBySubject(ctx, subject) (Resident, error)` | 認証主体で解決。未登録なら `domain.ErrNotFound` |
+| `FindByID(ctx, id) (Resident, error)` | ID で解決。不在なら `domain.ErrNotFound` |
+| `ListByIDs(ctx, ids) ([]Resident, error)` | 重複 ID を 1 件にまとめて返す。1 件でも不在なら `domain.ErrNotFound`。空なら空 |
+| `Create(ctx, r) error` | 登録。`auth_subject` の重複は `domain.ErrConflict` |
+| `Save(ctx, r) error` | 表示名を更新。対象が無ければ `domain.ErrNotFound` |
 
-いずれの Service も orchestration のみで判定・分岐を持たない。
+`server/internal/app/resident/service.go` の `Service`
+
+| メソッド | 説明 |
+|---|---|
+| `Resolve(ctx, subject)` | `FindBySubject` へ素通し。未登録は `domain.ErrNotFound` のまま返す |
+| `Register(ctx, subject, name)` | トランザクション内で未登録を確認し、`resident.Register` で作って `Create`。登録済みなら `domain.ErrConflict`、検索が `ErrNotFound` 以外で失敗したらそのエラー |
+| `Rename(ctx, id, name)` | トランザクション内で `FindByID` → `Rename` → `Save` → 所属世帯の取得。コミット後に各世帯へ `app.HouseholdChanged` を publish |
+
+`Service` は `app.TxRunner` と `app.Publisher` を依存に持ち、所属世帯の取得のために household の `Repository.ListByMember` を使う。
 
 ### 他コンテキストからの参照
 
 | 参照元 | 用途 |
 |---|---|
-| `HouseholdRegisterService.register` / `join` | `residentRepository.findById(actor)` で世帯主 / 参加者の `Resident` を取得(関連コンテキスト参照: household) |
-| `StockRegisterService`(3 箇所) | `residentRepository.findById(actor)` で在庫変動の記録者を取得(関連コンテキスト参照: stock) |
-| `JoinHouseholdScenario` | `residentService.me(actor)` で参加者を取得(関連コンテキスト参照: household) |
-| `MindstockAuthPlugin` | `residentRepository.findByAuth(identity)` でセッション状態を決定(関連コンテキスト参照: session) |
+| household の集約・`HouseholdRepository` | メンバーとして `resident.Resident` を保持し、読み出し時に `residents` を JOIN して表示名を得る(関連コンテキスト参照: household) |
+| stock の `Service` | 在庫変動の記録者として `resident.ID` を持ち、履歴・活動の表示名は `ListByIDs` で居住者から引く(関連コンテキスト参照: inventory) |
+| household の `Repository.ListByMember` | 表示名変更の通知先(所属世帯)を引くため、居住者の `Service.Rename` が使う |
+| `httpapi.Authenticate` | `resident.Service.Resolve` でセッション状態を決定(関連コンテキスト参照: session) |
 
 ## エラー・例外
 
-### ドメイン例外
+### ドメインエラー
 
-| 例外 | 発生条件 | 発生箇所 |
+`server/internal/domain` のセンチネルエラー。`fmt.Errorf("%w: …")` でラップして返す。
+
+| エラー | 発生条件 | 発生箇所 |
 |---|---|---|
-| `IllegalArgumentException` | 表示名が trim 後 1〜100 文字の範囲外 | `DisplayName` の `init` |
-| `IllegalArgumentException` | 認証サブジェクトが空白のみ | `AuthSubject` の `init` |
-| `ResourceNotFoundException` | 認証アイデンティティに対応する居住者が無い(= 未登録) | `ResidentDataSource.findByAuth`。メッセージ: `"resident not found for auth: ${provider}"` |
-| `ResourceNotFoundException` | 指定 ID の居住者が無い | `ResidentDataSource.hydrate`。メッセージ: `"resident not found: $id"` |
+| `domain.ErrValidation` | 表示名が除去後 1〜100 文字の範囲外 | `resident.NewDisplayName` |
+| `domain.ErrValidation` | 認証主体が空白のみ | `resident.NewAuthSubject` |
+| `domain.ErrValidation` | 居住者 ID の文字列が UUID でない | `resident.ParseID` |
+| `domain.ErrNotFound` | 認証主体 / ID に対応する居住者が無い | `ResidentRepository.FindBySubject` / `FindByID` / `ListByIDs` / `Save` |
+| `domain.ErrConflict` | 登録済みの認証主体で `Register` した、または `auth_subject` が重複した | `Service.Register` / `ResidentRepository.Create` |
 
-resident コンテキスト専用の例外クラスは定義されていない。
+resident コンテキスト専用のエラー型は定義されていない。
 
-### RPC エラーへの翻訳
+### HTTP ステータスへの変換
 
-`SessionGuard.runGuarded` が例外を `RpcError` に翻訳する。resident に関係するものは次のとおり。
+`httpapi.WriteError`(`errors.go` の `classify`)がエラーをレスポンス `{"code", "message"}` に変換する。resident に関係するものは次のとおり。
 
-| 例外・条件 | `RpcError` |
-|---|---|
-| `Clock.System.now() > session.exp` | `Unauthorized("token expired")` |
-| セッションが `Unregistered` かつ `requireRegistered` | `Unauthorized("registration required")` |
-| `IllegalArgumentException` | `BadRequest(field = "request", reason = <例外メッセージ>)` |
-| `ResourceNotFoundException` | `NotFound(message = <例外メッセージ>)` |
-| その他の `Throwable` | `Internal("unexpected server error")`(構造化ログに `call_id` / `auth_subject` / `resident_id` を記録) |
-
-Controller が直接返すもの:
-
-| 条件 | `RpcError` |
-|---|---|
-| `register` をセッション `Registered` で呼んだ | `Conflict("already registered")` |
+| エラー | ステータス | `code` |
+|---|---|---|
+| `domain.ErrValidation`(リクエスト本文の不正な JSON を含む) | 400 | `validation` |
+| 未登録セッションで登録必須の操作(`errNotRegistered`) | 403 | `not_registered` |
+| `domain.ErrNotFound` | 404 | `not_found` |
+| `domain.ErrConflict` | 409 | `conflict` |
+| `domain.ErrUnauthenticated`(`auth.ErrInvalidToken` を含む) | 401 | `unauthorized` |
+| その他 | 500 | `internal`(メッセージは `internal error` 固定。原因はログにだけ出す) |
 
 ### フロントエンドでの扱い
 
-`ResidentRepository`(`frontend/.../feature/resident/data/ResidentRepository.kt`)が `RpcResult` を `RpcOutcome`(`Success` / `Failure`)に変換して ViewModel に返す。ViewModel 側の扱いは次のとおり。
-
-- `OnboardingViewModel.submit`: `register` 失敗時、`Unauthorized` なら再認証、それ以外はトースト。表示名の生成失敗は送信前に捕捉してトースト
-- `SettingsViewModel.renameDisplayName`: `FailureHandler.onMutationFailure` に委譲(`Unauthorized` → 再認証、それ以外 → トースト)
+- オンボーディング(`web/src/features/onboarding/OnboardingPage.tsx`): 登録失敗時、`409` なら「すでに登録されています」、それ以外は「登録に失敗しました」と通知する。`409` では `session` を取り直す
+- 設定画面の表示名変更(`web/src/features/settings/SettingsPage.tsx`): 成功後に `session` と世帯一覧を取り直す
+- `401` は `createApi` の `onUnauthorized` がウェルカム画面へ遷移させる(関連コンテキスト参照: session)
 
 ## 制約事項・要確認
 
 ### 実装されていない機能
 
-- **居住者の削除・退会**: RPC も Service も存在しない。参照する行の外部キーがすべて `ON DELETE RESTRICT` のため、DB 上も削除できない
-- **認証アイデンティティの追加リンク・付け替え**: テーブル構造は 1 居住者に複数のアイデンティティを許すが、登録時に 1 件挿入する経路しかない
-- **表示名以外のプロフィール項目**: `ResidentProfile` は `displayName` のみ
-- **表示名履歴の参照**: append-only で記録しているが、過去の表示名を読み出す経路(read model / RPC)は存在しない
-- **他人の居住者情報の直接照会**: `ResidentRepository.findById` は他コンテキストの Service から呼ばれるのみで、RPC としては公開されていない。世帯メンバーの表示名は household の集約経由で取得する
+- **居住者の削除・退会**: API も Service も存在しない
+- **認証主体の追加リンク・付け替え**: 1 居住者に 1 つの `auth_subject` のみ。登録時に 1 件挿入する経路しかない
+- **表示名以外のプロフィール項目**: `Resident` は表示名のみ
+- **表示名履歴の保持・参照**: 上書きで保存し、過去の表示名は残さない
+- **他人の居住者情報の直接照会**: 居住者単体を返すエンドポイントは無い。世帯メンバーの表示名は household のメンバー一覧経由で取得する
+
+### 後続で対応する(フェーズ 2 申し送り)
+
+- **居住者の削除機能を入れる前に直す**: 世帯メンバー一覧の取得が居住者行との INNER JOIN で、居住者行の無いメンバーが落ちる。落ちたのが世帯主だと世帯主の取り違えが起きる。居住者の削除を実装する際に必ず直す
 
 ### 要確認
 
-- **(要確認: 同時 register の競合)** 同一 `(provider, subject)` に対して `register` が同時に 2 回走った場合、`resident_auth_identities` のユニーク制約違反が起きる。これに対応する専用のドメイン例外は定義されておらず、`SessionGuard` の翻訳マップにも該当エントリが無いため `RpcError.Internal` に落ちる。意図的な割り切りか、未対応かはコードから読み取れない
-- **(要確認: `findByAuth` の例外メッセージ)** `"resident not found for auth: ${authIdentity.provider}"` は provider しか含まず subject を出さない。PII / 機密配慮の意図と読めるが、コード上に根拠の記述はない
-- **(要確認: 登録時に読み戻さない)** `ResidentRegisterDataSource.registerResident` は INSERT 後に DB から読み戻さず、メモリ上で `Resident` を組み立てて返す。プロジェクト規約(`backend-software-architecture.md`)の「INSERT 後は RETURNING 相当で読み戻して domain object を返す」から外れており、意図的な例外か見落としか判断できない
-- **(要確認: `Resident` が rename メソッドを持たない)** ドメイン規約は「操作メソッドは新インスタンスを返す」「ビジネスロジックは domain に」としているが、表示名変更は集約のメソッドを経由せず Repository へ直接 append される。表示名変更に不変条件が無い(値域は `DisplayName` が担保する)ための割り切りと読めるが、明記はない
-- **(要確認: 表示名の一意性)** 同名の居住者を許すかどうかは DB 制約・ドメイン検証のどちらにも現れていない。制約が無いという事実から「許す」と読んだが、要件として明示されているかは不明
-- **(要確認: `rename` の対象が常に本人)** 世帯主が他メンバーの表示名を変更するといった要件は現状存在しない。将来必要になった場合、`rename` のシグネチャ変更が必要になる
-- **(要確認: `whoami` が返す `Resident` の鮮度)** `SessionController.whoami` は毎回 `ResidentService.me` で DB を引くが、`MindstockSession` の `residentId` は接続時に固定される。表示名変更後も同一接続で `whoami` を呼べば最新値が返る一方、`MindstockSession` 自体は更新されない。実害があるかは他コンテキストの利用状況次第
-- **(要確認: `DisplayName` の 100 文字と DB の `VARCHAR(100)`)** ドメインの `MAX_LENGTH = 100` と DB のカラム長は一致しているが、マルチバイト文字における「文字数」の解釈が Kotlin の `String.length`(UTF-16 コードユニット数)と PostgreSQL の `VARCHAR(n)`(文字数)で異なる。サロゲートペア(絵文字等)を含む表示名で、ドメイン検証を通過しても DB 挿入で失敗する可能性がある。テストでは検証されていない
+- **(要確認: 表示名の一意性)** 同名の居住者を許すかどうかは DB 制約・ドメイン検証のどちらにも現れていない。制約が無いという事実から「許す」と読んだ
+- **(要確認: `rename` の対象が常に本人)** 世帯主が他メンバーの表示名を変更するといった要件は現状存在しない。必要になったら API の形を変える
+- **(要確認: 登録直後の世帯作成)** オンボーディングは「居住者の登録」と「世帯の作成」を別の API 呼び出しで順に行うため、登録だけ成功して世帯作成が失敗することがある(その場合は世帯なし状態へ進み、後から作る)。2 つを 1 つの操作にまとめる要件があるかは不明

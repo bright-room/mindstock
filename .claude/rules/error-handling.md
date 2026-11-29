@@ -1,110 +1,70 @@
 ---
 paths:
-  - "**/*.kt"
+  - "server/**/*.go"
 ---
 
 # Error Handling
 
-mindstock の例外設計と nullable 利用ルール。全層に適用。
+`server/` のエラー設計と「不在」の表し方。全層に適用する。
 
 ## Rule
 
-### nullable 戻り値原則禁止
+### 「nil かつエラー無し」を返さない
 
-- すべての公開 API(Repository / Service / Scenario / Controller / Domain / Infrastructure)で **戻り値・パラメータの `T?` は原則禁止**
-- 「不在」が意味を持つ状況は **例外 or sealed 型** で表現する
-- 空 List は別概念。「件数 0 が正常」なら例外不要、**空のファーストクラスコレクション** を返せばよい
-- どうしても nullable を返したい場合は **必ず事前にユーザに「なぜ nullable が必要か」を提示して承認を得る**。勝手に `T?` を導入しない
+- 単一値の検索は `(T, error)` を返す。見つからなければ `domain.ErrNotFound` を `%w` で包んだエラーを返す(`fmt.Errorf("%w: household", domain.ErrNotFound)`)。
+- domain / app の公開 API で「nil の `*T`、エラーも nil」という返し方をしない。有無は値オブジェクトのゼロ値・種類か `(T, bool)` で表す(`server-domain.md`)。
+- 一覧は 0 件なら空のスライスを返す。エラーにしない。
+- どうしても nil を「不在」の意味で返したい場合は、**事前にユーザに理由を示して承認を得る**。勝手に導入しない。
+- 生成コードの API 型(`http/api`)と `infra/db` の `xxxRow` の `*string` 等は、JSON / DB の NULL を写すためのものなので対象外。
 
-### 単一値の不在
+### ドメインエラー
 
-`domain/exception/ResourceNotFoundException(reason: String)` を throw。
+`domain/errors.go` の 5 種を `%w` で包んで使う。新しい種類を勝手に増やさない。
 
-- message には何が見つからなかったかを書く: `"household not found: $id"`
+| エラー | 使う場面 |
+|---|---|
+| `domain.ErrValidation` | 値オブジェクトの検証失敗、リクエストの形式不正 |
+| `domain.ErrNotFound` | 対象が無い。**世帯のメンバーでない人からの操作も NotFound**(世帯の存在を漏らさない) |
+| `domain.ErrForbidden` | メンバーだが役割の権限が足りない |
+| `domain.ErrConflict` | 状態と矛盾する操作(在庫不足、アーカイブ済み、一意制約違反、失効した招待) |
+| `domain.ErrUnauthenticated` | トークンが無い・不正 |
 
-### Value Object の値域違反
+- `infra` は DB のエラーをドメインエラーに包み直す(`gorm.ErrRecordNotFound` → `ErrNotFound`、`gorm.ErrDuplicatedKey` → `ErrConflict`)。
+- Service はエラーを `return err` で素通しする。catch して別のエラーに詰め替えない。
+- 例外: 業務上の分岐に使う場合は `errors.Is` で見てよい(`resident.Service.Register` は `ErrNotFound` なら新規登録へ進み、それ以外は返す)。
+- データ破損のように 404 にしてはいけないエラーは `%v` で包み、`ErrNotFound` が外に漏れないようにする(`stock.Service.historyRows` の実行者解決)。
 
-stdlib `IllegalArgumentException`(`init { require(...) }` で throw)。Domain VO の値域 / 集約の不変条件違反は IAE で表現する。IAE では意味が歪む箇所(「アーカイブ済み商品の在庫変動」「OWNER が自分自身を revoke」等)のみ、その時に専用例外を定義する。
+### HTTP への変換
 
-### Service / Scenario は素通し
+- ドメインエラーから HTTP への変換は `server/internal/http/errors.go` の `WriteError`(`classify`)1 か所だけで行う。handler・Service でステータスを決めない。
+- レスポンスは `{ code, message }`(`api.Error`)で統一する。
 
-Repository が throw した例外を **Service / Scenario が catch して再投げするような書き方をしない**。Repository の戻り値の null チェックも Service / Scenario で書かない(不在は infrastructure 側が例外で表現する)。例外はそのまま上の層に伝播させる。
+| エラー | ステータス | `code` |
+|---|---|---|
+| `domain.ErrValidation` | 400 | `validation`(`message` に理由を出す) |
+| 未登録(`errNotRegistered`) | 403 | `not_registered` |
+| `domain.ErrForbidden` | 403 | `forbidden` |
+| `domain.ErrNotFound` | 404 | `not_found` |
+| `domain.ErrConflict` | 409 | `conflict` |
+| `domain.ErrUnauthenticated` | 401 | `unauthorized` |
+| それ以外 | 500 | `internal`(`message` は固定。原因はログにだけ出す) |
 
-### 素通し原則の許容例外
-
-「Repository の例外を catch して詰め替えない」が原則だが、以下は **catch が設計上の意味を持つ** ため許容する:
-
-- **不在を別戦略のトリガーにする catch**: 不在(`ResourceNotFoundException`)を「次の手段に切り替える合図」として使う場合。例: `CatalogService.lookupByJan`(`backend/core/.../application/service/catalog/CatalogService.kt`)は master 不在を catch して外部 API へフォールバックし、得た結果を cache する。これは「例外の握り潰し」ではなく「不在 → 別経路」という業務フローなので可。
-
-  ```kotlin
-  fun lookupByJan(jan: Jan): CatalogItem =
-      try {
-          catalogRepository.findByJan(jan)
-      } catch (e: ResourceNotFoundException) {
-          val received = externalProductRepository.findByJan(jan)  // 不在 → 外部から受信
-          catalogRegisterRepository.register(received)             // cache
-          received
-      }
-  ```
-
-- **configuration 層(認証 plugin 等)での例外吸収**: `configuration/auth/MindstockAuthPlugin` のような Ktor plugin は presentation/application の外側の glue であり、例外を `RpcError` でなく HTTP ステータス / ハンドシェイク拒否 / ログで処理してよい。`runGuarded` の翻訳マップ(`backend-rpc-and-transactions.md` 参照)は RPC method 内の話で、configuration 層には適用されない。
-
-- **`private fun` の nullable 戻り値(クラス内 sentinel 用途)**: 公開 API の `T?` は禁止だが、同一クラス内に閉じた `private fun` が「見つからなければ次へ」の内部制御に nullable を使うのは可(型シグネチャが外に漏れない)。公開境界(`internal`/`public`)に nullable を出す場合のみ事前承認が要る。
+- 400 以外は `message` を固定文言にし、内部のエラー文を返さない。
+- 未登録の判定は `errNotRegistered`(`http` 内の非公開)で表し、`ErrForbidden` より先に判定する。
 
 ## Why
 
-- Nullable は「呼び出し側で必ず分岐すべき情報」を型から消す。例外 or sealed 型なら、不在の意味と理由が型シグネチャに現れて無視できなくなる
-- `Service.findById(id): T?` は Repository の null をそのまま転送しているだけで application 層としての契約を放棄している
-- Service / Scenario で catch して再投げを繰り返すと、例外型が層ごとに増えて追跡しづらい。素通しで上層に流せば、例外は infrastructure / domain で発生したそのままの形で扱える
+- 「nil かつエラー無し」は呼び出し側が分岐し忘れても型が教えてくれない。エラーで返せば無視できず、不在の理由も残る。
+- 非メンバーを 404 にするのは、他人の世帯の ID が存在するかどうかを推測させないため。
+- 変換を 1 か所に集めると、ステータスと `code` の対応が API 全体で揃い、新しいエラーの扱いもそこを見れば分かる。
+- Service で詰め替えると、エラーの種類が層ごとに増えて追えなくなる。
 
 ## How to apply
 
-### ✅ 例外で不在を表現
-
-```kotlin
-// infrastructure (DataSource)
-internal fun findById(id: StockId): Stock {
-    return StockTable.selectAll()
-        .where { StockTable.id eq id() }
-        .singleOrNull()
-        ?.toStock()
-        ?: throw ResourceNotFoundException("stock not found: $id")
-}
-
-// Service は素通し(null チェックしない、catch しない)
-class StockService(private val repo: StockRepository) {
-    fun get(id: StockId): Stock = repo.findById(id)
-}
-```
-
-### ✅ 空はファーストクラスコレクションで
-
-```kotlin
-fun findByHousehold(id: HouseholdId): Stocks =
-    Stocks(StockTable.selectAll().where { /* ... */ }.map { it.toStock() })
-// 空でも Stocks(emptyList()) を返す。throw しない、null を返さない
-```
-
-### ❌ nullable 戻り値
-
-```kotlin
-// アンチパターン
-fun findById(id: StockId): Stock? = /* ... */
-// → 呼び出し側で stock ?: throw NotFoundException(...) が散らかる
-```
-
-### ❌ Service / Scenario で素通しせず再 catch
-
-```kotlin
-// アンチパターン: Repository の null を Service で別の例外に詰め替えている
-class StockService(private val repo: StockRepository) {
-    fun get(id: StockId): Stock = repo.findById(id)
-        ?: throw ResourceNotFoundException("stock not found: $id")  // ← infra で投げる
-}
-```
+✅ `return product.Product{}, fmt.Errorf("%w: product", domain.ErrNotFound)` / Service は `if err != nil { return err }`
+❌ `func FindByID(...) (*Product, error)` で `nil, nil` を返す / handler で `c.JSON(404, ...)` を直接書く / Service で `ErrNotFound` を `ErrConflict` に詰め替える。
 
 ## 関連
 
-- spec: [docs/superpowers/specs/2026-05-30-coding-conventions-design.md](../../docs/superpowers/specs/2026-05-30-coding-conventions-design.md)
-- rule: [backend-software-architecture](backend-software-architecture.md) — 層責務との関係
-- rule: [backend-rpc-and-transactions](backend-rpc-and-transactions.md) — トランザクション境界(DataSource 自前)の詳細
+- spec: [docs/superpowers/specs/2026-11-29-go-react-full-replace-design.md](../../docs/superpowers/specs/2026-11-29-go-react-full-replace-design.md) §6.3・§6.4
+- rule: [server-architecture](server-architecture.md) / [server-domain](server-domain.md) / [server-http-api](server-http-api.md)

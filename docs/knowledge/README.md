@@ -12,7 +12,7 @@ koto の `--context` にはドメイン名をそのまま使う想定:
 |---|---|---|
 | [resident.md](resident.md) | `resident` | 居住者(プロフィール・認証アイデンティティ) |
 | [household.md](household.md) | `household` | 世帯(メンバー・役割・招待) |
-| [catalog.md](catalog.md) | `catalog` | 商品カタログ(検索・JAN 照会・外部 API 連携) |
+| [catalog.md](catalog.md) | `catalog` | 商品カタログ(検索・JAN 照会) |
 | [inventory.md](inventory.md) | `inventory` | 在庫(商品・在庫変動・買い物リスト・数量) |
 | [barcode.md](barcode.md) | `barcode` | バーコード(JAN 等の規格・スキャン) |
 | [session.md](session.md) | `session` | セッション・認証(Zitadel OIDC) |
@@ -21,8 +21,7 @@ koto の `--context` にはドメイン名をそのまま使う想定:
 
 ```bash
 cd ~/dev/ghq/github.com/kukv/koto
-docker compose up -d --build
-pnpm install && pnpm build
+# koto の README に従って起動・ビルドしておく
 
 MINDSTOCK=~/dev/ghq/github.com/bright-room/mindstock
 pnpm run import --context resident  "$MINDSTOCK/docs/knowledge/resident.md"
@@ -43,13 +42,13 @@ pnpm run review list   # 抽出された draft をレビュー・承認
 
 | 見出し | koto の型 | 備考 |
 |---|---|---|
-| `## 用語集` | `term` | 1 概念 = 1 見出し。定義・別名・関連用語・実装クラス |
+| `## 用語集` | `term` | 1 概念 = 1 見出し。定義・別名・関連用語 |
 | `## 業務イベント` | `event` | koto の定型見出し(概要 / アクター / 対象 / 事前条件 / 事後条件 / 取消・失敗 / 順序・タイミング)に準拠 |
-| `## 業務ルール` | `rule` | 不変条件・バリデーション・権限。根拠となる実装クラスを併記 |
+| `## 業務ルール` | `rule` | 不変条件・バリデーション・権限 |
 | `## 設計判断` | `decision` | アーキテクチャ・ドメイン設計上の判断とその理由 |
 
 ## 執筆・更新ポリシー
 
 - **事実ベース**: コード・テスト・プロジェクト規約(`.claude/rules/*.md`)から読み取れることだけを書く。推測は書かない
 - **不確かさの明示**: コードから意図が読み取れない箇所は「(要確認: …)」と明記している。koto は「社内文書は古い・間違っている前提」でレビューゲートを通すため、要確認事項はヒアリング・レビューで潰す対象
-- **更新**: ドメインモデルや RPC インターフェースを変更したら、対応するファイルを更新する。koto へは再 import → レビューで還流する
+- **更新**: 業務の用語・ルール・流れが変わったら、対応するファイルを更新する。koto へは再 import → レビューで還流する

@@ -2,215 +2,204 @@
 
 ## 機能概要
 
-catalog は、世帯が在庫管理したい商品を追加するときの入力補助として、JAN(13 桁バーコード)と商品名の対応辞書を提供する機能。提供する操作は 2 つだけで、いずれも参照系である。
+catalog は、世帯が在庫管理したい商品を追加するときの入力補助として、JAN(13 桁バーコード)と商品名の対応辞書を提供する機能である。提供する操作は 2 つだけで、どちらも参照系。
 
-1. **名前でカタログ商品を検索する** — 入力文字列に部分一致するカタログ商品を最大 N 件返す
-2. **JAN でカタログ商品を照会する** — 1 件のカタログ商品を返す。自前 DB に無ければ外部商品 API へフォールバックし、取得できたものは自前 DB にキャッシュする
+1. **名前でカタログ商品を検索する** — 入力文字列を名前に含むカタログ商品を、最大 N 件返す。
+2. **JAN でカタログ商品を照会する** — 1 件のカタログ商品を返す。無ければ `404`。
 
-カタログは世帯に紐づかないグローバルな辞書として実装されており、`catalog_items` テーブルに世帯 ID 列が無い。カタログ商品を世帯の商品として登録する「採用」自体は inventory コンテキスト(`ProductRegisterRpcService.adopt`)の責務で、catalog は採用時に商品情報を解決する役割だけを担う。
+カタログは世帯に属さないグローバルな辞書で、`catalog_items` テーブルに世帯 ID 列が無い。カタログ商品を世帯の商品として登録する「採用」は inventory コンテキスト(`POST /api/households/{householdId}/products/adoptions`)の責務で、catalog は採用時に商品情報を解決される側に回る(関連コンテキスト参照: inventory。詳細は [inventory.md](inventory.md))。
 
-カタログへの書き込み経路は「外部商品 API の結果をキャッシュする」1 本のみで、利用者がカタログを直接編集する手段は提供されていない。
+**現行の実装には、カタログへ商品を入れる手段が一つも無い。** 初期データの投入も、外部の商品 API からの取り込みも、利用者による登録・編集もない。したがって `catalog_items` は常に空で、検索は常に空の一覧を、JAN の照会は常に `404` を返す(フェーズ 3 申し送り「仕様として残した既知事項」)。以前の実装にあった外部商品 API へのフォールバックと結果のキャッシュは、現行に存在しない。
+
+関連コンテキスト参照: barcode(`JAN`)、resident(登録済みであることの確認)、inventory(採用・独自追加)。
 
 ## ユースケース
 
 ### UC-CAT-1: 名前でカタログ商品を検索する
 
-**アクター**: 登録済みの利用者(Resident)
-
-**基本フロー**:
-1. 利用者が商品追加画面の検索欄に文字列を入力する。
-2. フロントエンドが入力を trim し、空でなければ `CatalogRpcService.search(name, limit)` を呼ぶ(`AddProductViewModel.search`。上限は固定で `SearchLimit(20)`)。
-3. バックエンドが登録済み判定を行い(`requireRegistered`)、`CatalogService.search` を経由して `catalog_items` の `name` に対する部分一致検索を実行する。
-4. 一致したカタログ商品を最大 `limit` 件、`CatalogItems` として返す。
-5. 画面が結果一覧を表示し、利用者が 1 件選ぶと採用フォーム(`AddProductUiState.AdoptForm`)へ遷移する。
-
-**代替・例外フロー**:
-- 入力が trim 後に空 → フロントエンドが RPC を呼ばずに一覧を空にリセットする。
-- 該当なし → 空の `CatalogItems` が返る(エラーにはならない)。画面は「カスタム追加」導線を提示する。
-- 検索語が trim 後 61 文字以上 → `CatalogItemName` の生成時点で `IllegalArgumentException` → `BadRequest`。
-- 未登録の利用者 → `Unauthorized`。フロントエンドは再認証フローへ遷移する。
+- **アクター**: 登録済みの居住者(世帯への所属は問わない)
+- **基本フロー**:
+  1. 利用者が商品追加画面(`AddProductPage`)の検索欄に文字列を入力する。
+  2. フロントエンドが入力を trim し、300ms 待って(デバウンス)から、空でなく JAN としても解釈できなければ `GET /api/catalog/items?q=…&limit=20` を呼ぶ(クエリキー `["catalog-search", 検索語]`。上限は画面で 20 固定)。
+  3. `Handler.SearchCatalog` が `RequireRegistered` で登録済みを確かめ、`catalog.NewQuery` で検索語を、`catalog.NewSearchLimit` で件数上限を検証して `Service.Search` を呼ぶ。`limit` を省略すると 20 件になる。
+  4. `CatalogRepository.Search` が `catalog_items` の `name` に対し、大文字小文字を区別しない部分一致(`ILIKE`)で検索し、`name`・`id` の昇順で最大 `limit` 件を返す。検索語の `\` `%` `_` は文字どおりに扱う(ワイルドカードにならない)。
+  5. `200` と `CatalogItemList {items}` が返る。画面は結果を一覧にし、利用者が 1 件選ぶと採用フォームへ進む。
+- **代替・例外フロー**:
+  - 入力が trim 後に空 → 画面は API を呼ばず、候補を出さない。
+  - 入力が 13 桁の有効な JAN(UC-CAT-2) → 画面は名前検索を呼ばない。
+  - 該当なし → `200` で `items` が空配列(`null` にしない)。エラーにはならない。画面は検索語があるあいだ「『…』を世帯に追加」の行を出し、独自追加へ進める(関連コンテキスト参照: inventory)。
+  - 検索語が trim 後 61 文字以上 → `domain.ErrValidation` → `400`(`code: validation`)。画面は長さを事前に検証せず、候補が表示されないだけになる。
+  - `limit` が 1〜100 の範囲外、または整数でない → `400`。
+  - 未登録の居住者 → `403`(`code: not_registered`)。トークンが無い・無効 → `401`。
+  - **現行は常に該当なし**(カタログが空のため)。画面は独自追加の行だけを出す。
 
 ### UC-CAT-2: JAN でカタログ商品を照会する
 
-**アクター**: 登録済みの利用者(Resident)
-
-**基本フロー**:
-1. 利用者が検索欄に 13 桁の数字を入力する。フロントエンドは入力が `Jan` として解釈でき、かつ trim 後の入力と数字列が一致するときに JAN 照会ボタンを表示する(`AddProductScreen`)。
-2. 利用者が JAN 照会ボタンを押すと `CatalogRpcService.lookupByJan(jan)` が呼ばれる。
-3. バックエンドが登録済み判定を行い、`CatalogService.lookupByJan` が自前カタログを JAN で照合する。
-4. ヒット → そのカタログ商品を返す。外部商品 API は呼ばれない。
-5. 画面が採用フォーム(`AdoptForm`)へ遷移し、商品名は編集不可で表示される。
-
-**代替・例外フロー**:
-- 自前カタログに不在 → `ExternalProductRepository.findByJan` で外部商品 API を照会する。
-  - 外部でヒット → 取得したカタログ商品を `catalog_items` に保存(キャッシュ)してから返す。
-  - 外部でも不在(不在 / レート制限 / 障害 / パース失敗のいずれも同じ扱い) → `ResourceNotFoundException` が素通しで伝播し `NotFound` になる。
-- `NotFound` を受けたフロントエンドは、その JAN を持つ手入力フォーム(`AddProductUiState.CustomForm`、名前は編集可)へ遷移する。以降はカスタム商品追加(inventory の `addCustom`)へ繋がる。
-- JAN が 13 桁でない / 数字でない / チェックディジット不正 → `Jan` 生成時に `IllegalArgumentException` → `BadRequest`。フロントエンドは `runCatching { Jan(digits) }` で事前に弾くため、通常の画面操作では到達しない。
-- **現状の制約**: `ExternalProductRepository` の実装は `UnconfiguredProductReceive` のみで常に不在を返すため、外部ヒットのフローは実際には発生しない。
+- **アクター**: 登録済みの居住者(世帯への所属は問わない)
+- **基本フロー**:
+  1. 利用者が検索欄に 13 桁の数字を入力する。フロントエンドは trim 後の入力が EAN-13 として正しいとき(`parseJan`)、名前検索の代わりに「JANコード『…』で商品を探す」の行を出す。
+  2. 利用者がその行を押すと、フロントエンドが `GET /api/catalog/items/by-jan/{jan}` を呼ぶ。画面は「JANコードから商品情報を取得中…」の表示になる。
+  3. `Handler.LookupCatalogByJan` が登録済みを確かめ、`barcode.NewJAN` で検証して `Service.LookupByJAN` を呼ぶ。
+  4. `CatalogRepository.FindByJAN` が `catalog_items` を JAN で引く。ヒットすれば `200` と `CatalogItem {id, jan, name}` が返り、画面は商品名を編集不可で示した採用フォームへ進む。
+- **代替・例外フロー**:
+  - カタログに無い → `domain.ErrNotFound` → `404`(`code: not_found`)。フロントエンドはこれをエラー扱いにせず、その JAN を読み取り専用で引き継いだ独自追加フォーム(商品名は空で編集可)へ進む。
+  - JAN が 13 桁でない・数字でない・チェックディジット不正 → `domain.ErrValidation` → `400`。パスの JAN は trim しない(前後に空白があれば不正)。画面は `parseJan` で事前に弾くので、通常の操作では届かない。
+  - `404` 以外の失敗 → 画面は「エラーが発生しました」と通知し、検索画面へ戻る。
+  - 外部の商品 API へのフォールバックは**無い**。カタログに無ければ、ここで終わる。
+  - **現行は常に `404`**(カタログが空のため)。実質、JAN を入力した利用者は必ず独自追加フォームへ進む。
 
 ### UC-CAT-3: カタログ商品を世帯の商品として採用する(関連コンテキスト)
 
-**アクター**: 世帯のメンバー
+- **アクター**: 対象世帯で在庫を編集できる居住者(`owner` / `member`。`viewer` は不可)
+- **基本フロー**:
+  1. 利用者が UC-CAT-1 / UC-CAT-2 で選んだカタログ商品に対し、単位と最低在庫を指定して確定する。
+  2. フロントエンドが `POST /api/households/{householdId}/products/adoptions` に `{catalogItemId, unit, minimumStock}` を送る。
+  3. 商品の `Service.Adopt` が在庫編集の権限を確かめ、`catalog.Repository.FindByID` でカタログ商品を引き、`product.Adopt` で名前と JAN をコピーした商品を作る。商品には由来としてカタログ商品 ID を記録する(`products.catalog_item_id`)。
+- **代替・例外フロー**:
+  - カタログ商品 ID が存在しない → `domain.ErrNotFound` → `404`。
+  - 操作者が世帯のメンバーでない → `404`。メンバーだが `viewer` → `403`(`code: forbidden`)。
+  - 同じ世帯に同一 JAN の商品が既にある(アーカイブ済みを含む) → `domain.ErrConflict` → `409`。
+  - **現行はカタログが空なので、採用が成立する経路が無い**。商品は独自追加でだけ増える。
+- 単位・最低在庫・商品状態などの詳細は [inventory.md](inventory.md) を参照。
 
-**基本フロー**:
-1. 利用者が UC-CAT-1 / UC-CAT-2 で選んだカタログ商品に対し、単位と最低在庫を指定して確定する。
-2. `ProductRegisterRpcService.adopt(householdId, catalogItemId, unit, minimumStock)` が呼ばれる。
-3. `AdoptProductScenario` が `CatalogService.findById(catalogItemId)` でカタログ商品を解決する。
-4. `ProductRegisterService.adopt` が世帯メンバー判定と JAN 重複判定を行い、`Product.adopt` で商品を生成する。
-5. `product_catalog_links` に採用元のカタログ商品 ID が記録される。
+## API
 
-**代替・例外フロー**:
-- カタログ商品 ID が存在しない → `ResourceNotFoundException` → `NotFound`。
-- 操作者が世帯メンバーでない → `MembershipRequiredException` → `Unauthorized`。
-- 同一 JAN の商品が既に世帯にある → `DuplicateJanException` → `Conflict`。
+実装: `server/internal/http/catalog_handler.go`。定義: `api/openapi.yaml`。認証は Bearer JWT で、2 操作とも `RequireRegistered` を通る(未登録は `403 not_registered`)。世帯のメンバーであることは求めない。
 
-このユースケースの詳細(単位・最低在庫・商品状態など)は inventory の仕様書を参照。
+| メソッド・パス | operationId | リクエスト | レスポンス | エラー |
+|---|---|---|---|---|
+| `GET /api/catalog/items` | `searchCatalog` | クエリ `q`(必須)、`limit`(任意、1〜100、既定 20) | `200` `CatalogItemList {items}` | `400 validation`(`q` が trim 後 1〜60 文字でない、`limit` が範囲外)/ `401 unauthorized` / `403 not_registered` / `500 internal` |
+| `GET /api/catalog/items/by-jan/{jan}` | `lookupCatalogByJan` | パス `jan` | `200` `CatalogItem {id, jan, name}` | `400 validation`(JAN が不正)/ `401` / `403 not_registered` / `404 not_found`(カタログに無い)/ `500` |
 
-## RPC インターフェース
-
-### CatalogRpcService
-
-`rpc/src/commonMain/kotlin/net/brightroom/mindstock/rpc/catalog/CatalogRpcService.kt`
-実装: `CatalogController`(`backend/api/src/main/kotlin/net/brightroom/mindstock/presentation/rpc/catalog/CatalogController.kt`)
-
-| メソッド名 | リクエスト | レスポンス | 発生しうるエラー |
-|---|---|---|---|
-| `search` | `name: CatalogItemName`, `limit: SearchLimit` | `RpcResult<CatalogItems, RpcError>` | `Unauthorized`(未登録 Resident)/ `BadRequest`(`CatalogItemName` が trim 後 1〜60 文字でない、`SearchLimit` が 1〜100 でない)/ `Internal`(その他) |
-| `lookupByJan` | `jan: Jan` | `RpcResult<CatalogItem, RpcError>` | `Unauthorized`(未登録 Resident)/ `NotFound`(自前カタログにも外部にも不在)/ `BadRequest`(`Jan` の桁数・数字・チェックディジット不正)/ `Internal`(その他) |
-
-いずれも `requireRegistered(session)` で保護され、未登録 Resident は `Unauthorized` になる。世帯メンバーであることは要求されない。全 RPC service は単一エンドポイント `/api/rpc`(WebSocket)に相乗りする。
-
-例外から `RpcError` への翻訳は `configuration/guard/SessionGuard.kt` の `runGuarded` が一括で行うため、Controller 自身は例外を扱わない。
-
-### 関連する RPC(catalog 型を引数に取るもの)
-
-| service | メソッド | catalog との関わり |
-|---|---|---|
-| `ProductRegisterRpcService` | `adopt(householdId, catalogItemId, unit, minimumStock)` | `CatalogItemId` を受け取り、`AdoptProductScenario` 経由で `CatalogService.findById` を呼ぶ。詳細は inventory の仕様書を参照 |
+- 書き込みの API は無い(カタログを作る・更新する・消す手段は提供していない)。
+- カタログ商品を世帯の商品にする API は inventory 側の `adoptProduct`(`POST /api/households/{householdId}/products/adoptions`)。リクエストの `catalogItemId` で `CatalogItem.id` を指す。
+- `CatalogItemList` の `items` は 0 件のとき空配列で返す。
+- `q` の長さ・`limit` の範囲の検証は、登録済みの確認の後に行う。
 
 ## データモデル
 
-### 集約: CatalogItem
+### 集約: `catalog.Item`
 
-`domain/src/commonMain/kotlin/net/brightroom/mindstock/domain/model/catalog/item/CatalogItem.kt`
+`server/internal/domain/catalog/catalog.go`
 
-```kotlin
-data class CatalogItem(
-    val id: CatalogItemId,
-    val jan: Jan,
-    val name: CatalogItemName,
-)
+```
+Item
+├── ID: catalog.ItemID(UUIDv7)
+├── JAN: barcode.JAN
+└── Name: catalog.ItemName
 ```
 
-- 状態を変える操作メソッドを持たない(生成後に名前や JAN を変える手段が無い)。
-- 世帯・単位・最低在庫・在庫数といった情報は一切持たない。
-- `createdAt` は集約に持たず、永続化層のメタとして `catalog_items.created_at` にのみ存在する。
+- 値型の struct。状態を変える操作を持たない(生成後に名前や JAN を変える手段が無い)。
+- 世帯・単位・最低在庫・在庫数は持たない。
+- `created_at` は集約に持たず、永続化の都合で `catalog_items.created_at` にだけ存在する。
 
 **不変条件**:
-- `jan` は必須(nullable でない)。カタログ商品は必ず JAN を持つ。
-- `name` は trim 済み 1〜60 文字(`CatalogItemName` が保証)。
-- `jan` はカタログ全体で一意(DB の UNIQUE 制約が保証。ドメイン側の検査は無い)。
+- `JAN` は必須。カタログ商品は必ず JAN を持つ。
+- `Name` は trim 後 1〜60 文字。
+- `JAN` はカタログ全体で一意(DB の一意インデックスが保証する。ドメイン側の検査は無い)。
 
 ### 値オブジェクト
 
-| VO | 実装 | 制約 |
-|---|---|---|
-| `CatalogItemId` | `domain/.../catalog/item/CatalogItemId.kt` | `Uuid` を保持。`create()` が UUIDv7 を採番。値域検証なし |
-| `CatalogItemName` | `domain/.../catalog/content/CatalogItemName.kt` | `invoke(raw)` で `raw.trim()` してから検証。trim 後 1 文字以上 60 文字以下(`MAX_LENGTH = 60`)。空白のみは `IllegalArgumentException` |
-| `SearchLimit` | `domain/.../catalog/SearchLimit.kt` | `Int`。1 以上 100 以下(`MAX = 100`)。範囲外は `IllegalArgumentException` |
-| `Jan` | `domain/.../barcode/Jan.kt`(barcode コンテキスト) | `String`。ちょうど 13 桁(`LENGTH = 13`)かつ全て数字、かつ EAN-13 チェックディジットが一致。違反は `IllegalArgumentException` |
+| 型 | 実体 | 不変条件・振る舞い | 違反時 |
+|---|---|---|---|
+| `catalog.ItemID` | `uuid.UUID` | `NewItemID()` が UUIDv7 を生成。`ParseItemID` で文字列から復元 | `ParseItemID` は不正な文字列で `domain.ErrValidation` |
+| `catalog.ItemName` | `string` | 生成時に前後の空白を除く。除いた後 1〜60 文字(`utf8.RuneCountInString` で数える) | `domain.ErrValidation`(`catalog item name must be 1-60 characters`) |
+| `catalog.Query` | `string` | 検索語。生成時に前後の空白を除く。除いた後 1〜60 文字(rune 数) | `domain.ErrValidation`(`search query must be 1-60 characters`) |
+| `catalog.SearchLimit` | `int` | 1 以上 100 以下。`DefaultSearchLimit()` は 20 | `domain.ErrValidation`(`search limit must be 1-100`) |
+| `barcode.JAN` | `string` | 13 桁・数字のみ・EAN-13 のチェックディジット一致。詳細は [barcode.md](barcode.md) | `domain.ErrValidation` |
 
-### ファーストクラスコレクション
+`ItemName` と `Query` は構造体のフィールドが非公開で、`NewItemName` / `NewQuery` 経由でのみ作れる。
 
-| 型 | 実装 | 備考 |
-|---|---|---|
-| `CatalogItems` | `domain/.../catalog/item/CatalogItems.kt` | `list: List<CatalogItem>` と `size()` のみ。該当なしは `CatalogItems(emptyList())` で表し、例外にも null にもしない |
+### DB テーブル(GORM モデル `catalogItemRow`、`infra/db/catalog.go`、`AutoMigrate`)
 
-### DB テーブル
+#### `catalog_items`
 
-#### catalog_items
-
-`backend/core/src/main/kotlin/net/brightroom/mindstock/infrastructure/datasource/schemas/CatalogItemsTable.kt`
-DDL: `backend/core/src/main/resources/db/migration/V1__init.sql:11-12`
-
-| 列 | 型 | 制約 |
+| カラム | 型 | 制約 |
 |---|---|---|
 | `id` | `uuid` | PRIMARY KEY |
-| `jan` | `varchar(13)` | NOT NULL、UNIQUE(`catalog_items_jan_unique`) |
+| `jan` | `varchar(13)` | NOT NULL、一意インデックス |
 | `name` | `varchar(60)` | NOT NULL |
-| `created_at` | `timestamp` | NOT NULL、既定値 `CURRENT_TIMESTAMP` |
+| `created_at` | `timestamptz` | GORM が登録時に設定する |
 
-世帯 ID 列は存在しない(グローバル辞書)。`name` にインデックスは張られていない。
+- 世帯 ID の列は無い(グローバルな辞書)。`name` にインデックスは張っていない。
+- アプリケーションはこのテーブルを読むだけで、書き込むコードは無い(行が入るのはテストの直接 INSERT だけ)。
+- 商品側の `products.catalog_item_id`(NULL 可・外部キー制約なし)が採用元のカタログ商品を指す。書き込みは inventory が行う。
 
-#### product_catalog_links
+### 読み出し
 
-`backend/core/src/main/kotlin/net/brightroom/mindstock/infrastructure/datasource/schemas/ProductCatalogLinksTable.kt`
-DDL: `backend/core/src/main/resources/db/migration/V1__init.sql:18-19`
+`CatalogRepository.Search` は `name ILIKE '%検索語%' ESCAPE '\'` で絞り、`ORDER BY name, id`・`LIMIT limit` で返す(0 件なら空スライス)。`FindByJAN` / `FindByID` は 1 行を引き、無ければ `domain.ErrNotFound` をラップして返す。行から集約に復元するときも `barcode.NewJAN` / `catalog.NewItemName` を通すため、DB の値が不正なら `corrupt catalog item` エラー(`500`)になる。
 
-| 列 | 型 | 制約 |
-|---|---|---|
-| `product_id` | `uuid` | PRIMARY KEY、`products.id` への FK(ON DELETE RESTRICT) |
-| `catalog_item_id` | `uuid` | NOT NULL、`catalog_items.id` への FK(ON DELETE RESTRICT)、非ユニークインデックスあり |
+### application 層インターフェース
 
-商品 1 件につき採用元カタログ商品は最大 1 件(`product_id` が主キー)。この対応関係はドメインモデルに現れず、「マスタ由来 / 世帯独自」の区別を導出するためだけに存在する。書き込みは inventory 側(`ProductRegisterDataSource`)が行う。
+`server/internal/app/catalog/repository.go`
 
-### 層ごとの構成
+| インターフェース・メソッド | 説明 |
+|---|---|
+| `Repository.Search(ctx, q, limit)` | 名前に `q` を含む商品を `name`, `id` の昇順で最大 `limit` 件返す。0 件なら空スライス |
+| `Repository.FindByJAN(ctx, j)` | 無ければ `domain.ErrNotFound` |
+| `Repository.FindByID(ctx, id)` | 無ければ `domain.ErrNotFound`。商品の `Service.Adopt` が使う |
 
-| 層 | 型 | 実装 |
-|---|---|---|
-| presentation | `CatalogController` | `backend/api/src/main/kotlin/net/brightroom/mindstock/presentation/rpc/catalog/CatalogController.kt` |
-| application(service) | `CatalogService` | `backend/core/src/main/kotlin/net/brightroom/mindstock/application/service/catalog/CatalogService.kt` |
-| application(scenario) | `AdoptProductScenario` | `backend/core/src/main/kotlin/net/brightroom/mindstock/application/scenario/product/AdoptProductScenario.kt`(product 側に配置) |
-| application(repository) | `CatalogRepository` / `CatalogRegisterRepository` / `ExternalProductRepository` | `backend/core/src/main/kotlin/net/brightroom/mindstock/application/repository/catalog/` |
-| infrastructure(DB) | `CatalogDataSource` / `CatalogRegisterDataSource` / `CatalogItemHydration` | `backend/core/src/main/kotlin/net/brightroom/mindstock/infrastructure/datasource/catalog/` |
-| infrastructure(外部受信) | `UnconfiguredProductReceive` | `backend/core/src/main/kotlin/net/brightroom/mindstock/infrastructure/receive/catalog/UnconfiguredProductReceive.kt` |
-| frontend(data) | `CatalogRepository` | `frontend/src/commonMain/kotlin/net/brightroom/mindstock/frontend/feature/catalog/data/CatalogRepository.kt` |
-| frontend(画面) | `AddProductViewModel` / `AddProductScreen` ほか | `frontend/src/commonMain/kotlin/net/brightroom/mindstock/frontend/feature/catalog/` |
+`server/internal/app/catalog/service.go` の `Service` は `Search` と `LookupByJAN` を持ち、どちらも `Repository` へ素通しする。カタログは世帯に属さないので認可は要らず、トランザクションもイベントも使わない。
 
-`CatalogService` は 3 つのメソッドを持つ。`search` と `findById` は Repository への素通し、`lookupByJan` のみ「自前不在 → 外部照会 → キャッシュ保存」のフォールバックを行う。`findById` は RPC には露出せず、`AdoptProductScenario` からの内部利用専用。
+### フロントエンド
 
-`backend/schedules` に catalog 関連のバッチ処理は存在しない。
+| 要素 | ファイル |
+|---|---|
+| 商品追加画面(検索・JAN 照会・採用・独自追加の 4 ステップ) | `web/src/features/catalog/AddProductPage.tsx` |
+| JAN の判定(`parseJan`) | `web/src/features/catalog/jan.ts` |
 
 ## エラー・例外
 
-| 状況 | 例外 | RpcError | 発生箇所 |
-|---|---|---|---|
-| カタログ商品名が trim 後 1〜60 文字でない | `IllegalArgumentException` | `BadRequest` | `CatalogItemName.init`(`requireTrimmedWithin`) |
-| 検索上限が 1〜100 の範囲外 | `IllegalArgumentException` | `BadRequest` | `SearchLimit.init` |
-| JAN が 13 桁の数字でない / チェックディジット不正 | `IllegalArgumentException` | `BadRequest` | `Jan.init` |
-| 指定 JAN のカタログ商品が自前 DB に無い | `ResourceNotFoundException` | (`lookupByJan` 内で catch され外部照会へ) | `CatalogDataSource.findByJan` |
-| 自前 DB にも外部にも無い | `ResourceNotFoundException` | `NotFound` | `UnconfiguredProductReceive.findByJan` ほか外部実装 |
-| 指定 ID のカタログ商品が無い | `ResourceNotFoundException` | `NotFound` | `CatalogDataSource.findById`(採用フローで顕在化) |
-| 未登録 Resident が RPC を呼ぶ | — | `Unauthorized` | `requireRegistered`(`SessionGuard.kt`) |
-| 同一 JAN の商品を同一世帯で二重採用 | `DuplicateJanException` | `Conflict` | `ProductRegisterService.adopt`(inventory 側) |
-| 上記以外 | 任意の `Throwable` | `Internal`(構造化ログに記録) | `runGuarded` |
+### ドメインエラー
 
-エラーは domain / infrastructure で例外として投げられ、presentation 境界の `runGuarded` が一括で `RpcError` に翻訳する。`CatalogService` は例外を素通しし、唯一の例外が `lookupByJan` の `ResourceNotFoundException` catch(不在を外部照会への切り替え合図として使う)。この扱いは `.claude/rules/error-handling.md` に許容例外として明記されている。
+`server/internal/domain` のセンチネルエラー。`fmt.Errorf("%w: …")` でラップして返す。
 
-フロントエンド側では `RpcOutcome.Failure` を `FailureHandler` が処理し、`Unauthorized` は再認証、それ以外はトースト表示になる。ただし `lookupByJan` の `NotFound` だけは例外的に手入力フォームへの遷移として扱われる(`AddProductViewModel.lookupByJan`)。
+| エラー | 発生条件 | 発生箇所 |
+|---|---|---|
+| `domain.ErrValidation` | 検索語が trim 後 1〜60 文字でない | `catalog.NewQuery` |
+| `domain.ErrValidation` | 検索上限が 1〜100 でない | `catalog.NewSearchLimit` |
+| `domain.ErrValidation` | JAN が 13 桁の数字でない / チェックディジット不正 | `barcode.NewJAN` |
+| `domain.ErrValidation` | カタログ商品名が trim 後 1〜60 文字でない(DB の値の復元時) | `catalog.NewItemName` |
+| `domain.ErrNotFound` | 指定 JAN のカタログ商品が無い | `CatalogRepository.FindByJAN` |
+| `domain.ErrNotFound` | 指定 ID のカタログ商品が無い(採用で顕在化) | `CatalogRepository.FindByID` |
+| `domain.ErrConflict` | 同一世帯に同一 JAN の商品が既にある(採用) | 商品の `Repository.Create`(inventory) |
+
+catalog 専用のエラー型は無い。
+
+### HTTP ステータスへの変換
+
+`httpapi.WriteError`(`errors.go` の `classify`)がエラーを `{"code", "message"}` に変換する。catalog に関係するものは次のとおり。
+
+| エラー | ステータス | `code` |
+|---|---|---|
+| `domain.ErrValidation`(`limit` の型不正を含む) | 400 | `validation` |
+| 未登録セッション(`errNotRegistered`) | 403 | `not_registered` |
+| `domain.ErrNotFound` | 404 | `not_found` |
+| `domain.ErrConflict`(採用) | 409 | `conflict` |
+| `domain.ErrUnauthenticated` | 401 | `unauthorized` |
+| その他 | 500 | `internal` |
+
+### フロントエンドでの扱い
+
+- JAN 照会の `404` は、独自追加フォームへの切り替えとして扱う(エラー表示なし)。それ以外の失敗は「エラーが発生しました」と通知して検索画面へ戻る。
+- 採用・独自追加の `409` は「このJANコードの商品はすでに在庫にあります。」と通知する。それ以外は「エラーが発生しました」。
+- `401` は `createApi` の `onUnauthorized` がウェルカム画面へ遷移させる(関連コンテキスト参照: session)。
 
 ## 制約事項・要確認
 
-### 実装済みだが未完の箇所
+### 仕様として確認できる制約
 
-- **外部商品 API 連携は未実装**。`ExternalProductRepository` の実装は `UnconfiguredProductReceive` のみで、常に `ResourceNotFoundException` を返す。プロバイダ(楽天 / Yahoo 等を想定)が決まり次第 `<Provider>ProductReceive` を追加実装する設計になっている(`docs/2026-06-13-release-audit.md` にも「JAN コードから Yahoo/楽天 API 経由での商品検索は未実装」として記録されている)。
-- **初期カタログデータの投入手段が無い**。`catalog_items` を埋める経路は外部 API キャッシュのみで、それが動かない現状では自前カタログは空のまま。テンプレ商品の投入は別 PR 扱いとして繰り越されている(`docs/2026-06-13-release-audit.md`)。結果として、現時点で `search` は常に空、`lookupByJan` は常に `NotFound` になる。
-- **バーコードスキャン UI が未実装**。JAN 照会は検索欄への 13 桁手入力のみで起動する。カメラ / スキャナ連携は省略されている。
+- **カタログの初期データは無い**。投入する経路も無いので、検索は常に空、JAN の照会は常に `404` になる(フェーズ 3 申し送り)。
+- **外部の商品 API は使っていない**。以前の実装にあった「カタログに無い JAN を外部 API で照会し、取得できたものをキャッシュする」仕組みは、現行には無い。
+- **カタログを更新する手段は無い**。商品名の訂正・削除も含め、利用者向けにも運用向けにも用意していない。
+- 検索は名前の部分一致だけで、JAN による検索は名前検索とは別の照会(`by-jan`)になる。
+- 検索結果の並びは `name`、`id` の昇順で決まる(以前の実装は並びが不定だった)。
+- カタログの検索・照会は、登録済みであれば世帯に所属していなくても呼べる(未登録は `403 not_registered`)。
+- カタログは `viewer` からも検索できる。商品を追加できないのは採用・独自追加の側(関連コンテキスト参照: inventory)。
+- バーコードのカメラ読み取りは無い(関連コンテキスト参照: barcode)。
 
-### 要確認項目
+### 要確認
 
-- (要確認: 検索結果の並び順)`CatalogDataSource.search` は `ORDER BY` を指定せず `LIMIT` のみを付けるため、一致件数が上限を超えたときにどの行が返るかが不定。意図した仕様か、指定漏れかがコードから読み取れない。
-- (要確認: キャッシュ保存時の JAN 重複)`CatalogRegisterDataSource.register` は `insert` のみで、UPSERT や事前の存在確認をしない。同一 JAN が並行して外部照会されると `catalog_items.jan` の UNIQUE 制約違反になり、`runGuarded` で `Internal` に落ちる。この競合が許容されているのか、対処が必要なのかは不明。
-- (要確認: キャッシュの訂正手段)外部 API から取得した名前が誤っていた場合に、カタログ商品を修正・削除する手段が存在しない。カタログの更新経路を意図的に持たない設計なのか、単に未実装なのかがコードから読み取れない。
-- (要確認: カタログの検索性能)`catalog_items.name` にインデックスが無く、検索は `%語%` の LIKE 部分一致。想定するカタログ件数と許容レイテンシがドキュメントにもコードにも記載されていない。
-- (要確認: 権限設計)カタログの検索・照会は「登録済み Resident」であれば世帯に属していなくても実行できる。カタログがグローバル辞書である以上の意図(例えば未所属ユーザに検索させる要件)があるのかは不明。
-- (要確認: 外部由来 ID の採番)キャッシュ保存時、`CatalogItemId` は外部実装が返した値をそのまま使う(`CatalogService.lookupByJan` が `received` をそのまま `register` に渡す)。外部実装側で `CatalogItemId.create()` を呼ぶ規約なのか、外部システムの ID を写すのかが定義されていない。
-
-### テストで確認されている仕様
-
-- `CatalogItemNameTest`(`domain/src/commonTest/.../catalog/content/CatalogItemNameTest.kt`): 前後の空白をトリムして受理する / 空白のみは拒否 / 61 文字は拒否。
-- `SearchLimitTest`(`domain/src/commonTest/.../catalog/SearchLimitTest.kt`): 1 と 100 は許容 / 0 以下は IAE / 101 以上は IAE。
-- `CatalogServiceTest`(`backend/core/src/test/.../application/service/catalog/CatalogServiceTest.kt`): 自前ヒット時は外部 API を呼ばない / 自前不在なら外部取得してキャッシュ保存して返す / 双方不在なら `ResourceNotFoundException` を素通しし保存もしない。
-- `CatalogControllerTest`(`backend/api/src/test/.../presentation/rpc/catalog/CatalogControllerTest.kt`): `search` が `CatalogService.search` の結果を `Ok` で包む。
-- `CatalogDataSource` / `CatalogRegisterDataSource` の DB 統合テストは存在しない(LIKE エスケープや UNIQUE 制約の挙動は未検証)。
+- **(要確認: カタログの供給方法)** 初期データを入れるのか、外部の商品 API を導入するのか、独自追加だけで運用するのかが決まっていない。決まるまで UC-CAT-1・UC-CAT-2・UC-CAT-3 は実質動かない。
+- **(要確認: 検索性能)** `name` にインデックスが無く、検索は `%語%` の `ILIKE`。想定するカタログの件数と許容する応答時間はどこにも書かれていない。
+- **(要確認: 検索語の長さの画面表示)** 61 文字以上の検索語は `400` になるが、画面は事前検証も通知もせず、候補が出ないだけになる。
