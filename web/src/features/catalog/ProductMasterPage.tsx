@@ -8,22 +8,22 @@ import Typography from "@mui/material/Typography";
 import { useState } from "react";
 import { useActiveHousehold } from "../household/activeHousehold";
 import { ProductSettingsDialog } from "./ProductSettingsDialog";
-import { useProducts } from "./useProducts";
+import { useStocks } from "../stock/useStocks";
 
 type Props = { onBack: () => void; onAddProduct: () => void };
 
 export function ProductMasterPage({ onBack, onAddProduct }: Props) {
   const { active } = useActiveHousehold();
-  const products = useProducts(active?.id ?? "");
+  const stocks = useStocks(active?.id ?? "");
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   if (active === null) {
     return null;
   }
-  const items = products.data ?? [];
-  // 画像の更新などで一覧キャッシュが差し替わるので、選択は ID で持ち最新の商品を引く。
+  const items = stocks.data ?? [];
+  // 画像の更新などで一覧キャッシュが差し替わるので、選択は ID で持ち最新の在庫を引く。
   // 開いたまま世帯を切り替えたら、前の世帯の商品は一覧に無いのでダイアログも出ない
-  const selected = items.find((product) => product.id === selectedId);
+  const selected = items.find((stock) => stock.product.id === selectedId);
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-4 p-4">
@@ -34,7 +34,7 @@ export function ProductMasterPage({ onBack, onAddProduct }: Props) {
             商品マスタ
           </Typography>
           <Typography variant="body2">
-            {products.isSuccess ? `${active.name} · ${items.length}品目` : active.name}
+            {stocks.isSuccess ? `${active.name} · ${items.length}品目` : active.name}
           </Typography>
         </div>
         <Button variant="contained" onClick={onAddProduct}>
@@ -42,12 +42,12 @@ export function ProductMasterPage({ onBack, onAddProduct }: Props) {
         </Button>
       </header>
       <Typography variant="body2">各商品の単位と最低在庫を設定できます。タップして編集。</Typography>
-      {products.isPending ? (
+      {stocks.isPending ? (
         <CircularProgress className="self-center" />
-      ) : products.isError ? (
+      ) : stocks.isError ? (
         <div className="flex flex-col items-center gap-2 py-8">
           <Typography>読み込めませんでした</Typography>
-          <Button variant="outlined" onClick={() => void products.refetch()}>
+          <Button variant="outlined" onClick={() => void stocks.refetch()}>
             再試行
           </Button>
         </div>
@@ -60,7 +60,7 @@ export function ProductMasterPage({ onBack, onAddProduct }: Props) {
         </div>
       ) : (
         <List>
-          {items.map((product) => (
+          {items.map(({ product, quantity }) => (
             <ListItemButton key={product.id} onClick={() => setSelectedId(product.id)}>
               <ListItemAvatar>
                 {product.imageUrl !== undefined ? (
@@ -80,7 +80,7 @@ export function ProductMasterPage({ onBack, onAddProduct }: Props) {
               </ListItemAvatar>
               <ListItemText
                 primary={product.name}
-                secondary={`単位: ${product.unit} · 最低在庫 ${product.minimumStock}${product.unit}`}
+                secondary={`単位: ${product.unit} · 在庫 ${quantity}${product.unit}`}
               />
             </ListItemButton>
           ))}
@@ -90,7 +90,8 @@ export function ProductMasterPage({ onBack, onAddProduct }: Props) {
       {selected !== undefined && (
         <ProductSettingsDialog
           open
-          product={selected}
+          product={selected.product}
+          quantity={selected.quantity}
           householdId={active.id}
           onClose={() => setSelectedId(null)}
         />

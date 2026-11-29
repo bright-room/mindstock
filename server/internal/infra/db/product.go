@@ -27,6 +27,7 @@ type productRow struct {
 	CatalogItemID *uuid.UUID `gorm:"type:uuid"`
 	Unit          string     `gorm:"type:varchar(10);not null"`
 	MinimumStock  int32      `gorm:"not null"`
+	Status        string     `gorm:"type:varchar(16);not null;default:active"`
 	ImageKey      *string    `gorm:"type:varchar(64)"`
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
@@ -42,6 +43,7 @@ func newProductRow(p product.Product) productRow {
 		Unit:         p.Unit.String(),
 		MinimumStock: p.MinimumStock.Int32(),
 		ImageKey:     imageKeyColumn(p.Image),
+		Status:       p.Status.String(),
 	}
 	if j, ok := p.Barcode.JAN(); ok {
 		s := j.String()
@@ -98,6 +100,10 @@ func (row productRow) toDomain() (product.Product, error) {
 		}
 		image = product.StoredAt(k)
 	}
+	status, err := product.ParseStatus(row.Status)
+	if err != nil {
+		return corrupt(err)
+	}
 	return product.Product{
 		ID:           product.ID(row.ID),
 		HouseholdID:  household.ID(row.HouseholdID),
@@ -107,6 +113,7 @@ func (row productRow) toDomain() (product.Product, error) {
 		Unit:         unit,
 		MinimumStock: min,
 		Image:        image,
+		Status:       status,
 	}, nil
 }
 
@@ -139,9 +146,9 @@ func (r *ProductRepository) find(ctx context.Context, id product.ID, lock bool) 
 	return row.toDomain()
 }
 
-func (r *ProductRepository) ListByHousehold(ctx context.Context, hid household.ID) ([]product.Product, error) {
+func (r *ProductRepository) ListByHousehold(ctx context.Context, hid household.ID, status product.Status) ([]product.Product, error) {
 	var rows []productRow
-	err := conn(ctx, r.DB).Where("household_id = ?", uuid.UUID(hid)).Order("id").Find(&rows).Error
+	err := conn(ctx, r.DB).Where("household_id = ? AND status = ?", uuid.UUID(hid), status.String()).Order("id").Find(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("list products: %w", err)
 	}
@@ -175,6 +182,7 @@ func (r *ProductRepository) Save(ctx context.Context, p product.Product) error {
 		"unit":          p.Unit.String(),
 		"minimum_stock": p.MinimumStock.Int32(),
 		"image_key":     imageKeyColumn(p.Image),
+		"status":        p.Status.String(),
 	})
 	if res.Error != nil {
 		return fmt.Errorf("save product: %w", res.Error)

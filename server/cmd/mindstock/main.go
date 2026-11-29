@@ -17,6 +17,7 @@ import (
 	apphousehold "github.com/bright-room/mindstock/server/internal/app/household"
 	appproduct "github.com/bright-room/mindstock/server/internal/app/product"
 	appresident "github.com/bright-room/mindstock/server/internal/app/resident"
+	appstock "github.com/bright-room/mindstock/server/internal/app/stock"
 	"github.com/bright-room/mindstock/server/internal/config"
 	httpapi "github.com/bright-room/mindstock/server/internal/http"
 	"github.com/bright-room/mindstock/server/internal/infra/auth"
@@ -61,12 +62,15 @@ func run() error {
 	tx := db.Tx{DB: gdb}
 	householdRepo := db.NewHouseholdRepository(gdb)
 	catalogRepo := db.NewCatalogRepository(gdb)
-	residents := appresident.NewService(db.NewResidentRepository(gdb), tx)
+	residentRepo := db.NewResidentRepository(gdb)
+	residents := appresident.NewService(residentRepo, tx)
 	households := apphousehold.NewService(householdRepo, db.NewInvitationRepository(gdb), tx)
 	catalog := appcatalog.NewService(catalogRepo)
-	products := appproduct.NewService(db.NewProductRepository(gdb), householdRepo, catalogRepo, images, tx)
+	productRepo := db.NewProductRepository(gdb)
+	products := appproduct.NewService(productRepo, householdRepo, catalogRepo, images, tx)
+	stock := appstock.NewService(productRepo, db.NewMovementRepository(gdb), householdRepo, residentRepo, images, tx, time.Now)
 	router := httpapi.NewRouter(httpapi.RouterDeps{
-		API:  httpapi.NewHandler(residents, households, catalog, products),
+		API:  httpapi.NewHandler(residents, households, catalog, products, stock),
 		Auth: httpapi.Authenticate(verifier, residents),
 		SPA:  web.FS(),
 		// multipart の境界やヘッダの分だけ余裕を持たせる。画像そのものの上限はストレージ側で判定する。

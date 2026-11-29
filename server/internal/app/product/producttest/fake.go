@@ -43,12 +43,12 @@ func (f *Products) FindByIDForUpdate(ctx context.Context, id dproduct.ID) (dprod
 	return f.FindByID(ctx, id)
 }
 
-func (f *Products) ListByHousehold(_ context.Context, hid dhousehold.ID) ([]dproduct.Product, error) {
+func (f *Products) ListByHousehold(_ context.Context, hid dhousehold.ID, status dproduct.Status) ([]dproduct.Product, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := []dproduct.Product{}
 	for _, id := range f.order {
-		if p := f.byID[id]; p.HouseholdID == hid {
+		if p := f.byID[id]; p.HouseholdID == hid && p.Status == status {
 			out = append(out, p)
 		}
 	}

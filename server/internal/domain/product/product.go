@@ -115,6 +115,26 @@ func (o Origin) CatalogItemID() (catalog.ItemID, bool) {
 	return o.item, o.fromCatalog
 }
 
+// Status は商品の状態。採用中かアーカイブ済みか。
+type Status string
+
+const (
+	StatusActive   Status = "active"
+	StatusArchived Status = "archived"
+)
+
+func ParseStatus(s string) (Status, error) {
+	switch Status(s) {
+	case StatusActive, StatusArchived:
+		return Status(s), nil
+	}
+	return "", fmt.Errorf("%w: unknown product status %q", domain.ErrValidation, s)
+}
+
+func (s Status) String() string { return string(s) }
+
+func (s Status) IsArchived() bool { return s == StatusArchived }
+
 // Product は世帯が管理する商品。
 type Product struct {
 	ID           ID
@@ -125,6 +145,7 @@ type Product struct {
 	Unit         Unit
 	MinimumStock MinimumStock
 	Image        Image
+	Status       Status
 }
 
 // Adopt はカタログ商品を世帯の商品として採用する。
@@ -143,6 +164,7 @@ func Adopt(hid household.ID, item catalog.Item, unit Unit, min MinimumStock) Pro
 		Unit:         unit,
 		MinimumStock: min,
 		Image:        NoImage(),
+		Status:       StatusActive,
 	}
 }
 
@@ -157,6 +179,7 @@ func AddCustom(hid household.ID, name Name, bc barcode.Barcode, unit Unit, min M
 		Unit:         unit,
 		MinimumStock: min,
 		Image:        NoImage(),
+		Status:       StatusActive,
 	}
 }
 
@@ -173,5 +196,17 @@ func (p Product) ChangeImage(k ImageKey) Product {
 
 func (p Product) RemoveImage() Product {
 	p.Image = NoImage()
+	return p
+}
+
+// Archive は状態だけをアーカイブ済みにする。在庫の条件は見ない(呼ぶのは stock.Stock だけ)。
+func (p Product) Archive() Product {
+	p.Status = StatusArchived
+	return p
+}
+
+// Unarchive は状態だけを採用中に戻す。
+func (p Product) Unarchive() Product {
+	p.Status = StatusActive
 	return p
 }

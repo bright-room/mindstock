@@ -185,3 +185,31 @@ func TestDBTest_TruncatesBetweenCalls(t *testing.T) {
 		t.Errorf("residents count = %d, want 0", n)
 	}
 }
+
+func TestResidentRepository_ListByIDs(t *testing.T) {
+	ctx := context.Background()
+	repo := db.NewResidentRepository(dbtest.New(t))
+	a := newResident(t, "sub-a", "あ")
+	b := newResident(t, "sub-b", "い")
+	for _, r := range []resident.Resident{a, b} {
+		if err := repo.Create(ctx, r); err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+	}
+
+	got, err := repo.ListByIDs(ctx, []resident.ID{a.ID, b.ID})
+	if err != nil || len(got) != 2 {
+		t.Fatalf("ListByIDs = %v, %v, want 2 件", got, err)
+	}
+	got, err = repo.ListByIDs(ctx, []resident.ID{a.ID, a.ID})
+	if err != nil || len(got) != 1 {
+		t.Errorf("重複 ID は 1 件: %v, %v", got, err)
+	}
+	if _, err := repo.ListByIDs(ctx, []resident.ID{a.ID, resident.NewID()}); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("存在しない ID を含むと ErrNotFound: %v", err)
+	}
+	got, err = repo.ListByIDs(ctx, nil)
+	if err != nil || len(got) != 0 {
+		t.Errorf("空は空: %v, %v", got, err)
+	}
+}

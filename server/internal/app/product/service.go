@@ -38,13 +38,13 @@ func NewService(products Repository, households apphousehold.Repository, catalog
 	return &Service{products: products, households: households, catalog: catalog, images: images, tx: tx}
 }
 
-// view は商品に画像 URL を添える。トランザクションの外で呼ぶ。
-func (s *Service) view(ctx context.Context, p dproduct.Product) (View, error) {
+// NewView は商品に画像 URL を添える。トランザクションの外で呼ぶ。
+func NewView(ctx context.Context, images ImageStorage, p dproduct.Product) (View, error) {
 	key, ok := p.Image.Key()
 	if !ok {
 		return View{Product: p}, nil
 	}
-	url, err := s.images.URL(ctx, key)
+	url, err := images.URL(ctx, key)
 	if err != nil {
 		return View{}, err
 	}
@@ -60,19 +60,19 @@ func (s *Service) authorize(ctx context.Context, hid dhousehold.ID, check func(d
 	return check(h)
 }
 
-// List は世帯の商品を作成順に返す。世帯のメンバーなら誰でも見られる。
-func (s *Service) List(ctx context.Context, actor dresident.ID, hid dhousehold.ID) ([]View, error) {
+// List は世帯の指定した状態の商品を作成順に返す。世帯のメンバーなら誰でも見られる。
+func (s *Service) List(ctx context.Context, actor dresident.ID, hid dhousehold.ID, status dproduct.Status) ([]View, error) {
 	err := s.authorize(ctx, hid, func(h dhousehold.Household) error { return h.RequireMember(actor) })
 	if err != nil {
 		return nil, err
 	}
-	ps, err := s.products.ListByHousehold(ctx, hid)
+	ps, err := s.products.ListByHousehold(ctx, hid, status)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]View, 0, len(ps))
 	for _, p := range ps {
-		v, err := s.view(ctx, p)
+		v, err := NewView(ctx, s.images, p)
 		if err != nil {
 			return nil, err
 		}
@@ -88,7 +88,7 @@ func (s *Service) create(ctx context.Context, p dproduct.Product) (View, error) 
 	if err != nil {
 		return View{}, err
 	}
-	return s.view(ctx, p)
+	return NewView(ctx, s.images, p)
 }
 
 // Adopt はカタログ商品を世帯の商品として採用する。
@@ -135,7 +135,7 @@ func (s *Service) update(ctx context.Context, actor dresident.ID, pid dproduct.I
 	if err != nil {
 		return View{}, err
 	}
-	return s.view(ctx, updated)
+	return NewView(ctx, s.images, updated)
 }
 
 func (s *Service) ChangeSettings(ctx context.Context, actor dresident.ID, pid dproduct.ID, unit dproduct.Unit, min dproduct.MinimumStock) (View, error) {

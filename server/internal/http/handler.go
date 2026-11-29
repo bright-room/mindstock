@@ -11,6 +11,7 @@ import (
 	apphousehold "github.com/bright-room/mindstock/server/internal/app/household"
 	appproduct "github.com/bright-room/mindstock/server/internal/app/product"
 	appresident "github.com/bright-room/mindstock/server/internal/app/resident"
+	appstock "github.com/bright-room/mindstock/server/internal/app/stock"
 	"github.com/bright-room/mindstock/server/internal/domain"
 	"github.com/bright-room/mindstock/server/internal/domain/resident"
 	"github.com/bright-room/mindstock/server/internal/http/api"
@@ -22,13 +23,14 @@ type Handler struct {
 	households *apphousehold.Service
 	catalog    *appcatalog.Service
 	products   *appproduct.Service
+	stock      *appstock.Service
 }
 
 var _ api.StrictServerInterface = (*Handler)(nil)
 
 // NewHandler は strict handler でラップし、エラーを WriteError に流す ServerInterface を返す。
-func NewHandler(residents *appresident.Service, households *apphousehold.Service, catalog *appcatalog.Service, products *appproduct.Service) api.ServerInterface {
-	h := &Handler{residents: residents, households: households, catalog: catalog, products: products}
+func NewHandler(residents *appresident.Service, households *apphousehold.Service, catalog *appcatalog.Service, products *appproduct.Service, stock *appstock.Service) api.ServerInterface {
+	h := &Handler{residents: residents, households: households, catalog: catalog, products: products, stock: stock}
 	return api.NewStrictHandlerWithOptions(h, nil, api.StrictGinServerOptions{
 		RequestErrorHandlerFunc: func(c *gin.Context, err error) {
 			WriteError(c, fmt.Errorf("%w: invalid request: %v", domain.ErrValidation, err))

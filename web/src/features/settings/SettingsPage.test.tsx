@@ -57,8 +57,8 @@ function setup(options: { myRole: string; me?: string; patch?: Mock; post?: Mock
     getToken: vi.fn().mockResolvedValue("t"),
   } as unknown as Auth;
   const onSignedOut = vi.fn();
-  const onBack = vi.fn();
   const onOpenProductMaster = vi.fn();
+  const onOpenArchived = vi.fn();
   const queryClient = new QueryClient();
   const invalidate = vi.spyOn(queryClient, "invalidateQueries");
   render(
@@ -66,13 +66,13 @@ function setup(options: { myRole: string; me?: string; patch?: Mock; post?: Mock
       <AppContextProvider api={api} auth={auth}>
         <SettingsPage
           onSignedOut={onSignedOut}
-          onBack={onBack}
           onOpenProductMaster={onOpenProductMaster}
+          onOpenArchived={onOpenArchived}
         />
       </AppContextProvider>
     </QueryClientProvider>,
   );
-  return { patch, post, auth, onSignedOut, onBack, onOpenProductMaster, invalidate };
+  return { patch, post, auth, onSignedOut, onOpenProductMaster, onOpenArchived, invalidate };
 }
 
 describe("SettingsPage", () => {
@@ -104,12 +104,19 @@ describe("SettingsPage", () => {
   it("オーナーにだけ「商品マスタを編集」が出て、押すと商品マスタを開く", async () => {
     const { onOpenProductMaster } = setup({ myRole: "owner" });
     await userEvent.click(await screen.findByRole("button", { name: /商品マスタを編集/ }));
-    expect(screen.getByText("画像・単位・最低在庫の設定")).toBeTruthy();
+    expect(screen.getByText("画像・単位・最低在庫の設定／商品のアーカイブ")).toBeTruthy();
     expect(onOpenProductMaster).toHaveBeenCalled();
     cleanup();
     setup({ myRole: "viewer", me: "r2" });
     await screen.findByRole("button", { name: "この世帯から退出" });
     expect(screen.queryByRole("button", { name: /商品マスタを編集/ })).toBeNull();
+  });
+
+  it("viewer にも「アーカイブした商品」が出て、押すとアーカイブ済み一覧を開く", async () => {
+    const { onOpenArchived } = setup({ myRole: "viewer", me: "r2" });
+    await userEvent.click(await screen.findByRole("button", { name: /アーカイブした商品/ }));
+    expect(screen.getByText("使うのをやめた商品の確認・復元")).toBeTruthy();
+    expect(onOpenArchived).toHaveBeenCalled();
   });
 
   it("メンバー行を押すとメンバーのダイアログが開く", async () => {
@@ -199,11 +206,6 @@ describe("SettingsPage", () => {
     await waitFor(() => expect(showNotice).toHaveBeenCalledWith("退出できませんでした"));
   });
 
-  it("「ホームへ」で onBack を呼ぶ", async () => {
-    const { onBack } = setup({ myRole: "owner" });
-    await userEvent.click(await screen.findByRole("button", { name: "ホームへ" }));
-    expect(onBack).toHaveBeenCalled();
-  });
 
   it("切り替えで別の世帯を選ぶと保存 ID が変わる", async () => {
     setup({ myRole: "owner" });

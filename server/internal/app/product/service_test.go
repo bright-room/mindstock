@@ -196,7 +196,7 @@ func TestList(t *testing.T) {
 	}
 	key, _ := uploaded.Product.Image.Key()
 
-	got, err := e.svc.List(ctx, e.viewer.ID, e.hid)
+	got, err := e.svc.List(ctx, e.viewer.ID, e.hid, dproduct.StatusActive)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,8 +210,27 @@ func TestList(t *testing.T) {
 	if !ok || url.String() != "https://images.test/"+key.String() {
 		t.Errorf("url = %q, %v", url, ok)
 	}
-	if _, err := e.svc.List(ctx, e.stranger.ID, e.hid); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := e.svc.List(ctx, e.stranger.ID, e.hid, dproduct.StatusActive); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("stranger err = %v, want ErrNotFound", err)
+	}
+
+	// 状態で絞り込む。
+	if err := e.products.Save(ctx, plain.Product.Archive()); err != nil {
+		t.Fatal(err)
+	}
+	archived, err := e.svc.List(ctx, e.viewer.ID, e.hid, dproduct.StatusArchived)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(archived) != 1 || archived[0].Product.ID != plain.Product.ID {
+		t.Errorf("archived = %+v, want only %s", archived, plain.Product.Name)
+	}
+	active, err := e.svc.List(ctx, e.viewer.ID, e.hid, dproduct.StatusActive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(active) != 1 || active[0].Product.ID != withImage.Product.ID {
+		t.Errorf("active = %+v, want only %s", active, withImage.Product.Name)
 	}
 }
 

@@ -8,6 +8,7 @@ import {
 import { ApiError } from "../../api/client";
 import type { components } from "../../api/schema.gen";
 import { useApp } from "../../app/AppProviders";
+import type { Stock } from "../stock/stockLabels";
 import { prepareImage } from "./prepareImage";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -16,13 +17,13 @@ export type Product = components["schemas"]["Product"];
 type AddCustomProductRequest = components["schemas"]["AddCustomProductRequest"];
 type AdoptProductRequest = components["schemas"]["AdoptProductRequest"];
 
-export function useProducts(householdId: string): UseQueryResult<Product[]> {
+export function useArchivedProducts(householdId: string): UseQueryResult<Product[]> {
   const { api } = useApp();
   return useQuery({
-    queryKey: ["products", householdId],
+    queryKey: ["products", householdId, "archived"],
     queryFn: async (): Promise<Product[]> => {
       const { data } = await api.GET("/api/households/{householdId}/products", {
-        params: { path: { householdId } },
+        params: { path: { householdId }, query: { status: "archived" } },
       });
       if (data === undefined) {
         throw new Error("empty response");
@@ -48,7 +49,7 @@ export function useAddCustomProduct(
       }
       return data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["products", householdId] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["stocks", householdId] }),
   });
 }
 
@@ -68,13 +69,13 @@ export function useAdoptProduct(
       }
       return data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["products", householdId] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["stocks", householdId] }),
   });
 }
 
 type ChangeProductSettings = { productId: string; unit: string; minimumStock: number };
 
-// 成功したら更新後の商品で一覧キャッシュの該当行を差し替える。
+// 成功したら更新後の商品で在庫一覧キャッシュの該当行を差し替える。
 export function useChangeProductSettings(
   householdId: string,
 ): UseMutationResult<Product, Error, ChangeProductSettings> {
@@ -95,7 +96,7 @@ export function useChangeProductSettings(
   });
 }
 
-// 選んだ画像を縮小して送り、成功したら更新後の商品で一覧キャッシュを差し替える。
+// 選んだ画像を縮小して送り、成功したら更新後の商品で在庫一覧キャッシュを差し替える。
 export function useUploadProductImage(
   householdId: string,
 ): UseMutationResult<Product, Error, { productId: string; file: File }> {
@@ -144,12 +145,49 @@ export function useRemoveProductImage(
   });
 }
 
-// 1 件の Product で一覧キャッシュの該当行を差し替える。
+// 1 件の Product で在庫一覧キャッシュの該当行の product を差し替える。
 export function useUpdateProductCache(householdId: string): (product: Product) => void {
   const queryClient = useQueryClient();
   return (product) => {
-    queryClient.setQueryData<Product[]>(["products", householdId], (old) =>
-      old?.map((existing) => (existing.id === product.id ? product : existing)),
+    queryClient.setQueryData<Stock[]>(["stocks", householdId], (old) =>
+      old?.map((stock) => (stock.product.id === product.id ? { ...stock, product } : stock)),
     );
   };
+}
+
+// アーカイブ・復元の後は、在庫一覧とアーカイブ済み一覧を取り直す。
+function useInvalidateArchive(householdId: string): () => Promise<void> {
+  const queryClient = useQueryClient();
+  return async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["stocks", householdId] }),
+      queryClient.invalidateQueries({ queryKey: ["products", householdId] }),
+    ]);
+  };
+}
+
+export function useArchiveProduct(householdId: string): UseMutationResult<void, Error, string> {
+  const { api } = useApp();
+  const invalidate = useInvalidateArchive(householdId);
+  return useMutation({
+    mutationFn: async (productId: string): Promise<void> => {
+      await api.POST("/api/products/{productId}/archive", {
+        params: { path: { productId } },
+      });
+    },
+    onSuccess: invalidate,
+  });
+}
+
+export function useUnarchiveProduct(householdId: string): UseMutationResult<void, Error, string> {
+  const { api } = useApp();
+  const invalidate = useInvalidateArchive(householdId);
+  return useMutation({
+    mutationFn: async (productId: string): Promise<void> => {
+      await api.POST("/api/products/{productId}/unarchive", {
+        params: { path: { productId } },
+      });
+    },
+    onSuccess: invalidate,
+  });
 }

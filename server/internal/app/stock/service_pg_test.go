@@ -1,0 +1,168 @@
+package stock_test
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/bright-room/mindstock/server/internal/app/product/producttest"
+	appstock "github.com/bright-room/mindstock/server/internal/app/stock"
+	"github.com/bright-room/mindstock/server/internal/domain"
+	"github.com/bright-room/mindstock/server/internal/domain/barcode"
+	dhousehold "github.com/bright-room/mindstock/server/internal/domain/household"
+	dproduct "github.com/bright-room/mindstock/server/internal/domain/product"
+	dresident "github.com/bright-room/mindstock/server/internal/domain/resident"
+	dstock "github.com/bright-room/mindstock/server/internal/domain/stock"
+	"github.com/bright-room/mindstock/server/internal/infra/db"
+	"github.com/bright-room/mindstock/server/internal/infra/db/dbtest"
+)
+
+type pgEnv struct {
+	svc      *appstock.Service
+	products *db.ProductRepository
+	owner    dresident.Resident
+	hid      dhousehold.ID
+	pid      dproduct.ID
+}
+
+// newPGEnv は実 DB に居住者・世帯・商品を 1 つずつ作り、実リポジトリで在庫サービスを組む。
+func newPGEnv(t *testing.T) pgEnv {
+	t.Helper()
+	ctx := context.Background()
+	gdb := dbtest.New(t)
+	residents := db.NewResidentRepository(gdb)
+	households := db.NewHouseholdRepository(gdb)
+	products := db.NewProductRepository(gdb)
+
+	owner := newResident(t, "owner")
+	if err := residents.Create(ctx, owner); err != nil {
+		t.Fatal(err)
+	}
+	hn, err := dhousehold.NewName("我が家")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := dhousehold.Create(hn, owner)
+	if err := households.Create(ctx, h); err != nil {
+		t.Fatal(err)
+	}
+	n, err := dproduct.NewName("牛乳")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := dproduct.NewUnit("本")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := dproduct.NewMinimumStock(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := dproduct.AddCustom(h.ID, n, barcode.Unlinked(), u, m)
+	if err := products.Create(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	svc := appstock.NewService(products, db.NewMovementRepository(gdb), households, residents, producttest.NewImages(), db.Tx{DB: gdb}, func() time.Time { return now })
+	return pgEnv{svc: svc, products: products, owner: owner, hid: h.ID, pid: p.ID}
+}
+
+// race は a と b を別の goroutine で同時に走らせ、それぞれのエラーを返す。
+// 両方の goroutine が起動してから一斉に開始させ、実際に競合させる。
+func race(a, b func() error) (errA, errB error) {
+	var ready, done sync.WaitGroup
+	start := make(chan struct{})
+	ready.Add(2)
+	done.Add(2)
+	go func() {
+		defer done.Done()
+		ready.Done()
+		<-start
+		errA = a()
+	}()
+	go func() {
+		defer done.Done()
+		ready.Done()
+		<-start
+		errB = b()
+	}()
+	ready.Wait()
+	close(start)
+	done.Wait()
+	return errA, errB
+}
+
+func TestConcurrentConsume(t *testing.T) {
+	e := newPGEnv(t)
+	ctx := context.Background()
+	one := qty(t, 1)
+	if err := e.svc.Replenish(ctx, e.owner.ID, e.pid, one, daysAgo(1), dstock.Note{}); err != nil {
+		t.Fatal(err)
+	}
+
+	consume := func() error { return e.svc.Consume(ctx, e.owner.ID, e.pid, one, now, dstock.Note{}) }
+	errA, errB := race(consume, consume)
+
+	var ok, conflict int
+	for _, err := range []error{errA, errB} {
+		switch {
+		case err == nil:
+			ok++
+		case errors.Is(err, domain.ErrConflict):
+			conflict++
+		default:
+			t.Errorf("unexpected err = %v", err)
+		}
+	}
+	if ok != 1 || conflict != 1 {
+		t.Errorf("ok = %d, conflict = %d, want 1 and 1 (errs: %v, %v)", ok, conflict, errA, errB)
+	}
+	vs, err := e.svc.List(ctx, e.owner.ID, e.hid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vs) != 1 || vs[0].Quantity.Int32() != 0 {
+		t.Errorf("list = %+v, want quantity 0", vs)
+	}
+}
+
+func TestConcurrentArchiveAndReplenish(t *testing.T) {
+	e := newPGEnv(t)
+	ctx := context.Background()
+	one := qty(t, 1)
+
+	errArchive, errReplenish := race(
+		func() error { return e.svc.Archive(ctx, e.owner.ID, e.pid) },
+		func() error { return e.svc.Replenish(ctx, e.owner.ID, e.pid, one, now, dstock.Note{}) },
+	)
+
+	p, err := e.products.FindByID(ctx, e.pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	history, err := e.svc.History(ctx, e.owner.ID, e.pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	switch {
+	case errArchive == nil:
+		// archive が先: 補充は弾かれ、アーカイブ済みで変動なし。
+		if !errors.Is(errReplenish, domain.ErrConflict) {
+			t.Errorf("replenish err = %v, want ErrConflict", errReplenish)
+		}
+		if !p.Status.IsArchived() || len(history) != 0 {
+			t.Errorf("status = %s, history = %+v, want archived with no movements", p.Status, history)
+		}
+	case errReplenish == nil:
+		// replenish が先: 在庫 1 なのでアーカイブは弾かれ、採用中のまま。
+		if !errors.Is(errArchive, domain.ErrConflict) {
+			t.Errorf("archive err = %v, want ErrConflict", errArchive)
+		}
+		if p.Status.IsArchived() || len(history) != 1 {
+			t.Errorf("status = %s, history = %+v, want active with 1 movement", p.Status, history)
+		}
+	default:
+		t.Errorf("both failed: archive = %v, replenish = %v", errArchive, errReplenish)
+	}
+}

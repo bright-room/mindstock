@@ -57,6 +57,37 @@ func (r *ResidentRepository) FindByID(ctx context.Context, id resident.ID) (resi
 	return r.findOne(ctx, "id = ?", uuid.UUID(id))
 }
 
+func (r *ResidentRepository) ListByIDs(ctx context.Context, ids []resident.ID) ([]resident.Resident, error) {
+	seen := map[resident.ID]struct{}{}
+	uniq := make([]uuid.UUID, 0, len(ids))
+	for _, id := range ids {
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		uniq = append(uniq, uuid.UUID(id))
+	}
+	if len(uniq) == 0 {
+		return []resident.Resident{}, nil
+	}
+	var rows []residentRow
+	if err := conn(ctx, r.DB).Where("id IN ?", uniq).Order("id").Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("list residents: %w", err)
+	}
+	if len(rows) != len(uniq) {
+		return nil, fmt.Errorf("%w: resident", domain.ErrNotFound)
+	}
+	out := make([]resident.Resident, 0, len(rows))
+	for _, row := range rows {
+		res, err := row.toDomain()
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
 func (r *ResidentRepository) findOne(ctx context.Context, query string, arg any) (resident.Resident, error) {
 	var row residentRow
 	if err := conn(ctx, r.DB).Where(query, arg).Take(&row).Error; err != nil {

@@ -21,9 +21,13 @@ import { RenameDialog } from "./RenameDialog";
 
 type OpenDialog = "displayName" | "householdName" | "switcher" | "leave" | "invite" | null;
 
-type Props = { onSignedOut: () => void; onBack: () => void; onOpenProductMaster: () => void };
+type Props = {
+  onSignedOut: () => void;
+  onOpenProductMaster: () => void;
+  onOpenArchived: () => void;
+};
 
-export function SettingsPage({ onSignedOut, onBack, onOpenProductMaster }: Props) {
+export function SettingsPage({ onSignedOut, onOpenProductMaster, onOpenArchived }: Props) {
   const { api, auth } = useApp();
   const queryClient = useQueryClient();
   const session = useSession();
@@ -97,13 +101,10 @@ export function SettingsPage({ onSignedOut, onBack, onOpenProductMaster }: Props
   };
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col gap-8 p-4">
-      <div className="flex items-center justify-between">
-        <Typography variant="h5" component="h1">
-          設定
-        </Typography>
-        <Button onClick={onBack}>ホームへ</Button>
-      </div>
+    <main className="mx-auto flex w-full max-w-md flex-col gap-8 p-4">
+      <Typography variant="h5" component="h1">
+        設定
+      </Typography>
 
       <section className="flex flex-col gap-2">
         <Typography variant="h6" component="h2">
@@ -133,10 +134,16 @@ export function SettingsPage({ onSignedOut, onBack, onOpenProductMaster }: Props
           <Button variant="outlined" onClick={onOpenProductMaster}>
             <span className="flex flex-col items-center">
               <span>商品マスタを編集</span>
-              <Typography variant="caption">画像・単位・最低在庫の設定</Typography>
+              <Typography variant="caption">画像・単位・最低在庫の設定／商品のアーカイブ</Typography>
             </span>
           </Button>
         )}
+        <Button variant="outlined" onClick={onOpenArchived}>
+          <span className="flex flex-col items-center">
+            <span>アーカイブした商品</span>
+            <Typography variant="caption">使うのをやめた商品の確認・復元</Typography>
+          </span>
+        </Button>
         <ul className="flex flex-col gap-1">
           {active.members.map((member) => (
             <li key={member.residentId}>

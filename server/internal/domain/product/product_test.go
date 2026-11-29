@@ -144,6 +144,9 @@ func TestAdopt(t *testing.T) {
 	if p.Unit.String() != "本" || p.MinimumStock.Int32() != 2 {
 		t.Error("settings mismatch")
 	}
+	if p.Status.IsArchived() {
+		t.Error("adopted product should be active")
+	}
 }
 
 func TestAddCustom(t *testing.T) {
@@ -155,6 +158,9 @@ func TestAddCustom(t *testing.T) {
 	}
 	if _, ok := p.Origin.CatalogItemID(); ok {
 		t.Error("custom should have no catalog origin")
+	}
+	if p.Status.IsArchived() {
+		t.Error("custom product should be active")
 	}
 	if p.Barcode.IsLinked() {
 		t.Error("barcode should be unlinked")
@@ -216,5 +222,35 @@ func TestOriginRestore(t *testing.T) {
 	}
 	if _, ok := Custom().CatalogItemID(); ok {
 		t.Error("custom should be absent")
+	}
+}
+
+func TestParseStatus(t *testing.T) {
+	for _, s := range []string{"active", "archived"} {
+		got, err := ParseStatus(s)
+		if err != nil || got.String() != s {
+			t.Errorf("ParseStatus(%q) = %v, %v", s, got, err)
+		}
+	}
+	for _, s := range []string{"ARCHIVED", "", "deleted"} {
+		if _, err := ParseStatus(s); !errors.Is(err, domain.ErrValidation) {
+			t.Errorf("ParseStatus(%q) err = %v, want ErrValidation", s, err)
+		}
+	}
+}
+
+func TestArchiveUnarchive(t *testing.T) {
+	name, _ := NewName("手作りジャム")
+	p := AddCustom(household.NewID(), name, barcode.Unlinked(), mustUnit(t, "個"), mustMin(t, 1))
+
+	a := p.Archive()
+	if !a.Status.IsArchived() {
+		t.Error("Archive should archive")
+	}
+	if p.Status.IsArchived() {
+		t.Error("original must not change")
+	}
+	if a.Unarchive().Status.IsArchived() {
+		t.Error("Unarchive should restore")
 	}
 }

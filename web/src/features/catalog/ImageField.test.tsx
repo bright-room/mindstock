@@ -18,17 +18,18 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const bare: Product = { id: "p1", householdId: "h1", name: "緑茶", unit: "個", minimumStock: 2 };
+const bare: Product = { id: "p1", householdId: "h1", name: "緑茶", unit: "個", minimumStock: 2, status: "active" };
 const withImage: Product = { ...bare, imageUrl: "https://img.example/p1.jpg" };
+const stockOf = (product: Product) => ({ product, quantity: 1, status: "ok" });
 
 // ダイアログと同じく、一覧キャッシュの最新の商品を ImageField へ渡す
 function Harness() {
   const { data } = useQuery({
-    queryKey: ["products", "h1"],
-    queryFn: async (): Promise<Product[]> => [],
+    queryKey: ["stocks", "h1"],
+    queryFn: async (): Promise<ReturnType<typeof stockOf>[]> => [],
     staleTime: Infinity,
   });
-  const product = data?.[0];
+  const product = data?.[0]?.product;
   return product === undefined ? null : <ImageField product={product} householdId="h1" />;
 }
 
@@ -36,7 +37,7 @@ type Mocks = { put?: ReturnType<typeof vi.fn>; del?: ReturnType<typeof vi.fn> };
 
 function setup(mocks: Mocks, initial: Product = bare) {
   const queryClient = new QueryClient();
-  queryClient.setQueryData(["products", "h1"], [initial]);
+  queryClient.setQueryData(["stocks", "h1"], [stockOf(initial)]);
   const api = { PUT: mocks.put, DELETE: mocks.del } as unknown as Api;
   render(
     <QueryClientProvider client={queryClient}>

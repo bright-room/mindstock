@@ -1,0 +1,177 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Api } from "../../api/client";
+import { AppContextProvider } from "../../app/AppProviders";
+import type { Auth } from "../../app/auth";
+import { StockHomePage } from "./StockHomePage";
+
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+const households = [
+  { id: "h1", name: "わたしの家", myRole: "owner", members: [] },
+  { id: "h2", name: "実家", myRole: "viewer", members: [] },
+];
+
+const tea = {
+  product: {
+    id: "p1",
+    householdId: "h1",
+    name: "緑茶 500ml",
+    unit: "個",
+    minimumStock: 2,
+  },
+  quantity: 0,
+  status: "out",
+};
+const tissue = {
+  product: {
+    id: "p2",
+    householdId: "h1",
+    name: "ティッシュ",
+    unit: "箱",
+    minimumStock: 1,
+  },
+  quantity: 8,
+  status: "ok",
+  forecastDays: 15,
+};
+const rice = {
+  product: {
+    id: "p3",
+    householdId: "h2",
+    name: "お米",
+    unit: "袋",
+    minimumStock: 1,
+  },
+  quantity: 3,
+  status: "ok",
+};
+
+type GetInit = { params?: { path?: { householdId?: string } } };
+
+function setup(householdId = "h1", opts: { fail?: boolean } = {}) {
+  const get = vi.fn().mockImplementation(async (path: string, init?: GetInit) => {
+    if (path === "/api/households") {
+      return { data: { households } };
+    }
+    if (path === "/api/households/{householdId}/stocks") {
+      if (opts.fail) {
+        throw new Error("network");
+      }
+      const id = init?.params?.path?.householdId;
+      return { data: { stocks: id === "h2" ? [rice] : [tea, tissue] } };
+    }
+    return {
+      data: {
+        status: "registered",
+        resident: { id: "r1", displayName: "たろう" },
+      },
+    };
+  });
+  const onOpenProduct = vi.fn();
+  const onAddProduct = vi.fn();
+  const api = { GET: get } as unknown as Api;
+  const auth = { getToken: vi.fn().mockResolvedValue("t") } as unknown as Auth;
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const tree = (id: string) => (
+    <QueryClientProvider client={client}>
+      <AppContextProvider api={api} auth={auth}>
+        <StockHomePage householdId={id} onOpenProduct={onOpenProduct} onAddProduct={onAddProduct} />
+      </AppContextProvider>
+    </QueryClientProvider>
+  );
+  const view = render(tree(householdId));
+  return { get, onOpenProduct, onAddProduct, view, tree };
+}
+
+describe("StockHomePage", () => {
+  it("商品と状態チップ・予測を出す", async () => {
+    setup();
+    expect(await screen.findByText("緑茶 500ml")).toBeTruthy();
+    expect(screen.getByText("ティッシュ")).toBeTruthy();
+    expect(screen.getByText("切らし中")).toBeTruthy();
+    expect(screen.getByText("十分")).toBeTruthy();
+    expect(screen.getByText(/あと約15日/)).toBeTruthy();
+    expect(screen.getByText("すべて · 2点")).toBeTruthy();
+  });
+
+  it("サマリ帯と予測バナーを出す", async () => {
+    setup();
+    expect(await screen.findByText("切らし 1 ・ そろそろ 0")).toBeTruthy();
+    expect(screen.getByText("ティッシュ はあと約 15 日で切れる予測です")).toBeTruthy();
+  });
+
+  it("検索で絞り込む", async () => {
+    setup();
+    await screen.findByText("緑茶 500ml");
+    await userEvent.type(screen.getByPlaceholderText("在庫を検索"), "ティッシュ");
+    expect(screen.queryByText("緑茶 500ml")).toBeNull();
+    expect(screen.getByText("1件 見つかりました")).toBeTruthy();
+  });
+
+  it("検索 0 件の表示", async () => {
+    setup();
+    await screen.findByText("緑茶 500ml");
+    await userEvent.type(screen.getByPlaceholderText("在庫を検索"), "zzz");
+    expect(screen.getByText("「zzz」に一致する在庫はありません")).toBeTruthy();
+  });
+
+  it("グリッドの選択は再マウントでも保たれる", async () => {
+    const { view, tree } = setup();
+    await screen.findByText("緑茶 500ml");
+    await userEvent.click(screen.getByRole("button", { name: "グリッド" }));
+    expect(screen.getByRole("button", { name: "グリッド" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    view.unmount();
+    render(tree("h1"));
+    await screen.findByText("緑茶 500ml");
+    expect(screen.getByRole("button", { name: "グリッド" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+  });
+
+  it("viewer には商品を追加が出ない / owner には出る", async () => {
+    setup("h2");
+    await screen.findByText("お米");
+    expect(screen.queryByRole("button", { name: "商品を追加" })).toBeNull();
+    cleanup();
+    const { onAddProduct } = setup("h1");
+    await screen.findByText("緑茶 500ml");
+    await userEvent.click(await screen.findByRole("button", { name: "商品を追加" }));
+    expect(onAddProduct).toHaveBeenCalled();
+  });
+
+  it("取得エラーでは再試行を出し、空状態は出さない", async () => {
+    setup("h1", { fail: true });
+    expect(await screen.findByText("在庫を読み込めませんでした")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "再試行" })).toBeTruthy();
+    expect(screen.queryByText("在庫がまだありません")).toBeNull();
+  });
+
+  it("カードを押すと onOpenProduct", async () => {
+    const { onOpenProduct } = setup();
+    await userEvent.click(await screen.findByText("ティッシュ"));
+    expect(onOpenProduct).toHaveBeenCalledWith("p2");
+  });
+
+  it("世帯を切り替えると別世帯の在庫を取得する", async () => {
+    const { view, tree, get } = setup("h1");
+    await screen.findByText("緑茶 500ml");
+    view.rerender(tree("h2"));
+    expect(await screen.findByText("お米")).toBeTruthy();
+    expect(screen.queryByText("緑茶 500ml")).toBeNull();
+    expect(get).toHaveBeenCalledWith(
+      "/api/households/{householdId}/stocks",
+      expect.objectContaining({ params: { path: { householdId: "h2" } } }),
+    );
+  });
+});
