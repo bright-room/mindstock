@@ -70,9 +70,17 @@ describe("AppShell", () => {
       within(nav)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["わたしの家", "在庫", "買い物", "履歴", "設定"]);
+    ).toEqual(["わたしの家", "在庫", "買い物", "履歴", "設定", "お知らせ"]);
     await userEvent.click(within(nav).getByRole("button", { name: /わたしの家/ }));
     expect(await screen.findByText("世帯を切り替え")).toBeTruthy();
+  });
+
+  it("広幅のサイドバーの「お知らせ」でシートが開く", async () => {
+    stubWidth(840);
+    setup("/");
+    const nav = await screen.findByRole("navigation");
+    await userEvent.click(within(nav).getByRole("button", { name: "お知らせ" }));
+    expect(await screen.findByText("在庫減少のお知らせ（将来は Web Push で端末に通知）")).toBeTruthy();
   });
 
   it("「買い物」を押すと /shopping へ移り aria-current=page が付く", async () => {

@@ -10,6 +10,7 @@ import { StockHomePage } from "./StockHomePage";
 beforeEach(() => localStorage.clear());
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
@@ -107,7 +108,43 @@ function setup(
   return { get, onOpenProduct, onAddProduct, onOpenShopping, view, tree };
 }
 
+function stubWidth(width: number) {
+  vi.stubGlobal("matchMedia", (query: string) => {
+    const min = /min-width:\s*(\d+)px/.exec(query);
+    return {
+      matches: min !== null && width >= Number(min[1]),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+    };
+  });
+}
+
 describe("StockHomePage", () => {
+  it("狭幅ではお知らせボタンを出し、アラートがあれば点を付ける", async () => {
+    stubWidth(400);
+    setup();
+    expect(await screen.findByRole("button", { name: "お知らせ" })).toBeTruthy();
+    expect(await screen.findByTestId("notification-dot")).toBeTruthy();
+  });
+
+  it("狭幅でもアラートが無ければ点を付けない", async () => {
+    stubWidth(400);
+    setup("h1", { stocks: [{ ...tissue, forecastDays: 15 }] });
+    expect(await screen.findByText("ティッシュ")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "お知らせ" })).toBeTruthy();
+    expect(screen.queryByTestId("notification-dot")).toBeNull();
+  });
+
+  it("広幅ではお知らせボタンを出さない", async () => {
+    stubWidth(900);
+    setup();
+    expect(await screen.findByText("緑茶 500ml")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "お知らせ" })).toBeNull();
+  });
+
   it("商品と状態チップ・予測を出す", async () => {
     setup();
     expect(await screen.findByText("緑茶 500ml")).toBeTruthy();

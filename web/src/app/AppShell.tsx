@@ -7,9 +7,10 @@ import ListItemText from "@mui/material/ListItemText";
 import Paper from "@mui/material/Paper";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { useActiveHousehold } from "../features/household/activeHousehold";
 import { HouseholdSwitcherDialog } from "../features/household/HouseholdSwitcherDialog";
+import { NotificationSheet } from "../features/notification/NotificationSheet";
 
 const NAV_ITEMS = [
   { to: "/", label: "在庫" },
@@ -20,16 +21,36 @@ const NAV_ITEMS = [
 
 const SIDEBAR_WIDTH = 240;
 
+// 既定値は何もしない関数。AppShell の外(単体テスト等)でも画面を描ける。
+const OpenNotificationsContext = createContext<() => void>(() => {});
+
+export function useOpenNotifications(): () => void {
+  return useContext(OpenNotificationsContext);
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const wide = useMediaQuery("(min-width:840px)");
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { active } = useActiveHousehold();
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  // 開いた時点の世帯 ID を持つ。世帯が切り替わると一致しなくなり、自然に閉じる。
+  const [notificationsFor, setNotificationsFor] = useState<string | null>(null);
+  const openNotifications = () => setNotificationsFor(active?.id ?? null);
+  const sheet = active !== null && (
+    <NotificationSheet
+      open={notificationsFor === active.id}
+      householdId={active.id}
+      onClose={() => setNotificationsFor(null)}
+      onOpenProduct={(productId) =>
+        void navigate({ to: "/stock/$productId", params: { productId } })
+      }
+    />
+  );
 
   if (wide) {
     return (
-      <>
+      <OpenNotificationsContext.Provider value={openNotifications}>
         <Drawer
           variant="permanent"
           sx={{ width: SIDEBAR_WIDTH, "& .MuiDrawer-paper": { width: SIDEBAR_WIDTH } }}
@@ -49,17 +70,21 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <ListItemText primary={item.label} />
                 </ListItemButton>
               ))}
+              <ListItemButton onClick={openNotifications}>
+                <ListItemText primary="お知らせ" />
+              </ListItemButton>
             </List>
           </nav>
         </Drawer>
         <div className="ml-60">{children}</div>
         <HouseholdSwitcherDialog open={switcherOpen} onClose={() => setSwitcherOpen(false)} />
-      </>
+        {sheet}
+      </OpenNotificationsContext.Provider>
     );
   }
 
   return (
-    <>
+    <OpenNotificationsContext.Provider value={openNotifications}>
       <div className="pb-16">{children}</div>
       <Paper className="fixed inset-x-0 bottom-0" elevation={3}>
         <BottomNavigation component="nav" aria-label="メイン" showLabels value={pathname}>
@@ -74,6 +99,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           ))}
         </BottomNavigation>
       </Paper>
-    </>
+      {sheet}
+    </OpenNotificationsContext.Provider>
   );
 }
