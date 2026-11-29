@@ -18,7 +18,7 @@ func Open(dsn string) (*gorm.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
-	if err := gdb.AutoMigrate(&residentRow{}); err != nil {
+	if err := gdb.AutoMigrate(&residentRow{}, &householdRow{}, &householdMemberRow{}, &invitationRow{}); err != nil {
 		return nil, fmt.Errorf("auto migrate: %w", err)
 	}
 	return gdb, nil
