@@ -54,6 +54,45 @@ func (e ErrorCode) Valid() bool {
 	}
 }
 
+// Defines values for GrantableRole.
+const (
+	GrantableRoleMember GrantableRole = "member"
+	GrantableRoleViewer GrantableRole = "viewer"
+)
+
+// Valid indicates whether the value is a known member of the GrantableRole enum.
+func (e GrantableRole) Valid() bool {
+	switch e {
+	case GrantableRoleMember:
+		return true
+	case GrantableRoleViewer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Role.
+const (
+	RoleMember Role = "member"
+	RoleOwner  Role = "owner"
+	RoleViewer Role = "viewer"
+)
+
+// Valid indicates whether the value is a known member of the Role enum.
+func (e Role) Valid() bool {
+	switch e {
+	case RoleMember:
+		return true
+	case RoleOwner:
+		return true
+	case RoleViewer:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SessionStatusStatus.
 const (
 	Registered   SessionStatusStatus = "registered"
@@ -86,10 +125,46 @@ type Error struct {
 // ErrorCode defines model for Error.Code.
 type ErrorCode string
 
+// GrantableRole defines model for GrantableRole.
+type GrantableRole string
+
+// Household defines model for Household.
+type Household struct {
+	Id      openapi_types.UUID `json:"id"`
+	Members []Member           `json:"members"`
+	MyRole  Role               `json:"myRole"`
+	Name    string             `json:"name"`
+}
+
+// HouseholdList defines model for HouseholdList.
+type HouseholdList struct {
+	Households []Household `json:"households"`
+}
+
+// HouseholdNameRequest defines model for HouseholdNameRequest.
+type HouseholdNameRequest struct {
+	Name string `json:"name"`
+}
+
+// Member defines model for Member.
+type Member struct {
+	DisplayName string             `json:"displayName"`
+	ResidentId  openapi_types.UUID `json:"residentId"`
+	Role        Role               `json:"role"`
+}
+
 // Resident defines model for Resident.
 type Resident struct {
 	DisplayName string             `json:"displayName"`
 	Id          openapi_types.UUID `json:"id"`
+}
+
+// Role defines model for Role.
+type Role string
+
+// RoleRequest defines model for RoleRequest.
+type RoleRequest struct {
+	Role GrantableRole `json:"role"`
 }
 
 // SessionStatus defines model for SessionStatus.
@@ -101,6 +176,12 @@ type SessionStatus struct {
 // SessionStatusStatus defines model for SessionStatus.Status.
 type SessionStatusStatus string
 
+// HouseholdId defines model for HouseholdId.
+type HouseholdId = openapi_types.UUID
+
+// ResidentId defines model for ResidentId.
+type ResidentId = openapi_types.UUID
+
 // Conflict defines model for Conflict.
 type Conflict = Error
 
@@ -110,11 +191,23 @@ type Forbidden = Error
 // InternalError defines model for InternalError.
 type InternalError = Error
 
+// NotFound defines model for NotFound.
+type NotFound = Error
+
 // Unauthorized defines model for Unauthorized.
 type Unauthorized = Error
 
 // ValidationError defines model for ValidationError.
 type ValidationError = Error
+
+// CreateHouseholdJSONRequestBody defines body for CreateHousehold for application/json ContentType.
+type CreateHouseholdJSONRequestBody = HouseholdNameRequest
+
+// RenameHouseholdJSONRequestBody defines body for RenameHousehold for application/json ContentType.
+type RenameHouseholdJSONRequestBody = HouseholdNameRequest
+
+// ChangeMemberRoleJSONRequestBody defines body for ChangeMemberRole for application/json ContentType.
+type ChangeMemberRoleJSONRequestBody = RoleRequest
 
 // RegisterResidentJSONRequestBody defines body for RegisterResident for application/json ContentType.
 type RegisterResidentJSONRequestBody = DisplayNameRequest
@@ -124,6 +217,24 @@ type RenameMeJSONRequestBody = DisplayNameRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// ListHouseholds 所属する世帯の一覧を返す
+	// (GET /api/households)
+	ListHouseholds(c *gin.Context)
+	// CreateHousehold 世帯を作成する(作成者がオーナー)
+	// (POST /api/households)
+	CreateHousehold(c *gin.Context)
+	// RenameHousehold 世帯名を変更する
+	// (PATCH /api/households/{householdId})
+	RenameHousehold(c *gin.Context, householdId HouseholdId)
+	// LeaveHousehold 世帯から退出する
+	// (POST /api/households/{householdId}/leave)
+	LeaveHousehold(c *gin.Context, householdId HouseholdId)
+	// RemoveMember メンバーを世帯から除外する
+	// (DELETE /api/households/{householdId}/members/{residentId})
+	RemoveMember(c *gin.Context, householdId HouseholdId, residentId ResidentId)
+	// ChangeMemberRole メンバーの役割を変更する
+	// (PATCH /api/households/{householdId}/members/{residentId})
+	ChangeMemberRole(c *gin.Context, householdId HouseholdId, residentId ResidentId)
 	// RegisterResident 居住者を登録する
 	// (POST /api/residents)
 	RegisterResident(c *gin.Context)
@@ -143,6 +254,150 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(c *gin.Context)
+
+// ListHouseholds operation middleware
+func (siw *ServerInterfaceWrapper) ListHouseholds(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListHouseholds(c)
+}
+
+// CreateHousehold operation middleware
+func (siw *ServerInterfaceWrapper) CreateHousehold(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateHousehold(c)
+}
+
+// RenameHousehold operation middleware
+func (siw *ServerInterfaceWrapper) RenameHousehold(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId HouseholdId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", c.Param("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter householdId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.RenameHousehold(c, householdId)
+}
+
+// LeaveHousehold operation middleware
+func (siw *ServerInterfaceWrapper) LeaveHousehold(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId HouseholdId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", c.Param("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter householdId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.LeaveHousehold(c, householdId)
+}
+
+// RemoveMember operation middleware
+func (siw *ServerInterfaceWrapper) RemoveMember(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId HouseholdId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", c.Param("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter householdId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "residentId" -------------
+	var residentId ResidentId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "residentId", c.Param("residentId"), &residentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter residentId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.RemoveMember(c, householdId, residentId)
+}
+
+// ChangeMemberRole operation middleware
+func (siw *ServerInterfaceWrapper) ChangeMemberRole(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId HouseholdId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", c.Param("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter householdId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Path parameter "residentId" -------------
+	var residentId ResidentId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "residentId", c.Param("residentId"), &residentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter residentId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ChangeMemberRole(c, householdId, residentId)
+}
 
 // RegisterResident operation middleware
 func (siw *ServerInterfaceWrapper) RegisterResident(c *gin.Context) {
@@ -213,6 +468,12 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/api/session", wrapper.GetSession)
 	router.POST(options.BaseURL+"/api/residents", wrapper.RegisterResident)
 	router.PATCH(options.BaseURL+"/api/residents/me", wrapper.RenameMe)
+	router.GET(options.BaseURL+"/api/households", wrapper.ListHouseholds)
+	router.POST(options.BaseURL+"/api/households", wrapper.CreateHousehold)
+	router.PATCH(options.BaseURL+"/api/households/:householdId", wrapper.RenameHousehold)
+	router.POST(options.BaseURL+"/api/households/:householdId/leave", wrapper.LeaveHousehold)
+	router.DELETE(options.BaseURL+"/api/households/:householdId/members/:residentId", wrapper.RemoveMember)
+	router.PATCH(options.BaseURL+"/api/households/:householdId/members/:residentId", wrapper.ChangeMemberRole)
 }
 
 type ConflictJSONResponse Error
@@ -221,9 +482,554 @@ type ForbiddenJSONResponse Error
 
 type InternalErrorJSONResponse Error
 
+type NotFoundJSONResponse Error
+
 type UnauthorizedJSONResponse Error
 
 type ValidationErrorJSONResponse Error
+
+type ListHouseholdsRequestObject struct {
+}
+
+type ListHouseholdsResponseObject interface {
+	VisitListHouseholdsResponse(w http.ResponseWriter) error
+}
+
+type ListHouseholds200JSONResponse HouseholdList
+
+func (response ListHouseholds200JSONResponse) VisitListHouseholdsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListHouseholds401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListHouseholds401JSONResponse) VisitListHouseholdsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListHouseholds403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListHouseholds403JSONResponse) VisitListHouseholdsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListHouseholds500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ListHouseholds500JSONResponse) VisitListHouseholdsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateHouseholdRequestObject struct {
+	Body *CreateHouseholdJSONRequestBody
+}
+
+type CreateHouseholdResponseObject interface {
+	VisitCreateHouseholdResponse(w http.ResponseWriter) error
+}
+
+type CreateHousehold201JSONResponse Household
+
+func (response CreateHousehold201JSONResponse) VisitCreateHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateHousehold400JSONResponse struct{ ValidationErrorJSONResponse }
+
+func (response CreateHousehold400JSONResponse) VisitCreateHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateHousehold401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CreateHousehold401JSONResponse) VisitCreateHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateHousehold403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CreateHousehold403JSONResponse) VisitCreateHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateHousehold500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response CreateHousehold500JSONResponse) VisitCreateHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameHouseholdRequestObject struct {
+	HouseholdId HouseholdId `json:"householdId"`
+	Body        *RenameHouseholdJSONRequestBody
+}
+
+type RenameHouseholdResponseObject interface {
+	VisitRenameHouseholdResponse(w http.ResponseWriter) error
+}
+
+type RenameHousehold200JSONResponse Household
+
+func (response RenameHousehold200JSONResponse) VisitRenameHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameHousehold400JSONResponse struct{ ValidationErrorJSONResponse }
+
+func (response RenameHousehold400JSONResponse) VisitRenameHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameHousehold401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RenameHousehold401JSONResponse) VisitRenameHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameHousehold403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RenameHousehold403JSONResponse) VisitRenameHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameHousehold404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RenameHousehold404JSONResponse) VisitRenameHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameHousehold500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response RenameHousehold500JSONResponse) VisitRenameHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LeaveHouseholdRequestObject struct {
+	HouseholdId HouseholdId `json:"householdId"`
+}
+
+type LeaveHouseholdResponseObject interface {
+	VisitLeaveHouseholdResponse(w http.ResponseWriter) error
+}
+
+type LeaveHousehold204Response struct {
+}
+
+func (response LeaveHousehold204Response) VisitLeaveHouseholdResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type LeaveHousehold400JSONResponse struct{ ValidationErrorJSONResponse }
+
+func (response LeaveHousehold400JSONResponse) VisitLeaveHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LeaveHousehold401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response LeaveHousehold401JSONResponse) VisitLeaveHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LeaveHousehold403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response LeaveHousehold403JSONResponse) VisitLeaveHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LeaveHousehold404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response LeaveHousehold404JSONResponse) VisitLeaveHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LeaveHousehold409JSONResponse struct{ ConflictJSONResponse }
+
+func (response LeaveHousehold409JSONResponse) VisitLeaveHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LeaveHousehold500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response LeaveHousehold500JSONResponse) VisitLeaveHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMemberRequestObject struct {
+	HouseholdId HouseholdId `json:"householdId"`
+	ResidentId  ResidentId  `json:"residentId"`
+}
+
+type RemoveMemberResponseObject interface {
+	VisitRemoveMemberResponse(w http.ResponseWriter) error
+}
+
+type RemoveMember204Response struct {
+}
+
+func (response RemoveMember204Response) VisitRemoveMemberResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveMember400JSONResponse struct{ ValidationErrorJSONResponse }
+
+func (response RemoveMember400JSONResponse) VisitRemoveMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMember401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RemoveMember401JSONResponse) VisitRemoveMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMember403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RemoveMember403JSONResponse) VisitRemoveMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMember404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RemoveMember404JSONResponse) VisitRemoveMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMember409JSONResponse struct{ ConflictJSONResponse }
+
+func (response RemoveMember409JSONResponse) VisitRemoveMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMember500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response RemoveMember500JSONResponse) VisitRemoveMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeMemberRoleRequestObject struct {
+	HouseholdId HouseholdId `json:"householdId"`
+	ResidentId  ResidentId  `json:"residentId"`
+	Body        *ChangeMemberRoleJSONRequestBody
+}
+
+type ChangeMemberRoleResponseObject interface {
+	VisitChangeMemberRoleResponse(w http.ResponseWriter) error
+}
+
+type ChangeMemberRole200JSONResponse Household
+
+func (response ChangeMemberRole200JSONResponse) VisitChangeMemberRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeMemberRole400JSONResponse struct{ ValidationErrorJSONResponse }
+
+func (response ChangeMemberRole400JSONResponse) VisitChangeMemberRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeMemberRole401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ChangeMemberRole401JSONResponse) VisitChangeMemberRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeMemberRole403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ChangeMemberRole403JSONResponse) VisitChangeMemberRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeMemberRole404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ChangeMemberRole404JSONResponse) VisitChangeMemberRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeMemberRole409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ChangeMemberRole409JSONResponse) VisitChangeMemberRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeMemberRole500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ChangeMemberRole500JSONResponse) VisitChangeMemberRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type RegisterResidentRequestObject struct {
 	Body *RegisterResidentJSONRequestBody
@@ -432,6 +1238,24 @@ func (response GetSession500JSONResponse) VisitGetSessionResponse(w http.Respons
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// ListHouseholds 所属する世帯の一覧を返す
+	// (GET /api/households)
+	ListHouseholds(ctx context.Context, request ListHouseholdsRequestObject) (ListHouseholdsResponseObject, error)
+	// CreateHousehold 世帯を作成する(作成者がオーナー)
+	// (POST /api/households)
+	CreateHousehold(ctx context.Context, request CreateHouseholdRequestObject) (CreateHouseholdResponseObject, error)
+	// RenameHousehold 世帯名を変更する
+	// (PATCH /api/households/{householdId})
+	RenameHousehold(ctx context.Context, request RenameHouseholdRequestObject) (RenameHouseholdResponseObject, error)
+	// LeaveHousehold 世帯から退出する
+	// (POST /api/households/{householdId}/leave)
+	LeaveHousehold(ctx context.Context, request LeaveHouseholdRequestObject) (LeaveHouseholdResponseObject, error)
+	// RemoveMember メンバーを世帯から除外する
+	// (DELETE /api/households/{householdId}/members/{residentId})
+	RemoveMember(ctx context.Context, request RemoveMemberRequestObject) (RemoveMemberResponseObject, error)
+	// ChangeMemberRole メンバーの役割を変更する
+	// (PATCH /api/households/{householdId}/members/{residentId})
+	ChangeMemberRole(ctx context.Context, request ChangeMemberRoleRequestObject) (ChangeMemberRoleResponseObject, error)
 	// RegisterResident 居住者を登録する
 	// (POST /api/residents)
 	RegisterResident(ctx context.Context, request RegisterResidentRequestObject) (RegisterResidentResponseObject, error)
@@ -501,6 +1325,214 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictGinServerOptions
+}
+
+// ListHouseholds operation middleware
+func (sh *strictHandler) ListHouseholds(ctx *gin.Context) {
+	var request ListHouseholdsRequestObject
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ListHouseholds(ctx, request.(ListHouseholdsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListHouseholds")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListHouseholdsResponseObject); ok {
+		if err := validResponse.VisitListHouseholdsResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateHousehold operation middleware
+func (sh *strictHandler) CreateHousehold(ctx *gin.Context) {
+	var request CreateHouseholdRequestObject
+
+	var body CreateHouseholdJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.CreateHousehold(ctx, request.(CreateHouseholdRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateHousehold")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(CreateHouseholdResponseObject); ok {
+		if err := validResponse.VisitCreateHouseholdResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RenameHousehold operation middleware
+func (sh *strictHandler) RenameHousehold(ctx *gin.Context, householdId HouseholdId) {
+	var request RenameHouseholdRequestObject
+
+	request.HouseholdId = householdId
+
+	var body RenameHouseholdJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.RenameHousehold(ctx, request.(RenameHouseholdRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RenameHousehold")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(RenameHouseholdResponseObject); ok {
+		if err := validResponse.VisitRenameHouseholdResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LeaveHousehold operation middleware
+func (sh *strictHandler) LeaveHousehold(ctx *gin.Context, householdId HouseholdId) {
+	var request LeaveHouseholdRequestObject
+
+	request.HouseholdId = householdId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.LeaveHousehold(ctx, request.(LeaveHouseholdRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LeaveHousehold")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(LeaveHouseholdResponseObject); ok {
+		if err := validResponse.VisitLeaveHouseholdResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveMember operation middleware
+func (sh *strictHandler) RemoveMember(ctx *gin.Context, householdId HouseholdId, residentId ResidentId) {
+	var request RemoveMemberRequestObject
+
+	request.HouseholdId = householdId
+	request.ResidentId = residentId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.RemoveMember(ctx, request.(RemoveMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveMember")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(RemoveMemberResponseObject); ok {
+		if err := validResponse.VisitRemoveMemberResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeMemberRole operation middleware
+func (sh *strictHandler) ChangeMemberRole(ctx *gin.Context, householdId HouseholdId, residentId ResidentId) {
+	var request ChangeMemberRoleRequestObject
+
+	request.HouseholdId = householdId
+	request.ResidentId = residentId
+
+	var body ChangeMemberRoleJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ChangeMemberRole(ctx, request.(ChangeMemberRoleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeMemberRole")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ChangeMemberRoleResponseObject); ok {
+		if err := validResponse.VisitChangeMemberRoleResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // RegisterResident operation middleware
@@ -616,22 +1648,32 @@ func (sh *strictHandler) GetSession(ctx *gin.Context) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"zJbdbhtFFMdfBR24KNIqdghc4LvyURQkEEr4uIgsNNk9jqd4Z7Yzs5VMtVLXi0toHTWKAClKpQpRwAki",
-	"BVpKRUPyMNO1nbdAM+uvbU0dUBy429mZOfs7//OfOXsFXO4HnCFTEkpXQKAMOJNoB69zVqlRV5lnlzOF",
-	"zD6SIKhRlyjKWeGi5My8k24VfWKeXhBYgRI8XxgFLmSzsvCmEFxAFEUOeChdQQMTBErQ/fFBurl+rrv9",
-	"6Lj1a+fhuo6PdLyn490XIXLgAher1POQzR6k09493t7Ucct+/rNznVt7GdQYziJTKBipZUFmjqQbv+nk",
-	"QCeb6bXmcdLWjbZOdnVyYFA+YCRUVS7op+jNnqS3t9FrH+i4lR41e9/H+mqs40Md39bxXZ2sG8jGXZ3c",
-	"03Hr8cONzk/fGsIPSY16luKM5Eqb36XXd8YYIqcf0nr6DSqDGqm/S3xcwkshSssRCB6gUDTzvTdaY4aq",
-	"HiCUQCpB2ZqNJ/BSSIWRfCW3uOwMFvPVi+gqI8Aw7fw3XO7Z4MhC34S5PNQJHAjHy+oA4+pjgWtUKhT2",
-	"RWV4ILLJCg+Zee8ODqwDtG/SMaZBAg74KCVZO0FylnK0flJ+Syip1y/nP5HRAWotW+HCJwpKEIbU5PBs",
-	"ILtkmuTLKCXlbFkRFcqnucQY8bMsNszMOGgYa1CwXEFCNjYsT0uiH+xpdPMhdENBVX3ZQGS8q0gEivOh",
-	"qo5GFwaqvf3R+9A3uImUzY5krCoVZKeEsgq3ZaCqZmZ8yjypuPvJc+ffWwQHLqOQ2Qkqzs3PFU3SPEBG",
-	"AgolWJgrzi2AAwFRVctUIAEtDITMNObZUTJKWx8velCCpb4sQy0zJVCq17hXP7XbYMKpjvKqKxFi5OT7",
-	"20vF+VMjGJllQnfrd5CvdKOl49vpL83Hf97sXW0ajV8uFv8u9JC18OQlavfNT9+Xaw9206vTNw27fuTA",
-	"Kyehy/fDcRNDaSVv35VyVHZAhr5PRN1c1gMpdGNroNK2btywUfIeK2S3SECUW53kM0Z8fAf/Z/4qnom/",
-	"Ojv3O1//nB62dLz/X5prYfqm0a/cGbir9/leun5Nx/u9b9rdO3+kmxu6sZXe+aKzc/9Jm8msZRicNZxw",
-	"j72Fqt9VYIZFzjeuif+Cj3SS6MbvOvlBJ/e61x90mjf+dcVmrX/35mF6q63j/YnYurHVO/pSx9sQnSQq",
-	"CtOh7GwoalCCAkTl6K8BAA==",
+	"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",
+	"AQA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

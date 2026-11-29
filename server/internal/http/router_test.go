@@ -19,7 +19,7 @@ func newTestRouter(t *testing.T, spa fstest.MapFS) *gin.Engine {
 	authCfg := config.AuthConfig{Issuer: "https://issuer", ClientID: "cid", RedirectURI: "http://localhost/cb", ProjectID: "p1"}
 	deny := func(c *gin.Context) { c.AbortWithStatus(http.StatusUnauthorized) }
 	return NewRouter(RouterDeps{
-		API:  NewHandler(nil),
+		API:  NewHandler(nil, nil),
 		Auth: deny,
 		SPA:  spa,
 		PublicConfig: PublicConfig{
