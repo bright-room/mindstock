@@ -34,7 +34,7 @@ export function ProductMasterPage({ onBack, onAddProduct }: Props) {
             商品マスタ
           </Typography>
           <Typography variant="body2">
-            {active.name} · {items.length}品目
+            {products.isSuccess ? `${active.name} · ${items.length}品目` : active.name}
           </Typography>
         </div>
         <Button variant="contained" onClick={onAddProduct}>
@@ -44,6 +44,13 @@ export function ProductMasterPage({ onBack, onAddProduct }: Props) {
       <Typography variant="body2">各商品の単位と最低在庫を設定できます。タップして編集。</Typography>
       {products.isPending ? (
         <CircularProgress className="self-center" />
+      ) : products.isError ? (
+        <div className="flex flex-col items-center gap-2 py-8">
+          <Typography>読み込めませんでした</Typography>
+          <Button variant="outlined" onClick={() => void products.refetch()}>
+            再試行
+          </Button>
+        </div>
       ) : items.length === 0 ? (
         <div className="flex flex-col items-center gap-1 py-8">
           <Typography>まだ商品がありません</Typography>

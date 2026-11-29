@@ -5,9 +5,12 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from "@tanstack/react-query";
+import { ApiError } from "../../api/client";
 import type { components } from "../../api/schema.gen";
 import { useApp } from "../../app/AppProviders";
 import { prepareImage } from "./prepareImage";
+
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
 export type Product = components["schemas"]["Product"];
 type AddCustomProductRequest = components["schemas"]["AddCustomProductRequest"];
@@ -100,8 +103,13 @@ export function useUploadProductImage(
   const updateCache = useUpdateProductCache(householdId);
   return useMutation({
     mutationFn: async ({ productId, file }): Promise<Product> => {
+      const image = await prepareImage(file);
+      // 縮小できず上限を超える原ファイルは、サーバに途中で切られる前に送らない
+      if (image.size > MAX_IMAGE_BYTES) {
+        throw new ApiError(400, "validation", "image too large");
+      }
       const form = new FormData();
-      form.append("image", await prepareImage(file), "image.jpg");
+      form.append("image", image, "image.jpg");
       const { data } = await api.PUT("/api/products/{productId}/image", {
         params: { path: { productId } },
         // multipart は FormData をそのまま渡す(生成型は { image: string })

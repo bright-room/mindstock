@@ -30,12 +30,18 @@ function SwitchToH2() {
 
 type GetInit = { params?: { path?: { householdId?: string } } };
 
-function setup(productsByHousehold: Record<string, unknown[]>) {
+function setup(productsByHousehold: Record<string, unknown[]>, failProducts: boolean | "pending" = false) {
   const get = vi.fn().mockImplementation(async (path: string, init?: GetInit) => {
     if (path === "/api/households") {
       return { data: { households } };
     }
     if (path === "/api/households/{householdId}/products") {
+      if (failProducts === "pending") {
+        return new Promise(() => {});
+      }
+      if (failProducts) {
+        throw new Error("network");
+      }
       const id = init?.params?.path?.householdId ?? "";
       return { data: { products: productsByHousehold[id] ?? [] } };
     }
@@ -45,7 +51,7 @@ function setup(productsByHousehold: Record<string, unknown[]>) {
   const api = { GET: get } as unknown as Api;
   const auth = { getToken: vi.fn().mockResolvedValue("t") } as unknown as Auth;
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <AppContextProvider api={api} auth={auth}>
         <SwitchToH2 />
         <ProductMasterPage onBack={vi.fn()} onAddProduct={onAddProduct} />
@@ -82,6 +88,27 @@ describe("ProductMasterPage", () => {
       screen.getByText("「商品を追加」から大元のマスタを選んで採用しましょう。"),
     ).toBeTruthy();
     expect(screen.getByText("わたしの家 · 0品目")).toBeTruthy();
+  });
+
+  it("取得に失敗したら空案内ではなく「読み込めませんでした」と再試行を出す", async () => {
+    const { get } = setup({}, true);
+    expect(await screen.findByText("読み込めませんでした")).toBeTruthy();
+    expect(screen.queryByText("まだ商品がありません")).toBeNull();
+    expect(screen.queryByText(/品目/)).toBeNull();
+    const before = get.mock.calls.filter(([p]) => p === "/api/households/{householdId}/products");
+    await userEvent.click(screen.getByRole("button", { name: "再試行" }));
+    await waitFor(() =>
+      expect(
+        get.mock.calls.filter(([p]) => p === "/api/households/{householdId}/products").length,
+      ).toBeGreaterThan(before.length),
+    );
+  });
+
+  it("読み込み中は「0品目」を出さない", async () => {
+    setup({}, "pending");
+    await screen.findByRole("progressbar");
+    expect(screen.queryByText(/品目/)).toBeNull();
+    expect(screen.queryByText("まだ商品がありません")).toBeNull();
   });
 
   it("「商品を追加」で onAddProduct を呼ぶ", async () => {

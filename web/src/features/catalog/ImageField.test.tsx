@@ -10,7 +10,8 @@ import { ImageField } from "./ImageField";
 import type { Product } from "./useProducts";
 
 vi.mock("../../app/notice", () => ({ showNotice: vi.fn() }));
-vi.mock("./prepareImage", () => ({ prepareImage: async (file: File) => file }));
+const prepareImage = vi.hoisted(() => vi.fn(async (file: File) => file as Blob));
+vi.mock("./prepareImage", () => ({ prepareImage }));
 
 afterEach(() => {
   cleanup();
@@ -79,6 +80,15 @@ describe("ImageField", () => {
     setup({ put });
     await userEvent.upload(fileInput(), picture);
     await waitFor(() => expect(showNotice).toHaveBeenCalledWith("画像を読み込めませんでした"));
+  });
+
+  it("縮小後も 8 MiB を超えるなら送信せず「画像を読み込めませんでした」を通知する", async () => {
+    prepareImage.mockResolvedValueOnce(new Blob([new Uint8Array(8 * 1024 * 1024 + 1)]));
+    const put = vi.fn();
+    setup({ put });
+    await userEvent.upload(fileInput(), picture);
+    await waitFor(() => expect(showNotice).toHaveBeenCalledWith("画像を読み込めませんでした"));
+    expect(put).not.toHaveBeenCalled();
   });
 
   it("それ以外の失敗は汎用エラーを通知する", async () => {
