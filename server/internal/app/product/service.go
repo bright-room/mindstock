@@ -32,10 +32,11 @@ type Service struct {
 	catalog    appcatalog.Repository
 	images     ImageStorage
 	tx         app.TxRunner
+	pub        app.Publisher
 }
 
-func NewService(products Repository, households apphousehold.Repository, catalog appcatalog.Repository, images ImageStorage, tx app.TxRunner) *Service {
-	return &Service{products: products, households: households, catalog: catalog, images: images, tx: tx}
+func NewService(products Repository, households apphousehold.Repository, catalog appcatalog.Repository, images ImageStorage, tx app.TxRunner, pub app.Publisher) *Service {
+	return &Service{products: products, households: households, catalog: catalog, images: images, tx: tx, pub: pub}
 }
 
 // NewView は商品に画像 URL を添える。トランザクションの外で呼ぶ。
@@ -88,6 +89,7 @@ func (s *Service) create(ctx context.Context, p dproduct.Product) (View, error) 
 	if err != nil {
 		return View{}, err
 	}
+	s.pub.Publish(app.ProductChanged{Household: p.HouseholdID, Product: p.ID})
 	return NewView(ctx, s.images, p)
 }
 
@@ -135,6 +137,7 @@ func (s *Service) update(ctx context.Context, actor dresident.ID, pid dproduct.I
 	if err != nil {
 		return View{}, err
 	}
+	s.pub.Publish(app.ProductChanged{Household: updated.HouseholdID, Product: updated.ID})
 	return NewView(ctx, s.images, updated)
 }
 

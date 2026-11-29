@@ -19,6 +19,7 @@ import (
 	appresident "github.com/bright-room/mindstock/server/internal/app/resident"
 	appstock "github.com/bright-room/mindstock/server/internal/app/stock"
 	"github.com/bright-room/mindstock/server/internal/config"
+	"github.com/bright-room/mindstock/server/internal/events"
 	httpapi "github.com/bright-room/mindstock/server/internal/http"
 	"github.com/bright-room/mindstock/server/internal/infra/auth"
 	"github.com/bright-room/mindstock/server/internal/infra/db"
@@ -60,15 +61,16 @@ func run() error {
 	}
 
 	tx := db.Tx{DB: gdb}
+	broker := events.NewBroker()
 	householdRepo := db.NewHouseholdRepository(gdb)
 	catalogRepo := db.NewCatalogRepository(gdb)
 	residentRepo := db.NewResidentRepository(gdb)
-	residents := appresident.NewService(residentRepo, tx)
-	households := apphousehold.NewService(householdRepo, db.NewInvitationRepository(gdb), tx)
+	residents := appresident.NewService(residentRepo, householdRepo, tx, broker)
+	households := apphousehold.NewService(householdRepo, db.NewInvitationRepository(gdb), tx, broker)
 	catalog := appcatalog.NewService(catalogRepo)
 	productRepo := db.NewProductRepository(gdb)
-	products := appproduct.NewService(productRepo, householdRepo, catalogRepo, images, tx)
-	stock := appstock.NewService(productRepo, db.NewMovementRepository(gdb), db.NewWantedRepository(gdb), householdRepo, residentRepo, images, tx, time.Now)
+	products := appproduct.NewService(productRepo, householdRepo, catalogRepo, images, tx, broker)
+	stock := appstock.NewService(productRepo, db.NewMovementRepository(gdb), db.NewWantedRepository(gdb), householdRepo, residentRepo, images, tx, time.Now, broker)
 	router := httpapi.NewRouter(httpapi.RouterDeps{
 		API:  httpapi.NewHandler(residents, households, catalog, products, stock),
 		Auth: httpapi.Authenticate(verifier, residents),

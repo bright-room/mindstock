@@ -65,10 +65,11 @@ type Service struct {
 	images     appproduct.ImageStorage
 	tx         app.TxRunner
 	now        func() time.Time
+	pub        app.Publisher
 }
 
-func NewService(products appproduct.Repository, movements MovementRepository, wanted WantedRepository, households apphousehold.Repository, residents appresident.Repository, images appproduct.ImageStorage, tx app.TxRunner, now func() time.Time) *Service {
-	return &Service{products: products, movements: movements, wanted: wanted, households: households, residents: residents, images: images, tx: tx, now: now}
+func NewService(products appproduct.Repository, movements MovementRepository, wanted WantedRepository, households apphousehold.Repository, residents appresident.Repository, images appproduct.ImageStorage, tx app.TxRunner, now func() time.Time, pub app.Publisher) *Service {
+	return &Service{products: products, movements: movements, wanted: wanted, households: households, residents: residents, images: images, tx: tx, now: now, pub: pub}
 }
 
 // authorize は世帯を読み、check(世帯集約の RequireXxx)で actor を判定する。
@@ -259,13 +260,15 @@ func (s *Service) lockStock(ctx context.Context, pid dproduct.ID, check func(dho
 	return dstock.Stock{Product: p, Movements: ms}, nil
 }
 
-// record は在庫を編集できる actor として fn で変動を作り、追記する。
+// record は在庫を編集できる actor として fn で変動を作り、追記し、コミット後に StockChanged を発行する。
 func (s *Service) record(ctx context.Context, actor dresident.ID, pid dproduct.ID, fn func(dstock.Stock) (dstock.Movement, error), after ...func(ctx context.Context) error) error {
-	return s.tx.InTx(ctx, func(ctx context.Context) error {
+	var hid dhousehold.ID
+	err := s.tx.InTx(ctx, func(ctx context.Context) error {
 		st, err := s.lockStock(ctx, pid, func(h dhousehold.Household) error { return h.RequireCanEditStock(actor) })
 		if err != nil {
 			return err
 		}
+		hid = st.Product.HouseholdID
 		m, err := fn(st)
 		if err != nil {
 			return err
@@ -280,6 +283,11 @@ func (s *Service) record(ctx context.Context, actor dresident.ID, pid dproduct.I
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	s.pub.Publish(app.StockChanged{Household: hid, Product: pid})
+	return nil
 }
 
 // Replenish は補充を記録し、同じトランザクションで手動希望を外す。
@@ -313,11 +321,13 @@ func (s *Service) Correct(ctx context.Context, actor dresident.ID, target dstock
 
 // changeStatus はマスタを管理できる actor として fn で商品の状態を変え、保存する。
 func (s *Service) changeStatus(ctx context.Context, actor dresident.ID, pid dproduct.ID, fn func(dstock.Stock) (dstock.Stock, error)) error {
-	return s.tx.InTx(ctx, func(ctx context.Context) error {
+	var hid dhousehold.ID
+	err := s.tx.InTx(ctx, func(ctx context.Context) error {
 		st, err := s.lockStock(ctx, pid, func(h dhousehold.Household) error { return h.RequireCanManageMaster(actor) })
 		if err != nil {
 			return err
 		}
+		hid = st.Product.HouseholdID
 		next, err := fn(st)
 		if err != nil {
 			return err
@@ -328,20 +338,32 @@ func (s *Service) changeStatus(ctx context.Context, actor dresident.ID, pid dpro
 		// 復元で希望が蘇らないよう、アーカイブのときに外す(復元でも外すだけなので害はない)。
 		return s.wanted.Set(ctx, pid, dstock.NotWanted)
 	})
+	if err != nil {
+		return err
+	}
+	s.pub.Publish(app.ProductChanged{Household: hid, Product: pid})
+	return nil
 }
 
 // SetWanted は商品の手動希望を設定する。アーカイブ済みへの希望は ErrConflict(外すのは通す)。
 func (s *Service) SetWanted(ctx context.Context, actor dresident.ID, pid dproduct.ID, w dstock.Wanted) error {
-	return s.tx.InTx(ctx, func(ctx context.Context) error {
+	var hid dhousehold.ID
+	err := s.tx.InTx(ctx, func(ctx context.Context) error {
 		st, err := s.lockStock(ctx, pid, func(h dhousehold.Household) error { return h.RequireCanEditStock(actor) })
 		if err != nil {
 			return err
 		}
+		hid = st.Product.HouseholdID
 		if w.IsWanted() && st.Product.Status.IsArchived() {
 			return fmt.Errorf("%w: archived product cannot be wanted", domain.ErrConflict)
 		}
 		return s.wanted.Set(ctx, pid, w)
 	})
+	if err != nil {
+		return err
+	}
+	s.pub.Publish(app.StockChanged{Household: hid, Product: pid})
+	return nil
 }
 
 // Archive は在庫がちょうど 0 の商品をアーカイブする。

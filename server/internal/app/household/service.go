@@ -23,10 +23,11 @@ type Service struct {
 	households  Repository
 	invitations InvitationRepository
 	tx          app.TxRunner
+	pub         app.Publisher
 }
 
-func NewService(households Repository, invitations InvitationRepository, tx app.TxRunner) *Service {
-	return &Service{households: households, invitations: invitations, tx: tx}
+func NewService(households Repository, invitations InvitationRepository, tx app.TxRunner, pub app.Publisher) *Service {
+	return &Service{households: households, invitations: invitations, tx: tx, pub: pub}
 }
 
 // Create は actor をオーナーとする世帯を作成する。
@@ -63,6 +64,7 @@ func (s *Service) update(ctx context.Context, hid dhousehold.ID, fn func(dhouseh
 	if err != nil {
 		return dhousehold.Household{}, err
 	}
+	s.pub.Publish(app.HouseholdChanged{Household: hid})
 	return updated, nil
 }
 
@@ -76,7 +78,12 @@ func (s *Service) Leave(ctx context.Context, actor dresident.ID, hid dhousehold.
 	_, err := s.update(ctx, hid, func(h dhousehold.Household) (dhousehold.Household, error) {
 		return h.Leave(actor)
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	// 同じ人の別タブの購読を閉じるため、本人にも送る。
+	s.pub.Publish(app.MembershipRevoked{Household: hid, Resident: actor})
+	return nil
 }
 
 func (s *Service) ChangeRole(ctx context.Context, actor dresident.ID, hid dhousehold.ID, target dresident.ID, role dhousehold.Role) (dhousehold.Household, error) {
@@ -86,9 +93,14 @@ func (s *Service) ChangeRole(ctx context.Context, actor dresident.ID, hid dhouse
 }
 
 func (s *Service) RemoveMember(ctx context.Context, actor dresident.ID, hid dhousehold.ID, target dresident.ID) (dhousehold.Household, error) {
-	return s.update(ctx, hid, func(h dhousehold.Household) (dhousehold.Household, error) {
+	h, err := s.update(ctx, hid, func(h dhousehold.Household) (dhousehold.Household, error) {
 		return h.RemoveMember(actor, target)
 	})
+	if err != nil {
+		return dhousehold.Household{}, err
+	}
+	s.pub.Publish(app.MembershipRevoked{Household: hid, Resident: target})
+	return h, nil
 }
 
 // IssueInvitation は招待を発行する。コードが衝突したら再採番し、最大 3 回試す。
@@ -119,6 +131,7 @@ func (s *Service) IssueInvitation(ctx context.Context, actor dresident.ID, hid d
 	if err != nil {
 		return dhousehold.Invitation{}, err
 	}
+	s.pub.Publish(app.HouseholdChanged{Household: hid})
 	return issued, nil
 }
 
@@ -136,7 +149,7 @@ func (s *Service) ListInvitations(ctx context.Context, actor dresident.ID, hid d
 
 // RevokeInvitation は hid の世帯の招待を失効させる。他の世帯の招待は ErrNotFound になる。
 func (s *Service) RevokeInvitation(ctx context.Context, actor dresident.ID, hid dhousehold.ID, code dhousehold.Code) error {
-	return s.tx.InTx(ctx, func(ctx context.Context) error {
+	err := s.tx.InTx(ctx, func(ctx context.Context) error {
 		h, err := s.households.FindByIDForUpdate(ctx, hid)
 		if err != nil {
 			return err
@@ -155,6 +168,11 @@ func (s *Service) RevokeInvitation(ctx context.Context, actor dresident.ID, hid 
 		}
 		return s.invitations.Save(ctx, revoked)
 	})
+	if err != nil {
+		return err
+	}
+	s.pub.Publish(app.HouseholdChanged{Household: hid})
+	return nil
 }
 
 // PreviewInvitation は参加前に世帯名と役割を返す。失効済みは ErrConflict。
@@ -202,5 +220,6 @@ func (s *Service) Join(ctx context.Context, actor dresident.Resident, code dhous
 	if err != nil {
 		return dhousehold.Household{}, err
 	}
+	s.pub.Publish(app.HouseholdChanged{Household: joined.ID})
 	return joined, nil
 }

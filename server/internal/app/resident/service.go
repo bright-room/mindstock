@@ -6,17 +6,21 @@ import (
 	"fmt"
 
 	"github.com/bright-room/mindstock/server/internal/app"
+	apphousehold "github.com/bright-room/mindstock/server/internal/app/household"
 	"github.com/bright-room/mindstock/server/internal/domain"
+	dhousehold "github.com/bright-room/mindstock/server/internal/domain/household"
 	dresident "github.com/bright-room/mindstock/server/internal/domain/resident"
 )
 
 type Service struct {
-	repo Repository
-	tx   app.TxRunner
+	repo       Repository
+	households apphousehold.Repository
+	tx         app.TxRunner
+	pub        app.Publisher
 }
 
-func NewService(repo Repository, tx app.TxRunner) *Service {
-	return &Service{repo: repo, tx: tx}
+func NewService(repo Repository, households apphousehold.Repository, tx app.TxRunner, pub app.Publisher) *Service {
+	return &Service{repo: repo, households: households, tx: tx, pub: pub}
 }
 
 // Resolve は subject に対応する居住者を返す。未登録は domain.ErrNotFound をそのまま返す。
@@ -49,16 +53,25 @@ func (s *Service) Register(ctx context.Context, sub dresident.AuthSubject, name 
 // Rename は居住者の表示名を変更する。対象がなければ domain.ErrNotFound をラップしたエラーを返す。
 func (s *Service) Rename(ctx context.Context, id dresident.ID, name dresident.DisplayName) (dresident.Resident, error) {
 	var renamed dresident.Resident
+	var joined []dhousehold.Household
 	err := s.tx.InTx(ctx, func(ctx context.Context) error {
 		current, err := s.repo.FindByID(ctx, id)
 		if err != nil {
 			return err
 		}
 		renamed = current.Rename(name)
-		return s.repo.Save(ctx, renamed)
+		if err := s.repo.Save(ctx, renamed); err != nil {
+			return err
+		}
+		joined, err = s.households.ListByMember(ctx, id)
+		return err
 	})
 	if err != nil {
 		return dresident.Resident{}, err
+	}
+	// 名前は履歴やメンバー一覧に出るので、本人が属する全世帯に知らせる。
+	for _, h := range joined {
+		s.pub.Publish(app.HouseholdChanged{Household: h.ID})
 	}
 	return renamed, nil
 }

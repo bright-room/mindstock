@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bright-room/mindstock/server/internal/app"
+	"github.com/bright-room/mindstock/server/internal/app/apptest"
 	"github.com/bright-room/mindstock/server/internal/app/household/householdtest"
 	"github.com/bright-room/mindstock/server/internal/app/product/producttest"
 	appstock "github.com/bright-room/mindstock/server/internal/app/stock"
@@ -36,6 +38,7 @@ type env struct {
 	wanted     *stocktest.Wanted
 	households *householdtest.Households
 	residents  *stocktest.Residents
+	rec        *apptest.Recorder
 
 	owner, member, viewer, stranger dresident.Resident
 	hid, otherHID                   dhousehold.ID
@@ -60,6 +63,7 @@ func newEnv(t *testing.T) env {
 		products:   producttest.NewProducts(),
 		movements:  stocktest.NewMovements(),
 		wanted:     stocktest.NewWanted(),
+		rec:        &apptest.Recorder{},
 		households: householdtest.NewHouseholds(),
 		owner:      newResident(t, "owner"),
 		member:     newResident(t, "member"),
@@ -83,7 +87,7 @@ func newEnv(t *testing.T) env {
 		}
 	}
 	e.hid, e.otherHID = h.ID, other.ID
-	e.svc = appstock.NewService(e.products, e.movements, e.wanted, e.households, e.residents, producttest.NewImages(), passTxRunner{}, func() time.Time { return now })
+	e.svc = appstock.NewService(e.products, e.movements, e.wanted, e.households, e.residents, producttest.NewImages(), passTxRunner{}, func() time.Time { return now }, e.rec)
 	return e
 }
 
@@ -593,4 +597,97 @@ func TestActivity(t *testing.T) {
 	if err != nil || empty == nil || len(empty) != 0 {
 		t.Errorf("empty = %#v, %v, want non-nil empty", empty, err)
 	}
+}
+
+// wantEvents は発行されたイベントが want と(順番も含めて)一致することを確かめる。
+func (e env) wantEvents(t *testing.T, want ...app.Event) {
+	t.Helper()
+	got := e.rec.Events()
+	if len(got) != len(want) {
+		t.Fatalf("events = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("events = %v, want %v", got, want)
+		}
+	}
+}
+
+func TestReplenish_PublishesStockChanged(t *testing.T) {
+	e := newEnv(t)
+	p := e.addProduct(t, e.hid, "牛乳")
+	if err := e.svc.Replenish(context.Background(), e.member.ID, p.ID, qty(t, 1), now, dstock.Note{}); err != nil {
+		t.Fatal(err)
+	}
+	e.wantEvents(t, app.StockChanged{Household: e.hid, Product: p.ID})
+}
+
+func TestConsume_PublishesStockChanged(t *testing.T) {
+	e := newEnv(t)
+	p := e.addProduct(t, e.hid, "牛乳")
+	e.replenish(t, e.owner.ID, p.ID, 3, daysAgo(1))
+	if err := e.svc.Consume(context.Background(), e.member.ID, p.ID, qty(t, 1), now, dstock.Note{}); err != nil {
+		t.Fatal(err)
+	}
+	e.wantEvents(t,
+		app.StockChanged{Household: e.hid, Product: p.ID},
+		app.StockChanged{Household: e.hid, Product: p.ID},
+	)
+}
+
+func TestConsume_ForbiddenPublishesNothing(t *testing.T) {
+	e := newEnv(t)
+	p := e.addProduct(t, e.hid, "牛乳")
+	if err := e.svc.Consume(context.Background(), e.viewer.ID, p.ID, qty(t, 1), now, dstock.Note{}); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("err = %v, want ErrForbidden", err)
+	}
+	e.wantEvents(t)
+}
+
+func TestCorrect_PublishesStockChanged(t *testing.T) {
+	e := newEnv(t)
+	p := e.addProduct(t, e.hid, "牛乳")
+	e.replenish(t, e.owner.ID, p.ID, 5, daysAgo(1))
+	target := e.history(t, p.ID)[0].ID
+	if err := e.svc.Correct(context.Background(), e.member.ID, target, qty(t, 4), reason(t, "数え間違い")); err != nil {
+		t.Fatal(err)
+	}
+	e.wantEvents(t,
+		app.StockChanged{Household: e.hid, Product: p.ID},
+		app.StockChanged{Household: e.hid, Product: p.ID},
+	)
+}
+
+func TestSetWanted_PublishesStockChanged(t *testing.T) {
+	e := newEnv(t)
+	p := e.addProduct(t, e.hid, "牛乳")
+	e.replenish(t, e.owner.ID, p.ID, 5, daysAgo(1))
+	e.setWanted(t, e.member.ID, p.ID, true)
+	if err := e.svc.SetWanted(context.Background(), e.viewer.ID, p.ID, dstock.WantedOf(true)); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("err = %v, want ErrForbidden", err)
+	}
+	e.wantEvents(t,
+		app.StockChanged{Household: e.hid, Product: p.ID},
+		app.StockChanged{Household: e.hid, Product: p.ID},
+	)
+}
+
+func TestArchive_PublishesProductChanged(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	p := e.addProduct(t, e.hid, "牛乳")
+	if err := e.svc.Archive(ctx, e.member.ID, p.ID); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("err = %v, want ErrForbidden", err)
+	}
+	e.wantEvents(t)
+	if err := e.svc.Archive(ctx, e.owner.ID, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.Unarchive(ctx, e.owner.ID, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.wantEvents(t,
+		app.ProductChanged{Household: e.hid, Product: p.ID},
+		app.ProductChanged{Household: e.hid, Product: p.ID},
+	)
 }

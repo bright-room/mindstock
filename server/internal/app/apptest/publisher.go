@@ -25,3 +25,10 @@ func (r *Recorder) Events() []app.Event {
 	defer r.mu.Unlock()
 	return append([]app.Event(nil), r.events...)
 }
+
+// Reset は記録したイベントを捨てる。
+func (r *Recorder) Reset() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.events = nil
+}
