@@ -1,19 +1,13 @@
-import Button from "@mui/material/Button";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogContentText from "@mui/material/DialogContentText";
-import DialogTitle from "@mui/material/DialogTitle";
-import FormControlLabel from "@mui/material/FormControlLabel";
-import Radio from "@mui/material/Radio";
-import RadioGroup from "@mui/material/RadioGroup";
-import Typography from "@mui/material/Typography";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError } from "../../api/client";
 import type { components } from "../../api/schema.gen";
 import { useApp } from "../../app/AppProviders";
 import { showNotice } from "../../app/notice";
+import { Avatar } from "../../ui/Avatar";
+import { Button } from "../../ui/Button";
+import { Dialog } from "../../ui/Dialog";
+import { RadioGroup } from "../../ui/RadioGroup";
 import type { Household } from "./activeHousehold";
 import { isOwner, roleDescription, roleLabel } from "./roles";
 
@@ -80,81 +74,74 @@ function MemberBody({ household, member, onClose }: Omit<Props, "open">) {
 
   return (
     <>
-      <DialogTitle>メンバー</DialogTitle>
-      <DialogContent className="flex flex-col gap-3">
-        <Typography variant="subtitle1">{member.displayName}</Typography>
-        {isOwner(member.role) && (
-          <Typography variant="body2">
-            世帯のオーナーです。すべての在庫とメンバーを管理できます。
-          </Typography>
-        )}
-        {!isOwner(household.myRole) && !isOwner(member.role) && (
+      <Dialog
+        open
+        onClose={onClose}
+        title="メンバー"
+        actions={
+          <Button variant="ghost" onClick={onClose}>
+            閉じる
+          </Button>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center gap-3">
+            <Avatar name={member.displayName} />
+            <span className="text-base font-bold text-ink">{member.displayName}</span>
+          </div>
+          {isOwner(member.role) && (
+            <p className="m-0 text-sm text-ink-sub">
+              世帯のオーナーです。すべての在庫とメンバーを管理できます。
+            </p>
+          )}
+          {!isOwner(household.myRole) && !isOwner(member.role) && (
+            <>
+              <p className="m-0 text-base text-ink">{roleLabel(member.role)}</p>
+              <p className="m-0 text-sm text-ink-sub">
+                権限の変更やメンバーの削除はオーナーのみ行えます。
+              </p>
+            </>
+          )}
+          {editable && (
+            <>
+              <RadioGroup
+                label="権限"
+                disabled={pending}
+                value={member.role as GrantableRole}
+                onChange={(role) => void changeRole(role)}
+                options={GRANTABLE_ROLES.map((role) => ({
+                  value: role,
+                  label: roleLabel(role),
+                  description: roleDescription(role),
+                }))}
+              />
+              <Button variant="danger" disabled={pending} onClick={() => setConfirming(true)}>
+                世帯から外す
+              </Button>
+            </>
+          )}
+        </div>
+      </Dialog>
+      <Dialog
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        title="世帯から外す"
+        description={`${member.displayName} さんを世帯から外しますか? 共有はすぐに解除されます。`}
+        actions={
           <>
-            <Typography>{roleLabel(member.role)}</Typography>
-            <Typography variant="body2">
-              権限の変更やメンバーの削除はオーナーのみ行えます。
-            </Typography>
-          </>
-        )}
-        {editable && (
-          <>
-            <Typography variant="subtitle2" component="h3">
-              権限
-            </Typography>
-            <RadioGroup
-              value={member.role}
-              onChange={(event) => void changeRole(event.target.value as GrantableRole)}
-            >
-              {GRANTABLE_ROLES.map((role) => (
-                <FormControlLabel
-                  key={role}
-                  value={role}
-                  disabled={pending}
-                  control={<Radio />}
-                  label={
-                    <span className="flex flex-col">
-                      <span>{roleLabel(role)}</span>
-                      <Typography variant="caption">{roleDescription(role)}</Typography>
-                    </span>
-                  }
-                />
-              ))}
-            </RadioGroup>
-            <Button
-              color="error"
-              variant="outlined"
-              disabled={pending}
-              onClick={() => setConfirming(true)}
-            >
-              世帯から外す
+            <Button variant="ghost" onClick={() => setConfirming(false)}>
+              やめる
+            </Button>
+            <Button variant="danger" onClick={() => void remove()}>
+              外す
             </Button>
           </>
-        )}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>閉じる</Button>
-      </DialogActions>
-      <Dialog open={confirming} onClose={() => setConfirming(false)}>
-        <DialogContent>
-          <DialogContentText>
-            {member.displayName} さんを世帯から外しますか? 共有はすぐに解除されます。
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setConfirming(false)}>やめる</Button>
-          <Button color="error" onClick={() => void remove()}>
-            外す
-          </Button>
-        </DialogActions>
-      </Dialog>
+        }
+      />
     </>
   );
 }
 
 export function MemberDialog({ open, onClose, ...body }: Props) {
-  return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
-      <MemberBody {...body} onClose={onClose} />
-    </Dialog>
-  );
+  return open ? <MemberBody {...body} onClose={onClose} /> : null;
 }

@@ -131,7 +131,7 @@ describe("シェル(ナビ)", () => {
 
   it("/products/new は全画面ページでナビが出ない", async () => {
     setup("/products/new", routedGet(registered));
-    expect(await screen.findByRole("button", { name: "ホームへ" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "戻る" })).toBeTruthy();
     expect(screen.queryByRole("navigation")).toBeNull();
   });
 

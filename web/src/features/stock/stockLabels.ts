@@ -6,11 +6,11 @@ export type StockStatus = components["schemas"]["StockStatus"];
 export function statusLabel(status: StockStatus): string {
   switch (status) {
     case "ok":
-      return "十分";
+      return "在庫あり";
     case "low":
-      return "そろそろ";
+      return "在庫わずか";
     case "out":
-      return "切らし中";
+      return "在庫ぎれ";
   }
 }
 

@@ -1,6 +1,3 @@
-import Button from "@mui/material/Button";
-import CircularProgress from "@mui/material/CircularProgress";
-import Typography from "@mui/material/Typography";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Link,
@@ -27,25 +24,24 @@ import { StockHomePage } from "../features/stock/StockHomePage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { sessionView, useSession, type StartRoute } from "../features/session/useSession";
 import { WelcomePage } from "../features/welcome/WelcomePage";
+import { ErrorState } from "../ui/ErrorState";
+import { Spinner } from "../ui/Spinner";
 import { useApp } from "./AppProviders";
 import { AppShell } from "./AppShell";
 import { NoticeHost } from "./NoticeHost";
 
-function Loading() {
+export function Loading() {
   return (
-    <div className="flex min-h-screen items-center justify-center">
-      <CircularProgress />
+    <div className="flex min-h-svh items-center justify-center bg-ground text-primary-ink">
+      <Spinner />
     </div>
   );
 }
 
-function SessionError({ onRetry, retrying }: { onRetry: () => void; retrying: boolean }) {
+export function SessionError({ onRetry, retrying }: { onRetry: () => void; retrying: boolean }) {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-4">
-      <Typography>サーバーに接続できませんでした</Typography>
-      <Button variant="contained" onClick={onRetry} disabled={retrying}>
-        再試行
-      </Button>
+    <main className="flex min-h-svh items-center justify-center bg-ground p-4">
+      <ErrorState message="サーバーに接続できませんでした" onRetry={onRetry} retrying={retrying} />
     </main>
   );
 }
@@ -258,7 +254,7 @@ function CallbackPage() {
   if (failed) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-4">
-        <Typography>サインインを完了できませんでした</Typography>
+        <p className="m-0 text-base text-ink">サインインを完了できませんでした</p>
         <Link to="/welcome" replace>
           ウェルカム画面に戻る
         </Link>

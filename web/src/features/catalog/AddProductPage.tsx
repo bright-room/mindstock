@@ -1,16 +1,15 @@
-import Button from "@mui/material/Button";
-import CircularProgress from "@mui/material/CircularProgress";
-import List from "@mui/material/List";
-import ListItemButton from "@mui/material/ListItemButton";
-import ListItemText from "@mui/material/ListItemText";
-import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import type { components } from "../../api/schema.gen";
 import { useApp } from "../../app/AppProviders";
 import { showNotice } from "../../app/notice";
+import { Button } from "../../ui/Button";
+import { ListGroup, ListRow } from "../../ui/ListGroup";
+import { PageHeader } from "../../ui/PageHeader";
+import { SearchField } from "../../ui/SearchField";
+import { Spinner } from "../../ui/Spinner";
+import { TextField } from "../../ui/TextField";
 import { parseJan } from "./jan";
 import { isValidUnit, parseMinimumStock, textLength } from "./productInput";
 import { UnitField } from "./UnitField";
@@ -51,12 +50,10 @@ function ProductForm(props: {
   };
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      <Button type="button" onClick={props.onBack} className="self-start">
-        戻る
+      <Button variant="ghost" size="sm" onClick={props.onBack} className="-ml-4 self-start">
+        検索に戻る
       </Button>
-      <Typography variant="h6" component="h2">
-        {props.title}
-      </Typography>
+      <h2 className="m-0 text-lg font-bold">{props.title}</h2>
       {props.children}
       <UnitField value={props.unit} onChange={props.onUnitChange} />
       <TextField
@@ -64,11 +61,14 @@ function ProductForm(props: {
         type="number"
         value={props.minimumStock}
         onChange={(event) => props.onMinimumStockChange(event.target.value)}
-        helperText="これ以下で買い物リストへ"
-        slotProps={{ htmlInput: { min: 0, inputMode: "numeric" } }}
+        hint="これ以下で買い物リストへ"
+        min={0}
+        inputMode="numeric"
       />
-      <Typography variant="caption">画像は追加後、商品マスタの編集から設定できます。</Typography>
-      <Button type="submit" variant="contained" disabled={!valid || props.submitDisabled}>
+      <p className="m-0 text-[13px] text-ink-sub">
+        画像は追加後、商品マスタの編集から設定できます。
+      </p>
+      <Button type="submit" disabled={!valid || props.submitDisabled}>
         {props.submitLabel}
       </Button>
     </form>
@@ -125,8 +125,8 @@ function AdoptForm({
       <TextField
         label="商品名"
         value={item.name}
-        helperText="商品マスタに登録された商品名です。"
-        slotProps={{ input: { readOnly: true } }}
+        hint="商品マスタに登録された商品名です。"
+        readOnly
       />
     </ProductForm>
   );
@@ -189,12 +189,12 @@ function CustomForm({
         label="商品名"
         value={name}
         onChange={(event) => setName(event.target.value)}
-        helperText="商品名は自由に変更できます。"
+        hint="商品名は自由に変更できます。"
       />
       {jan !== null && (
         <div>
-          <Typography variant="caption">JANコード</Typography>
-          <Typography className="font-mono">{jan}</Typography>
+          <p className="m-0 text-[13px] text-ink-sub">JANコード</p>
+          <p className="m-0 font-mono">{jan}</p>
         </div>
       )}
     </ProductForm>
@@ -240,34 +240,33 @@ function SearchStep({
 
   return (
     <div className="flex flex-col gap-4">
-      <TextField
+      <SearchField
         value={input}
-        onChange={(event) => onInputChange(event.target.value)}
+        onChange={onInputChange}
         placeholder="商品名 または JANコードで検索"
-        slotProps={{ htmlInput: { "aria-label": "商品を検索" } }}
+        label="商品を検索"
         autoFocus
       />
-      <Typography variant="caption">
+      <p className="m-0 text-[13px] text-ink-sub">
         商品マスタから選ぶか、見つからない商品はその場で在庫に追加できます。単位や最低在庫はあとから変えられます。
-      </Typography>
-      <List>
+      </p>
+      <ListGroup>
         {jan !== null && (
-          <ListItemButton onClick={() => onLookup(jan)}>
-            <ListItemText primary={`JANコード「${jan}」で商品を探す`} />
-          </ListItemButton>
+          <ListRow title={`JANコード「${jan}」で商品を探す`} onClick={() => onLookup(jan)} />
         )}
         {searching &&
           (results.data ?? []).map((item) => (
-            <ListItemButton key={item.id} onClick={() => onSelect(item)}>
-              <ListItemText primary={item.name} secondary={item.jan} />
-            </ListItemButton>
+            <ListRow
+              key={item.id}
+              title={item.name}
+              subtitle={item.jan}
+              onClick={() => onSelect(item)}
+            />
           ))}
         {searching && (
-          <ListItemButton onClick={() => onCustom(debounced)}>
-            <ListItemText primary={`「${debounced}」を世帯に追加`} />
-          </ListItemButton>
+          <ListRow title={`「${debounced}」を世帯に追加`} onClick={() => onCustom(debounced)} />
         )}
-      </List>
+      </ListGroup>
     </div>
   );
 }
@@ -305,45 +304,42 @@ export function AddProductPage({ householdId, onBack, onDone }: Props) {
   const backToSearch = () => setStep({ kind: "search" });
 
   return (
-    <main className="mx-auto flex max-w-xl flex-col gap-4 p-4">
-      <header className="flex items-center gap-2">
-        <Button onClick={onBack}>ホームへ</Button>
-        <Typography variant="h5" component="h1">
-          商品を追加
-        </Typography>
-      </header>
-      {step.kind === "search" && (
-        <SearchStep
-          input={input}
-          onInputChange={setInput}
-          onSelect={(item) => setStep({ kind: "adopt", item })}
-          onCustom={(name) => setStep({ kind: "custom", name, jan: null })}
-          onLookup={(jan) => void lookup(jan)}
-        />
-      )}
-      {step.kind === "lookup" && (
-        <div className="flex items-center gap-3">
-          <CircularProgress size={20} />
-          <Typography>JANコードから商品情報を取得中…</Typography>
-        </div>
-      )}
-      {step.kind === "adopt" && (
-        <AdoptForm
-          householdId={householdId}
-          item={step.item}
-          onBack={backToSearch}
-          onDone={onDone}
-        />
-      )}
-      {step.kind === "custom" && (
-        <CustomForm
-          householdId={householdId}
-          initialName={step.name}
-          jan={step.jan}
-          onBack={backToSearch}
-          onDone={onDone}
-        />
-      )}
+    <main>
+      <PageHeader title="商品を追加" onBack={onBack} />
+      <div className="mx-auto flex max-w-xl flex-col gap-4 px-5 pb-8 pt-4">
+        {step.kind === "search" && (
+          <SearchStep
+            input={input}
+            onInputChange={setInput}
+            onSelect={(item) => setStep({ kind: "adopt", item })}
+            onCustom={(name) => setStep({ kind: "custom", name, jan: null })}
+            onLookup={(jan) => void lookup(jan)}
+          />
+        )}
+        {step.kind === "lookup" && (
+          <div className="flex items-center gap-3">
+            <Spinner />
+            <p className="m-0">JANコードから商品情報を取得中…</p>
+          </div>
+        )}
+        {step.kind === "adopt" && (
+          <AdoptForm
+            householdId={householdId}
+            item={step.item}
+            onBack={backToSearch}
+            onDone={onDone}
+          />
+        )}
+        {step.kind === "custom" && (
+          <CustomForm
+            householdId={householdId}
+            initialName={step.name}
+            jan={step.jan}
+            onBack={backToSearch}
+            onDone={onDone}
+          />
+        )}
+      </div>
     </main>
   );
 }

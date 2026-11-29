@@ -1,12 +1,11 @@
-import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
-import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import { useApp } from "../../app/AppProviders";
 import { showNotice } from "../../app/notice";
+import { Button } from "../../ui/Button";
+import { PageHeader } from "../../ui/PageHeader";
+import { TextField } from "../../ui/TextField";
 import { useActivateHousehold, type Household } from "../household/activeHousehold";
 
 const MAX_DISPLAY_NAME_LENGTH = 100;
@@ -28,6 +27,13 @@ function registerMessageFor(error: unknown): string {
   }
   return "登録に失敗しました";
 }
+
+const HEADINGS: Record<Step, string> = {
+  1: "ようこそ、mindstock へ",
+  2: "お名前を教えてください",
+  3: "世帯に名前をつけましょう",
+  4: "この内容で始めます",
+};
 
 type Props = { onFinished: (to: Destination) => void };
 
@@ -85,43 +91,37 @@ export function OnboardingPage({ onFinished }: Props) {
   const householdNameValid = isValidLength(householdName, MAX_HOUSEHOLD_NAME_LENGTH);
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <div className="flex w-full max-w-sm flex-col gap-4">
-        <Typography variant="caption" color="text.secondary">
+    <main className="min-h-svh bg-ground pb-10">
+      <PageHeader title={HEADINGS[step]}>
+        <p className="m-0 text-sm text-band-sub">
           {step} / {STEP_COUNT}
-        </Typography>
+        </p>
+      </PageHeader>
+      <div className="mx-auto flex max-w-xl flex-col gap-4 px-5 pt-6">
         {step === 1 && (
           <>
-            <Typography variant="h5" component="h1">
-              ようこそ、mindstock へ
-            </Typography>
-            <Typography>
+            <p className="m-0 text-base text-ink">
               はじめに、かんたんな初期設定をします。表示名を決めれば準備完了。世帯はあとからでもつくれます。
-            </Typography>
-            <ul className="list-disc pl-6">
+            </p>
+            <ul className="m-0 list-disc pl-6 text-ink">
               <li>表示名を決める(記録に残る名前)</li>
               <li>世帯をつくる(任意・あとでもOK)</li>
             </ul>
-            <Button variant="contained" onClick={() => setStep(2)}>
-              はじめる
-            </Button>
+            <Button onClick={() => setStep(2)}>はじめる</Button>
           </>
         )}
         {step === 2 && (
           <form onSubmit={(event) => displayNameValid && next(event, 3)} className="contents">
-            <Typography variant="h5" component="h1">
-              お名前を教えてください
-            </Typography>
-            <Typography>
+            <p className="m-0 text-base text-ink">
               補充や消費の記録に表示され、家族にも見えます。あとから変更できます。
-            </Typography>
+            </p>
             <TextField
               label="表示名"
               value={displayName}
               onChange={(event) => setDisplayName(event.target.value)}
               autoFocus
             />
-            <Button type="submit" variant="contained" disabled={!displayNameValid}>
+            <Button type="submit" disabled={!displayNameValid}>
               次へ
             </Button>
           </form>
@@ -131,12 +131,9 @@ export function OnboardingPage({ onFinished }: Props) {
             onSubmit={(event) => (householdNameValid ? next(event, 4) : event.preventDefault())}
             className="contents"
           >
-            <Typography variant="h5" component="h1">
-              世帯に名前をつけましょう
-            </Typography>
-            <Typography>
+            <p className="m-0 text-base text-ink">
               在庫を共有する単位です。まずはあなた1人から。あとで家族を招待できます。今は決めなくても大丈夫です。
-            </Typography>
+            </p>
             <TextField
               label="世帯名"
               value={householdName}
@@ -145,17 +142,21 @@ export function OnboardingPage({ onFinished }: Props) {
             />
             <div className="flex flex-wrap gap-2">
               {SUGGESTIONS.map((suggestion) => (
-                <Chip
+                <Button
                   key={suggestion}
-                  label={suggestion}
+                  variant="secondary"
+                  size="sm"
                   onClick={() => setHouseholdName(suggestion)}
-                />
+                >
+                  {suggestion}
+                </Button>
               ))}
             </div>
-            <Button type="submit" variant="contained" disabled={!householdNameValid}>
+            <Button type="submit" disabled={!householdNameValid}>
               確認する
             </Button>
             <Button
+              variant="ghost"
               onClick={() => {
                 setHouseholdName("");
                 setStep(4);
@@ -167,26 +168,25 @@ export function OnboardingPage({ onFinished }: Props) {
         )}
         {step === 4 && (
           <>
-            <Typography variant="h5" component="h1">
-              この内容で始めます
-            </Typography>
-            <dl className="flex flex-col gap-2">
+            <dl className="m-0 flex flex-col gap-3 rounded-card bg-surface p-4">
               <div>
-                <dt className="text-sm text-gray-600">表示名</dt>
-                <dd>{displayName.trim()}</dd>
+                <dt className="text-sm text-ink-sub">表示名</dt>
+                <dd className="m-0 text-ink">{displayName.trim()}</dd>
               </div>
               <div>
-                <dt className="text-sm text-gray-600">世帯</dt>
-                <dd>{householdName.trim() === "" ? "—" : householdName.trim()}</dd>
+                <dt className="text-sm text-ink-sub">世帯</dt>
+                <dd className="m-0 text-ink">
+                  {householdName.trim() === "" ? "—" : householdName.trim()}
+                </dd>
               </div>
             </dl>
-            <Typography variant="body2">
+            <p className="m-0 text-sm text-ink-sub">
               あなたが世帯のオーナーになります。家族の招待は設定からいつでも。
-            </Typography>
-            <Button variant="contained" onClick={() => finish.mutate()} disabled={finish.isPending}>
+            </p>
+            <Button onClick={() => finish.mutate()} loading={finish.isPending}>
               {finish.isPending ? "作成中…" : "mindstock を始める"}
             </Button>
-            <Button onClick={() => setStep(3)} disabled={finish.isPending}>
+            <Button variant="ghost" onClick={() => setStep(3)} disabled={finish.isPending}>
               修正する
             </Button>
           </>

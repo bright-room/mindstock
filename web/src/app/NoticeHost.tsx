@@ -1,9 +1,6 @@
-import Snackbar from "@mui/material/Snackbar";
+import { Toast } from "../ui/Toast";
 import { clearNotice, useNotice } from "./notice";
 
 export function NoticeHost() {
-  const message = useNotice();
-  return (
-    <Snackbar open={message !== null} message={message} autoHideDuration={6000} onClose={clearNotice} />
-  );
+  return <Toast message={useNotice()} onClose={clearNotice} />;
 }

@@ -1,14 +1,9 @@
-import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogTitle from "@mui/material/DialogTitle";
-import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
 import { useMutation } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useApp } from "../../app/AppProviders";
+import { Button } from "../../ui/Button";
+import { Dialog } from "../../ui/Dialog";
+import { TextField } from "../../ui/TextField";
 import type { Household } from "./activeHousehold";
 
 const MAX_NAME_LENGTH = 30;
@@ -25,9 +20,10 @@ type Props = {
   onCreated: (household: Household) => void;
 };
 
-// フォームは Dialog の子なので、閉じるたびに破棄され、開くたびに空から始まる。
+// 開いている間だけマウントするので、閉じるたびに破棄され、開くたびに空から始まる。
 function CreateForm({ onClose, onCreated }: Omit<Props, "open">) {
   const { api } = useApp();
+  const formId = useId();
   const [name, setName] = useState("");
   const [failed, setFailed] = useState(false);
 
@@ -56,40 +52,47 @@ function CreateForm({ onClose, onCreated }: Omit<Props, "open">) {
   };
 
   return (
-    <form onSubmit={submit}>
-      <DialogTitle>世帯をつくる</DialogTitle>
-      <DialogContent className="flex flex-col gap-4">
-        <Typography variant="body2">
-          在庫を共有する単位です。あなたがオーナーになります。あとから家族を招待できます。
-        </Typography>
+    <Dialog
+      open
+      onClose={onClose}
+      title="世帯をつくる"
+      description="在庫を共有する単位です。あなたがオーナーになります。あとから家族を招待できます。"
+      actions={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            キャンセル
+          </Button>
+          <Button type="submit" form={formId} disabled={!isValid(name) || create.isPending}>
+            {create.isPending ? "作成中…" : "この世帯をつくる"}
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
         <TextField
           label="世帯名"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          autoFocus
-          error={failed}
-          helperText={failed ? "世帯を作成できませんでした" : undefined}
+          data-autofocus
+          error={failed ? "世帯を作成できませんでした" : undefined}
         />
         <div className="flex flex-wrap gap-2">
           {SUGGESTIONS.map((suggestion) => (
-            <Chip key={suggestion} label={suggestion} onClick={() => setName(suggestion)} />
+            <button
+              key={suggestion}
+              type="button"
+              onClick={() => setName(suggestion)}
+              className="min-h-11 rounded-full bg-tint px-4 text-sm font-bold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink"
+            >
+              {suggestion}
+            </button>
           ))}
         </div>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>キャンセル</Button>
-        <Button type="submit" variant="contained" disabled={!isValid(name) || create.isPending}>
-          {create.isPending ? "作成中…" : "この世帯をつくる"}
-        </Button>
-      </DialogActions>
-    </form>
+      </form>
+    </Dialog>
   );
 }
 
 export function CreateHouseholdDialog({ open, onClose, onCreated }: Props) {
-  return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
-      <CreateForm onClose={onClose} onCreated={onCreated} />
-    </Dialog>
-  );
+  return open ? <CreateForm onClose={onClose} onCreated={onCreated} /> : null;
 }

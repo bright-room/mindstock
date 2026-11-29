@@ -1,8 +1,3 @@
-import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
-import Drawer from "@mui/material/Drawer";
-import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
 import { useState } from "react";
 import { ApiError } from "../../api/client";
 import { showNotice } from "../../app/notice";
@@ -14,7 +9,10 @@ import {
   toInputValue,
   type LocalDate,
 } from "./occurredAt";
-import { QuantityStepper } from "./QuantityStepper";
+import { Button } from "../../ui/Button";
+import { QuantityStepper } from "../../ui/QuantityStepper";
+import { Sheet } from "../../ui/Sheet";
+import { TextField } from "../../ui/TextField";
 import type { Stock } from "./stockLabels";
 import { useConsume, useInvalidateStock, useReplenish } from "./useStocks";
 
@@ -73,61 +71,62 @@ export function MoveSheet({ open, mode, stock, householdId, hideDate = false, on
   };
 
   return (
-    <Drawer anchor="bottom" open={open} onClose={onClose}>
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4">
-        <Typography variant="h6" component="h2">
-          {isConsume ? "消費する" : "補充する"}
-        </Typography>
-        <Typography variant="body2">{`${product.name}（現在 ${stock.quantity}${product.unit}）`}</Typography>
+    <Sheet open={open} onClose={onClose} title={isConsume ? "消費する" : "補充する"}>
+      <div className="flex flex-col gap-4">
+        <p className="m-0 text-sm text-ink-sub">{`${product.name}（現在 ${stock.quantity}${product.unit}）`}</p>
         <QuantityStepper value={quantity} min={1} onChange={setQuantity} />
         {negative && (
-          <Typography role="alert" color="warning" variant="body2">
+          <p role="alert" className="m-0 rounded-sm bg-status-out px-3 py-2 text-center text-sm font-bold text-status-out-ink">
             マイナス在庫
-          </Typography>
+          </p>
         )}
         {!hideDate && (
           <>
-            <Typography variant="subtitle2">いつの出来事？</Typography>
+            <p className="m-0 text-sm font-bold">いつの出来事？</p>
             <div className="flex flex-wrap items-center gap-2">
               {DATE_CHIPS.map(({ label, daysAgo }) => {
                 const value = daysBefore(today, daysAgo);
+                const selected = toInputValue(date) === toInputValue(value);
                 return (
-                  <Chip
+                  <Button
                     key={label}
-                    label={label}
-                    clickable
-                    color={toInputValue(date) === toInputValue(value) ? "primary" : "default"}
+                    size="sm"
+                    variant={selected ? "primary" : "secondary"}
+                    aria-pressed={selected}
                     onClick={() => setDate(value)}
-                  />
+                  >
+                    {label}
+                  </Button>
                 );
               })}
-              <TextField
-                type="date"
-                size="small"
-                value={toInputValue(date)}
-                onChange={(event) => {
-                  const picked = fromInputValue(event.target.value);
-                  if (picked === null) {
-                    return;
-                  }
-                  // max は手入力を止めないので、未来日は今日に丸める
-                  setDate(toInputValue(picked) > todayValue ? localDateOf(today) : picked);
-                }}
-                slotProps={{ htmlInput: { max: todayValue, "aria-label": "日付" } }}
-              />
             </div>
+            <TextField
+              label="日付"
+              type="date"
+              value={toInputValue(date)}
+              max={todayValue}
+              onChange={(event) => {
+                const picked = fromInputValue(event.target.value);
+                if (picked === null) {
+                  return;
+                }
+                // max は手入力を止めないので、未来日は今日に丸める
+                setDate(toInputValue(picked) > todayValue ? localDateOf(today) : picked);
+              }}
+            />
           </>
         )}
         <TextField
+          label="メモ"
           value={note}
           onChange={(event) => setNote(event.target.value)}
           placeholder={isConsume ? "メモ（任意）" : "メモ（任意・まとめ買い 等）"}
-          slotProps={{ htmlInput: { maxLength: 255 } }}
+          maxLength={255}
         />
-        <Button variant="contained" disabled={pending || negative} onClick={() => void submit()}>
+        <Button disabled={pending || negative} onClick={() => void submit()}>
           {`${quantity}${product.unit} ${verb}`}
         </Button>
       </div>
-    </Drawer>
+    </Sheet>
   );
 }

@@ -26,7 +26,7 @@ mindstock は今後、自宅サーバーの k8s で運用する。自宅サー�
 
 **非ゴール**
 - 既存データの移行
-- 現行の見た目(Material 3 / clay 忠実化)の踏襲。操作の流れが大きく変わらない範囲で、見た目は MUI 寄りに変えてよい。
+- 現行の見た目(Material 3 / clay 忠実化)の踏襲。操作の流れが大きく変わらない範囲で、見た目は変えてよい(UI フェーズの設計は `docs/superpowers/specs/2026-11-29-go-react-ui-design.md` を参照)。
 - インフラ(OIDC プロバイダ・S3 互換ストレージ・PostgreSQL・k8s マニフェスト)の構築と管理。これらは別リポジトリ(home-lab)の管理下にあり、mindstock は接続先として設定値を受け取るだけ。
 - 新機能の追加(SSE によるリアルタイム反映を除く)
 
@@ -68,8 +68,8 @@ mindstock は今後、自宅サーバーの k8s で運用する。自宅サー�
 | ORM | GORM | ユーザ |
 | マイグレーション | GORM の AutoMigrate。SQL マイグレーションは持たない。変更履歴は Git で追う | ユーザ |
 | フロントエンド | React + Vite + TypeScript の SPA | ユーザ(①) |
-| UI 部品 | MUI | ユーザ提案・合意 |
-| CSS | Tailwind CSS v4。MUI と併用し、MUI は `enableCssLayer` で `@layer mui` に入れる | ユーザ |
+| UI 部品 | Radix UI + 自前の部品層(UI フェーズで MUI から変更) | ユーザ提案・合意 |
+| CSS | Tailwind CSS v4(UI フェーズで MUI との併用をやめた) | ユーザ |
 | 通信 | REST(JSON)+ SSE。RPC は廃止 | ユーザ |
 | API 契約 | `api/openapi.yaml` を正本にする。Go 側は oapi-codegen(gin server、strict モード)、TS 側は openapi-typescript + openapi-fetch で生成 | [判断] |
 | サーバ状態管理 | TanStack Query | [判断] |
@@ -81,10 +81,10 @@ mindstock は今後、自宅サーバーの k8s で運用する。自宅サー�
 | テスト | Go は `testing` + testcontainers-go(PostgreSQL)。web は Vitest + Testing Library | [判断] |
 | ランタイムイメージ | マルチステージビルド。最終段は `gcr.io/distroless/static`、CGO 無効 | [判断] |
 
-MUI と Tailwind の役割分担 [判断]:
-- 部品(Dialog / Drawer / BottomSheet / Snackbar / TextField / Button など)は MUI を使う。
+Radix UI と Tailwind の役割分担 [判断](UI フェーズで MUI から変更。詳細は `docs/superpowers/specs/2026-11-29-go-react-ui-design.md`):
+- 部品(Dialog / Sheet / Toast / TextField / Button など)の振る舞いは Radix UI、見た目は Tailwind で書いた `web/src/ui/` の自前部品が受け持つ。
 - レイアウトと余白は Tailwind で組む。
-- 色とタイポグラフィは MUI のテーマに一元化し、Tailwind からは CSS 変数経由で参照する。
+- 色・角丸・文字は `web/src/theme/index.css` の `@theme` トークンに一元化する。
 
 ## 5. 機能スコープ(現行との同等性)
 
@@ -101,7 +101,7 @@ MUI と Tailwind の役割分担 [判断]:
 | UI | 現行 frontend の画面構成 | ウェルカム、オンボーディング、在庫ホーム、商品詳細、補充/消費シート、買い物リスト、活動、商品追加、商品マスタ/アーカイブ、設定(世帯管理・招待・メンバー)、世帯切替、レスポンシブ(狭幅は下部ナビ、840dp 以上は左サイドバー) |
 
 **変えてよいもの**
-- 見た目全般(MUI のデフォルト寄りにする)
+- 見た目全般(UI フェーズの設計書に従う)
 - API の形(RPC のメソッド単位ではなく、リソース単位の REST に再設計する)
 - DB スキーマ(一から設計する)
 
@@ -153,7 +153,7 @@ web/                      React + Vite + TS ソース
   src/api/                openapi-typescript の生成物 + openapi-fetch クライアント
   src/features/<ctx>/     画面・hooks(inventory, shopping, activity, catalog, household, settings, onboarding, notification)
   src/app/                shell(下部ナビ / サイドバー)、ルーティング、認証
-  src/theme/              MUI テーマ + Tailwind 設定
+  src/theme/              Tailwind のデザイントークン(index.css)
 Dockerfile                web build → go build → distroless
 compose.yml               ローカル開発用(既存のものを流用)
 ```
@@ -260,6 +260,6 @@ compose.yml               ローカル開発用(既存のものを流用)
 
 - OpenAPI の具体的なパスとスキーマの設計、GORM のテーブル設計
 - Go パッケージの細かい分割、DI の方法(手書きのコンストラクタ注入を想定)
-- React のコンポーネント分割、MUI テーマの具体値(現行の色味を参考にしてよい)
+- React のコンポーネント分割、デザイントークンの具体値(UI フェーズで決定済み)
 - テストの粒度(ドメインは単体テスト、Repository と handler は testcontainers で結合テスト)
 - lint・フォーマッタの設定

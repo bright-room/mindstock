@@ -1,2 +1,42 @@
-@layer theme, base, mui, components, utilities;
 @import "tailwindcss";
+
+@theme {
+  --color-ground: #faf6f2;
+  --color-surface: #ffffff;
+  --color-ink: #2a1a10;
+  --color-ink-sub: #6b5446;
+  --color-band: #b5521a;
+  --color-band-sub: #fff1e6;
+  --color-primary: #e8833a;
+  --color-primary-ink: #a84a12;
+  --color-tint: #fdebdd;
+  --color-tint-strong: #ffe0c2;
+  --color-tint-muted: #f0e4da;
+  --color-line: #eadbd0;
+  --color-status-out: #d93a2b;
+  --color-status-out-ink: #ffffff;
+  --color-error: #b42318;
+  --color-status-low: #ffc46b;
+  --color-status-low-ink: #2a1a10;
+  --color-status-ok: #fbe6d6;
+  --color-status-ok-ink: #8a3a0b;
+  --color-dot: #ffd08a;
+  --color-nav: #2a1a10;
+  --color-nav-ink: #f3dccb;
+
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-card: 20px;
+  --radius-row: 18px;
+  --radius-tile: 16px;
+  --radius-band: 28px;
+  --radius-header: 14px;
+
+  --font-sans: "M PLUS Rounded 1c", system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-ground text-ink font-sans;
+  }
+}

@@ -1,12 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
-import Button from "@mui/material/Button";
-import Checkbox from "@mui/material/Checkbox";
-import Chip from "@mui/material/Chip";
-import CircularProgress from "@mui/material/CircularProgress";
-import Typography from "@mui/material/Typography";
 import { useState } from "react";
 import { ApiError } from "../../api/client";
 import { showNotice } from "../../app/notice";
+import { Badge } from "../../ui/Badge";
+import { Button } from "../../ui/Button";
+import { Checkbox } from "../../ui/Checkbox";
+import { EmptyState } from "../../ui/EmptyState";
+import { ErrorState } from "../../ui/ErrorState";
+import { ListGroup } from "../../ui/ListGroup";
+import { PageHeader } from "../../ui/PageHeader";
+import { Spinner } from "../../ui/Spinner";
 import { useHouseholds } from "../household/activeHousehold";
 import { canEditStock } from "../household/roles";
 import { MoveSheet } from "../stock/MoveSheet";
@@ -56,47 +59,44 @@ export function ShoppingPage({ householdId, onOpenProduct }: Props) {
     return (
       <li
         key={id}
-        className={`flex items-center gap-2 rounded bg-gray-100 p-2 ${isChecked ? "opacity-50" : ""}`}
+        className={`flex items-center gap-3 rounded-row bg-surface px-4 py-3 ${isChecked ? "opacity-50" : ""}`}
       >
         <Checkbox
+          hideLabel
+          label={stock.product.name}
           checked={isChecked}
-          onChange={() => setChecked((prev) => ({ ...prev, [id]: !isChecked }))}
-          slotProps={{ input: { "aria-label": stock.product.name } }}
+          onCheckedChange={() => setChecked((prev) => ({ ...prev, [id]: !isChecked }))}
         />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <Button
-            className="justify-start self-start"
-            color="inherit"
+        <div className="flex min-w-0 flex-1 flex-col items-start">
+          <button
+            type="button"
             onClick={() => onOpenProduct(id)}
+            className="min-h-11 rounded-sm text-left text-base font-bold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink"
           >
             {stock.product.name}
-          </Button>
-          <div className="flex flex-wrap items-center gap-2 px-2">
+          </button>
+          <div className="flex flex-wrap items-center gap-x-2 text-[13px] text-ink-sub">
             {isManual ? (
               <>
-                <Chip size="small" label="自分で追加" />
-                <Typography variant="body2">{`在庫 ${stock.quantity}${stock.product.unit}`}</Typography>
+                <Badge>自分で追加</Badge>
+                <span>{`在庫 ${stock.quantity}${stock.product.unit}`}</span>
               </>
             ) : (
               <>
-                <Typography variant="body2">
-                  {`${statusLabel(stock.status)} · 目安 ${shortageOf(stock)}${stock.product.unit}`}
-                </Typography>
-                {stock.forecastDays !== undefined && (
-                  <Typography variant="body2">{forecastLabel(stock.forecastDays)}</Typography>
-                )}
+                <span>{`${statusLabel(stock.status)} · 目安 ${shortageOf(stock)}${stock.product.unit}`}</span>
+                {stock.forecastDays !== undefined && <span>{forecastLabel(stock.forecastDays)}</span>}
               </>
             )}
           </div>
         </div>
         {editable && (
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             {isManual && (
-              <Button size="small" onClick={() => void remove(stock)}>
+              <Button variant="ghost" size="sm" onClick={() => void remove(stock)}>
                 リストから外す
               </Button>
             )}
-            <Button size="small" variant="outlined" onClick={() => setReplenishing(stock)}>
+            <Button variant="secondary" size="sm" onClick={() => setReplenishing(stock)}>
               補充
             </Button>
           </div>
@@ -106,65 +106,59 @@ export function ShoppingPage({ householdId, onOpenProduct }: Props) {
   };
 
   return (
-    <main className="mx-auto flex max-w-xl flex-col gap-4 p-4">
-      <header>
-        <Typography variant="h5" component="h1">
-          買い物リスト
-        </Typography>
-        <Typography variant="body2">在庫が少ない商品と、自分で追加した商品</Typography>
-      </header>
-      {editable && (
-        <Button variant="outlined" className="justify-start" onClick={() => setAdding(true)}>
-          <span className="flex flex-col items-start">
-            <span>在庫から探して追加</span>
-            <Typography variant="body2" component="span">
-              在庫はあるけど買い足したい商品を選ぶ
-            </Typography>
-          </span>
-        </Button>
-      )}
-      {stocks.isPending ? (
-        <CircularProgress className="self-center" />
-      ) : stocks.isError ? (
-        <div className="flex flex-col items-center gap-2 py-8">
-          <Typography>在庫を読み込めませんでした</Typography>
-          <Button variant="outlined" onClick={() => void stocks.refetch()}>
-            再試行
-          </Button>
-        </div>
-      ) : total === 0 ? (
-        <div className="flex flex-col items-center gap-1 py-8 text-center">
-          <Typography>買うものはありません</Typography>
-          <Typography variant="body2">
-            在庫はぜんぶ足りています。買い足したい物は上から追加できます。
-          </Typography>
-        </div>
-      ) : (
-        <>
-          <div className="flex items-center justify-between">
-            <Typography>{`あと ${total - done} 点で買い物完了`}</Typography>
-            <Typography variant="body2">{`${done}/${total}`}</Typography>
+    <main>
+      <PageHeader title="買い物リスト">
+        <p className="m-0 text-[13px] text-band-sub">在庫が少ない商品と、自分で追加した商品</p>
+      </PageHeader>
+      <div className="mx-auto flex max-w-xl flex-col gap-4 px-5 pb-6 pt-4">
+        {editable && (
+          <button
+            type="button"
+            onClick={() => setAdding(true)}
+            className="flex w-full flex-col items-start rounded-row border-2 border-dashed border-primary px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink"
+          >
+            <span className="text-base font-bold text-ink">在庫から探して追加</span>
+            <span className="text-[13px] text-ink-sub">在庫はあるけど買い足したい商品を選ぶ</span>
+          </button>
+        )}
+        {stocks.isPending ? (
+          <div className="flex justify-center py-8">
+            <Spinner />
           </div>
-          {auto.length > 0 && (
-            <section className="flex flex-col gap-2">
-              {manual.length > 0 && (
-                <Typography variant="subtitle2" component="h2">
-                  在庫が少ない
-                </Typography>
-              )}
-              <ul className="flex flex-col gap-2">{auto.map((s) => row(s, false))}</ul>
-            </section>
-          )}
-          {manual.length > 0 && (
-            <section className="flex flex-col gap-2">
-              <Typography variant="subtitle2" component="h2">
-                自分で追加
-              </Typography>
-              <ul className="flex flex-col gap-2">{manual.map((s) => row(s, true))}</ul>
-            </section>
-          )}
-        </>
-      )}
+        ) : stocks.isError ? (
+          <ErrorState
+            message="在庫を読み込めませんでした"
+            onRetry={() => void stocks.refetch()}
+            retrying={stocks.isRefetching}
+          />
+        ) : total === 0 ? (
+          <EmptyState
+            title="買うものはありません"
+            description="在庫はぜんぶ足りています。買い足したい物は上から追加できます。"
+          />
+        ) : (
+          <>
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold text-ink">{`あと ${total - done} 点で買い物完了`}</span>
+              <span className="text-[13px] text-ink-sub">{`${done}/${total}`}</span>
+            </div>
+            {auto.length > 0 && (
+              <ListGroup title={manual.length > 0 ? "在庫が少ない" : undefined}>
+                <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                  {auto.map((s) => row(s, false))}
+                </ul>
+              </ListGroup>
+            )}
+            {manual.length > 0 && (
+              <ListGroup title="自分で追加">
+                <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                  {manual.map((s) => row(s, true))}
+                </ul>
+              </ListGroup>
+            )}
+          </>
+        )}
+      </div>
       {editable && (
         <AddToListSheet
           open={adding}

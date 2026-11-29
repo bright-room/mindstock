@@ -1,14 +1,10 @@
-import Button from "@mui/material/Button";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogTitle from "@mui/material/DialogTitle";
-import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError } from "../../api/client";
 import { useApp } from "../../app/AppProviders";
+import { Button } from "../../ui/Button";
+import { Dialog } from "../../ui/Dialog";
+import { TextField } from "../../ui/TextField";
 import type { Household } from "./activeHousehold";
 import { isValidCode, normalizeCode } from "./inviteCode";
 import { roleLabel } from "./roles";
@@ -36,7 +32,7 @@ type Props = {
   onJoined: (household: Household) => void;
 };
 
-// フォームは Dialog の子なので、閉じるたびに破棄され、開くたびに空から始まる。
+// 開いている間だけマウントするので、閉じるたびに破棄され、開くたびに空から始まる。
 function JoinForm({ onClose, onJoined }: Omit<Props, "open">) {
   const { api } = useApp();
   const [input, setInput] = useState("");
@@ -82,12 +78,26 @@ function JoinForm({ onClose, onJoined }: Omit<Props, "open">) {
   }
 
   return (
-    <>
-      <DialogTitle>招待コードで参加</DialogTitle>
-      <DialogContent className="flex flex-col gap-4">
-        <Typography variant="body2">
-          家族や同居人から受け取った6桁のコードを入力してください。
-        </Typography>
+    <Dialog
+      open
+      onClose={onClose}
+      title="招待コードで参加"
+      description="家族や同居人から受け取った6桁のコードを入力してください。"
+      actions={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            キャンセル
+          </Button>
+          <Button
+            disabled={!valid || preview.data === undefined || join.isPending}
+            onClick={() => join.mutate()}
+          >
+            参加する
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
         <TextField
           label="招待コード"
           value={code}
@@ -95,38 +105,24 @@ function JoinForm({ onClose, onJoined }: Omit<Props, "open">) {
             setInput(event.target.value);
             join.reset();
           }}
-          autoFocus
-          error={errorMessage !== null}
-          helperText={errorMessage ?? undefined}
+          className="font-mono tracking-[0.2em]"
+          data-autofocus
+          autoCapitalize="characters"
+          autoComplete="off"
+          error={errorMessage ?? undefined}
         />
         {valid && preview.data !== undefined && (
-          <div className="flex flex-col gap-1">
-            <Typography variant="caption">参加する世帯</Typography>
-            <Typography variant="h6" component="p">
-              {preview.data.householdName}
-            </Typography>
-            <Typography variant="body2">権限：{roleLabel(preview.data.role)}</Typography>
+          <div className="flex flex-col gap-1 rounded-row bg-tint p-4">
+            <span className="text-[13px] text-ink-sub">参加する世帯</span>
+            <p className="m-0 text-lg font-bold text-ink">{preview.data.householdName}</p>
+            <p className="m-0 text-sm text-ink-sub">権限：{roleLabel(preview.data.role)}</p>
           </div>
         )}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>キャンセル</Button>
-        <Button
-          variant="contained"
-          disabled={!valid || preview.data === undefined || join.isPending}
-          onClick={() => join.mutate()}
-        >
-          参加する
-        </Button>
-      </DialogActions>
-    </>
+      </div>
+    </Dialog>
   );
 }
 
 export function JoinCodeDialog({ open, onClose, onJoined }: Props) {
-  return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
-      <JoinForm onClose={onClose} onJoined={onJoined} />
-    </Dialog>
-  );
+  return open ? <JoinForm onClose={onClose} onJoined={onJoined} /> : null;
 }

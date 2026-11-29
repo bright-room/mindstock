@@ -1,13 +1,8 @@
-import Button from "@mui/material/Button";
-import Dialog from "@mui/material/Dialog";
-import DialogContent from "@mui/material/DialogContent";
-import DialogTitle from "@mui/material/DialogTitle";
-import List from "@mui/material/List";
-import ListItemButton from "@mui/material/ListItemButton";
-import ListItemText from "@mui/material/ListItemText";
-import Typography from "@mui/material/Typography";
 import { useQueryClient } from "@tanstack/react-query";
+import { Check, ChevronRight } from "lucide-react";
 import { useState } from "react";
+import { Dialog } from "../../ui/Dialog";
+import { ListRow } from "../../ui/ListGroup";
 import { CreateHouseholdDialog } from "./CreateHouseholdDialog";
 import { JoinCodeDialog } from "./JoinCodeDialog";
 import { useActivateHousehold, useActiveHousehold, type Household } from "./activeHousehold";
@@ -35,33 +30,42 @@ export function HouseholdSwitcherDialog({ open, onClose }: { open: boolean; onCl
 
   return (
     <>
-      <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
-        <DialogTitle>世帯を切り替え</DialogTitle>
-        <DialogContent className="flex flex-col gap-2">
-          <Typography variant="body2">
-            参加している世帯から選んで切り替えられます。いくつでも持てます。
-          </Typography>
-          <List>
-            {households.map((household) => (
-              <ListItemButton
-                key={household.id}
-                selected={household.id === active?.id}
-                onClick={() => choose(household.id)}
-              >
-                <ListItemText
-                  primary={household.name}
-                  secondary={`${household.members.length}人 ・ ${roleLabel(household.myRole)}`}
-                />
-              </ListItemButton>
-            ))}
-          </List>
-          <Button variant="outlined" onClick={() => setSub("create")}>
-            新しい世帯をつくる(空の在庫から始めます)
-          </Button>
-          <Button variant="outlined" onClick={() => setSub("join")}>
-            招待コードで参加(家族や同居人の世帯に加わる)
-          </Button>
-        </DialogContent>
+      <Dialog
+        open={open}
+        onClose={onClose}
+        title="世帯を切り替え"
+        description="参加している世帯から選んで切り替えられます。いくつでも持てます。"
+      >
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2 rounded-row bg-ground p-2">
+          {households.map((household) => (
+            <ListRow
+              key={household.id}
+              title={household.name}
+              subtitle={`${household.members.length}人 ・ ${roleLabel(household.myRole)}`}
+              onClick={() => choose(household.id)}
+              current={household.id === active?.id}
+              trailing={
+                household.id === active?.id ? (
+                  <Check size={20} aria-hidden="true" className="shrink-0 text-primary-ink" />
+                ) : undefined
+              }
+            />
+          ))}
+          </div>
+          <div className="flex flex-col gap-2 rounded-row bg-ground p-2">
+          <ListRow
+            title="新しい世帯をつくる(空の在庫から始めます)"
+            onClick={() => setSub("create")}
+            trailing={<ChevronRight size={20} aria-hidden="true" className="shrink-0 text-ink-sub" />}
+          />
+          <ListRow
+            title="招待コードで参加(家族や同居人の世帯に加わる)"
+            onClick={() => setSub("join")}
+            trailing={<ChevronRight size={20} aria-hidden="true" className="shrink-0 text-ink-sub" />}
+          />
+          </div>
+        </div>
       </Dialog>
       <CreateHouseholdDialog
         open={sub === "create"}

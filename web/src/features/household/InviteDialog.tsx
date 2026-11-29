@@ -1,18 +1,12 @@
-import Button from "@mui/material/Button";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogTitle from "@mui/material/DialogTitle";
-import FormControlLabel from "@mui/material/FormControlLabel";
-import Radio from "@mui/material/Radio";
-import RadioGroup from "@mui/material/RadioGroup";
-import Typography from "@mui/material/Typography";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError } from "../../api/client";
 import type { components } from "../../api/schema.gen";
 import { useApp } from "../../app/AppProviders";
 import { showNotice } from "../../app/notice";
+import { Button } from "../../ui/Button";
+import { Dialog } from "../../ui/Dialog";
+import { RadioGroup } from "../../ui/RadioGroup";
 import type { Household } from "./activeHousehold";
 import { roleDescription, roleLabel } from "./roles";
 
@@ -91,49 +85,49 @@ function InviteBody({ household, onClose }: Omit<Props, "open">) {
   const list = invitations.data ?? [];
 
   return (
-    <>
-      <DialogTitle>家族を招待</DialogTitle>
-      <DialogContent className="flex flex-col gap-3">
-        <Typography variant="body2">
-          「{household.name}」に招待して、在庫を一緒に管理しましょう。コードを送るだけです。
-        </Typography>
-        <Typography variant="subtitle2" component="h3">
-          参加したときの権限
-        </Typography>
-        <RadioGroup value={role} onChange={(event) => setRole(event.target.value as GrantableRole)}>
-          {GRANTABLE_ROLES.map((value) => (
-            <FormControlLabel
-              key={value}
-              value={value}
-              control={<Radio />}
-              label={
-                <span className="flex flex-col">
-                  <span>{roleLabel(value)}</span>
-                  <Typography variant="caption">{roleDescription(value)}</Typography>
-                </span>
-              }
-            />
-          ))}
-        </RadioGroup>
-        <Button variant="contained" disabled={pending} onClick={() => void issue()}>
+    <Dialog
+      open
+      onClose={onClose}
+      title="家族を招待"
+      description={`「${household.name}」に招待して、在庫を一緒に管理しましょう。コードを送るだけです。`}
+      actions={
+        <Button variant="ghost" onClick={onClose}>
+          閉じる
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <RadioGroup
+          label="参加したときの権限"
+          value={role}
+          onChange={setRole}
+          options={GRANTABLE_ROLES.map((value) => ({
+            value,
+            label: roleLabel(value),
+            description: roleDescription(value),
+          }))}
+        />
+        <Button disabled={pending} onClick={() => void issue()}>
           {list.length === 0 ? "招待コードを発行" : "新しいコード"}
         </Button>
         {invitations.isSuccess && list.length === 0 && (
-          <Typography variant="body2">まだ招待コードがありません</Typography>
+          <p className="m-0 text-sm text-ink-sub">まだ招待コードがありません</p>
         )}
-        <ul className="flex flex-col gap-2">
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {list.map((invitation) => (
-            <li key={invitation.code} className="flex flex-col gap-1">
-              <Typography className="font-mono tracking-widest">{invitation.code}</Typography>
-              <Typography variant="caption">{roleLabel(invitation.role)}</Typography>
-              <Typography variant="caption">何度でも使えます</Typography>
-              <div className="flex gap-2">
-                <Button size="small" onClick={() => void copy(invitation.code)}>
+            <li key={invitation.code} className="flex flex-col gap-1 rounded-row bg-tint p-4">
+              <span className="font-mono text-2xl font-bold tracking-[0.2em] text-ink">
+                {invitation.code}
+              </span>
+              <span className="text-[13px] text-ink-sub">{roleLabel(invitation.role)}</span>
+              <span className="text-[13px] text-ink-sub">何度でも使えます</span>
+              <div className="mt-1 flex gap-2">
+                <Button variant="secondary" size="sm" onClick={() => void copy(invitation.code)}>
                   コードをコピー
                 </Button>
                 <Button
-                  size="small"
-                  color="error"
+                  variant="ghost"
+                  size="sm"
                   disabled={pending}
                   onClick={() => void revoke(invitation.code)}
                 >
@@ -143,18 +137,11 @@ function InviteBody({ household, onClose }: Omit<Props, "open">) {
             </li>
           ))}
         </ul>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>閉じる</Button>
-      </DialogActions>
-    </>
+      </div>
+    </Dialog>
   );
 }
 
 export function InviteDialog({ open, onClose, ...body }: Props) {
-  return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
-      <InviteBody {...body} onClose={onClose} />
-    </Dialog>
-  );
+  return open ? <InviteBody {...body} onClose={onClose} /> : null;
 }

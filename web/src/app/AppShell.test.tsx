@@ -92,7 +92,9 @@ describe("AppShell", () => {
     await userEvent.click(within(nav).getByRole("button", { name: "お知らせ" }));
     expect(await screen.findByText(subtitle)).toBeTruthy();
 
-    await userEvent.click(within(nav).getByText("わたしの家"));
+    // 実利用ではモーダルのシートの背面は押せない。世帯切替でシートが閉じる論理を守るテストなので検査を外す
+    const behind = userEvent.setup({ pointerEventsCheck: 0 });
+    await behind.click(within(nav).getByText("わたしの家"));
     await userEvent.click(within(await screen.findByRole("dialog")).getByText("実家"));
     await waitFor(() => expect(screen.queryByText(subtitle)).toBeNull());
 

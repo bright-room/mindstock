@@ -95,7 +95,7 @@ describe("ProductDetailPage", () => {
     setup();
     expect(await screen.findByText("緑茶 500ml")).toBeTruthy();
     expect(screen.getByText("5個")).toBeTruthy();
-    expect(screen.getByText("十分")).toBeTruthy();
+    expect(screen.getByText("在庫あり")).toBeTruthy();
     expect(screen.getByText("最低在庫 2個")).toBeTruthy();
     expect(screen.getByText(/あと約12日/)).toBeTruthy();
     expect(await screen.findByText("朝食")).toBeTruthy();

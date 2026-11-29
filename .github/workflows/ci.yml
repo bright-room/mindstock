@@ -250,6 +250,9 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Build Storybook
+        run: npm run build-storybook
+
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 30

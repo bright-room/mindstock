@@ -1,6 +1,8 @@
-import Button from "@mui/material/Button";
-import CircularProgress from "@mui/material/CircularProgress";
-import Typography from "@mui/material/Typography";
+import { EmptyState } from "../../ui/EmptyState";
+import { ErrorState } from "../../ui/ErrorState";
+import { ListGroup, ListRow } from "../../ui/ListGroup";
+import { PageHeader } from "../../ui/PageHeader";
+import { Spinner } from "../../ui/Spinner";
 import { groupByDay, timeOfDay } from "./grouping";
 import { useActivity, type ActivityEntry } from "./useActivity";
 
@@ -21,56 +23,46 @@ export function ActivityPage({ householdId, onOpenProduct, now }: Props) {
   const groups = groupByDay(activity.data ?? [], now ?? new Date());
 
   return (
-    <main className="mx-auto flex max-w-xl flex-col gap-4 p-4">
-      <header>
-        <Typography variant="h5" component="h1">
-          履歴
-        </Typography>
-        <Typography variant="body2">世帯のすべての記録</Typography>
-      </header>
-      {activity.isPending ? (
-        <CircularProgress className="self-center" />
-      ) : activity.isError ? (
-        <div className="flex flex-col items-center gap-2 py-8">
-          <Typography>履歴を読み込めませんでした</Typography>
-          <Button variant="outlined" onClick={() => void activity.refetch()}>
-            再試行
-          </Button>
-        </div>
-      ) : groups.length === 0 ? (
-        <div className="flex flex-col items-center gap-1 py-8 text-center">
-          <Typography>まだ記録がありません</Typography>
-          <Typography variant="body2">補充や消費をすると、ここに事実が積み重なります。</Typography>
-        </div>
-      ) : (
-        groups.map((group) => (
-          <section key={group.label} className="flex flex-col gap-2">
-            <Typography variant="subtitle2" component="h2">
-              {group.label}
-            </Typography>
-            <ul className="flex flex-col gap-2">
+    <main>
+      <PageHeader title="履歴">
+        <p className="m-0 text-[13px] text-band-sub">世帯のすべての記録</p>
+      </PageHeader>
+      <div className="mx-auto flex max-w-xl flex-col gap-4 px-5 pb-6 pt-4">
+        {activity.isPending ? (
+          <div className="flex justify-center py-8">
+            <Spinner />
+          </div>
+        ) : activity.isError ? (
+          <ErrorState
+            message="履歴を読み込めませんでした"
+            onRetry={() => void activity.refetch()}
+            retrying={activity.isRefetching}
+          />
+        ) : groups.length === 0 ? (
+          <EmptyState
+            title="まだ記録がありません"
+            description="補充や消費をすると、ここに事実が積み重なります。"
+          />
+        ) : (
+          groups.map((group) => (
+            <ListGroup key={group.label} title={group.label}>
               {group.entries.map((entry) => (
-                <li key={entry.id}>
-                  <Button
-                    fullWidth
-                    color="inherit"
-                    className="justify-between rounded bg-gray-100 p-2 text-left normal-case"
-                    onClick={() => onOpenProduct(entry.product.id)}
-                  >
-                    <span className="flex min-w-0 flex-col items-start">
-                      <Typography>{entry.product.name}</Typography>
-                      <Typography variant="body2">{summary(entry)}</Typography>
-                    </span>
-                    <Typography variant="body2">
+                <ListRow
+                  key={entry.id}
+                  title={entry.product.name}
+                  subtitle={summary(entry)}
+                  trailing={
+                    <span className="shrink-0 text-[13px] text-ink-sub">
                       {timeOfDay(new Date(entry.occurredAt))}
-                    </Typography>
-                  </Button>
-                </li>
+                    </span>
+                  }
+                  onClick={() => onOpenProduct(entry.product.id)}
+                />
               ))}
-            </ul>
-          </section>
-        ))
-      )}
+            </ListGroup>
+          ))
+        )}
+      </div>
     </main>
   );
 }
