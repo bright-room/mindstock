@@ -14,6 +14,7 @@ const colors = [
   { name: "tint-muted", value: "#F0E4DA", cls: "bg-tint-muted text-ink" },
   { name: "line", value: "#EADBD0", cls: "bg-line text-ink" },
   { name: "status-out", value: "#D93A2B", cls: "bg-status-out text-status-out-ink" },
+  { name: "error", value: "#B42318", cls: "bg-error text-surface" },
   { name: "status-low", value: "#FFC46B", cls: "bg-status-low text-status-low-ink" },
   { name: "status-ok", value: "#FBE6D6", cls: "bg-status-ok text-status-ok-ink" },
   { name: "dot", value: "#FFD08A", cls: "bg-dot text-ink" },

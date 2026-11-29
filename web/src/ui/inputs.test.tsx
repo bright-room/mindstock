@@ -1,5 +1,6 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Checkbox } from "./Checkbox";
 import { QuantityStepper } from "./QuantityStepper";
@@ -19,24 +20,41 @@ describe("入力部品", () => {
     expect(document.getElementById(id as string)?.textContent).toBe("入力してください");
   });
 
-  it("RadioGroup は選択で onChange を呼ぶ", async () => {
-    const onChange = vi.fn();
-    render(
+  function StatefulRadio() {
+    const [value, setValue] = useState<"a" | "b">("a");
+    return (
       <RadioGroup
         label="権限"
-        value="a"
-        onChange={onChange}
+        value={value}
+        onChange={setValue}
         options={[
           { value: "a", label: "メンバー" },
           { value: "b", label: "オーナー", description: "全部できる" },
         ]}
-      />,
+      />
     );
-    expect(screen.getByRole("radio", { name: /メンバー/ }).getAttribute("aria-checked")).toBe(
-      "true",
+  }
+
+  it("RadioGroup は選択すると aria-checked が移る", async () => {
+    render(<StatefulRadio />);
+    const first = screen.getByRole("radio", { name: /メンバー/ });
+    const second = screen.getByRole("radio", { name: /オーナー/ });
+    expect(first.getAttribute("aria-checked")).toBe("true");
+    await userEvent.click(second);
+    expect(second.getAttribute("aria-checked")).toBe("true");
+    expect(first.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("RadioGroup は矢印キーで選択が移る", async () => {
+    render(<StatefulRadio />);
+    await userEvent.tab();
+    await userEvent.keyboard("{ArrowDown>}");
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: /オーナー/ }).getAttribute("aria-checked")).toBe(
+        "true",
+      ),
     );
-    await userEvent.click(screen.getByRole("radio", { name: /オーナー/ }));
-    expect(onChange).toHaveBeenCalledWith("b");
+    await userEvent.keyboard("{/ArrowDown}");
   });
 
   it("Checkbox をクリックすると onCheckedChange(true)", async () => {

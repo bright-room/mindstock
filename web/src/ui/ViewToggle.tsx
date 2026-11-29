@@ -10,7 +10,7 @@ const items = [
 
 export function ViewToggle({ value, onChange }: Props) {
   return (
-    <div className="inline-flex gap-1 rounded-full bg-tint-muted p-1">
+    <div className="inline-flex rounded-full bg-tint-muted">
       {items.map(({ value: v, label, Icon }) => (
         <button
           key={v}
@@ -19,7 +19,7 @@ export function ViewToggle({ value, onChange }: Props) {
           aria-pressed={value === v}
           onClick={() => onChange(v)}
           className={cx(
-            "inline-flex size-9 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink",
+            "inline-flex size-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink",
             value === v ? "bg-surface text-primary-ink" : "text-ink-sub",
           )}
         >

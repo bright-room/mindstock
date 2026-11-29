@@ -28,7 +28,7 @@ export function TextField({
   };
   const base = cx(
     "w-full rounded-sm border bg-surface px-4 text-base text-ink placeholder:text-ink-sub focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink",
-    error ? "border-status-out-ink" : "border-line",
+    error ? "border-error" : "border-line",
     className,
   );
   return (
@@ -46,7 +46,7 @@ export function TextField({
         <input {...rest} {...shared} className={cx(base, "h-12")} />
       )}
       {note && (
-        <p id={noteId} className={cx("text-sm", error ? "text-status-out-ink" : "text-ink-sub")}>
+        <p id={noteId} className={cx("text-sm", error ? "text-error" : "text-ink-sub")}>
           {note}
         </p>
       )}

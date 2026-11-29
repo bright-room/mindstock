@@ -13,7 +13,10 @@ type Props = {
 export function Checkbox({ checked, onCheckedChange, label, className }: Props) {
   const id = useId();
   return (
-    <div className={cx("flex items-center gap-3", className)}>
+    <label
+      htmlFor={id}
+      className={cx("flex min-h-11 cursor-pointer items-center gap-3 text-base text-ink", className)}
+    >
       <Radix.Root
         id={id}
         checked={checked}
@@ -24,9 +27,7 @@ export function Checkbox({ checked, onCheckedChange, label, className }: Props) 
           <Check aria-hidden="true" className="size-4 text-ink" />
         </Radix.Indicator>
       </Radix.Root>
-      <label htmlFor={id} className="text-base text-ink">
-        {label}
-      </label>
-    </div>
+      {label}
+    </label>
   );
 }
