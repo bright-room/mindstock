@@ -6,13 +6,13 @@ UI フェーズ(MUI から Radix UI + Tailwind + 自前の部品層 `web/src/ui/
 
 - Storybook の各画面のストーリーを、幅 390px・高さ 844px(狭幅)で撮ってタスクごとに見た。対象は在庫ホーム、商品詳細、補充/消費シート、買い物リスト、活動、設定と世帯まわり、ウェルカム・オンボーディング・起動画面、商品追加・商品マスタ・アーカイブ。
 - スクリーンショットは `.superpowers/sdd/2026-11-29-go-react-ui/shots/` にある(コミット対象外)。
-- 自動検証は `npm run lint` / `npm test`(277 件)/ `npm run build` / `npm run build-storybook` がすべて成功した。
+- 自動検証は `npm run lint` / `npm test`(280 件)/ `npm run build` / `npm run build-storybook` がすべて成功した。
 
 ## 確認できていないもの
 
 - **実ブラウザ・実バックエンドでの通し確認**: Zitadel のサインインに人手のログインが要るため、行っていない。`mise run up`、`mise run server`、`mise run web` で `http://localhost:8080` を開き、各画面の操作を一通り確かめる必要がある。
-- **広幅(840px 以上)のレイアウト**: サイドバーを含め、Storybook では狭幅しか撮っていない。
-- **ラベル付きチェックボックスのクリック**: `Checkbox` は `<label>` が Radix のボタンを包む形。ラベルの文字を押したときの切り替えとフォーカスを、実ブラウザで確かめていない。
+- **広幅(840px 以上)のレイアウトは目視で確認していない**: サイドバーを含め、Storybook では狭幅しか撮っていない。マージ前に人が確かめる。
+- ラベル付きの `Checkbox`(`hideLabel` なし)は、画面では使っていない。実ブラウザでの確認は今は不要。
 
 ## 計画・設計から変えた判断
 
@@ -34,21 +34,29 @@ UI フェーズ(MUI から Radix UI + Tailwind + 自前の部品層 `web/src/ui/
 | --- | --- | --- |
 | MUI 撤去前(コミット 5c01e152 時点) | 658,823 B / gzip 202,180 B | 596,746 B / gzip 255,382 B |
 | MUI 撤去後 | 566,074 B / gzip 170,687 B | 596,742 B / gzip 255,379 B |
+| 最終レビュー対応後 | 566,013 B / gzip 170,737 B | 336,431 B / gzip 104,614 B |
 
-- JS は gzip で約 31.5KB(約 16%)減った。CSS は日本語フォントの定義が大半で、ほぼ変わらない。
+- JS は gzip で約 31.5KB(約 16%)減った。CSS は、フォントの埋め込みをやめて 500 ウェイトを外した結果、最終レビュー対応で 596,742 B から 336,431 B(gzip 255,379 B から 104,614 B)に減った。
 - UI フェーズ前の main では計測していないので、フェーズ全体の増減は分からない。
+
+## 最終レビューで直したもの
+
+- **帯の上のフォーカスリング**: 帯(`#B5521A`)の上で `outline-primary-ink` は 1.15:1 で見えなかった。`PageHeader` の `actions` を包む要素で `[&_:focus-visible]:outline-white` を強制し、`IconButton` の `inverse` も白にした。`PageHeader` の外にあるウェルカム画面のため、`Button` に `onBand` を足し、画面側の `focus-visible:outline-white!` をやめた。クラスのテストあり。
+- ラジオとチェックボックスの未選択枠は `border-ink-sub` にそろえ、コントラストを満たした(`RadioGroup` の選択枠が `primary-ink`、`Checkbox` が `primary` で色が違う点は残る)。
+- アーカイブ済みの行は、行全体の `opacity-70` をやめてサムネイルだけを薄くした。副文字は通常のコントラスト。
+- 小さな丸バッジを `Badge` にまとめ(設定・買い物リスト・商品詳細)、買い物リストの見出しを `ListGroup` の `title` にした。
+- `Toast` の Provider と Viewport のラベルを日本語にし、Viewport にフォーカスリングを付けた。
+- 角丸のトークン `--radius-xs`(8px)・`--radius-tile`(16px)を足し、`Checkbox` と `SummaryCard` の生の値を置き換えた。
+- CSS の削減: `build.assetsInlineLimit` でフォント(woff/woff2)を base64 で埋め込まないようにし、使っていない 500 ウェイトの読み込みを外した(`font-medium` は 0 件)。サイズは下の表。
 
 ## 後回しにした細かい項目
 
 - 部品:
   - `Dialog` と `Sheet` の外枠が重複している。
   - `Toast` は新しいメッセージでタイマーが再開しない。
-  - ラジオとチェックボックスの枠(`border-line`)は、文字ではない部分のコントラストが約 1.3:1。
   - `RadioGroup` の選択枠は `primary-ink`、`Checkbox` は `primary` で色が違う。
   - 帯の上の下部ナビ(ピル)のフォーカス枠は白のまま。
-  - アーカイブ済みの行は `opacity-70` で、副文字のコントラストが下がる。
 - 画面:
-  - 買い物リストと活動で、見出しの位置が少し違う。
   - 買い物リストの行は、44px のチェックボックスの分だけ文字が折り返しやすい。
   - 設定の「退出」が「ログアウト」の上にある。
   - `CallbackPage` が `min-h-screen`(`svh` ではない)。
@@ -61,3 +69,4 @@ UI フェーズ(MUI から Radix UI + Tailwind + 自前の部品層 `web/src/ui/
 - 挙動:
   - 権限変更の `changeRole` は、実行中の二重呼び出しを関数内では止めない(ラジオ側で無効にしている)。
   - 設定画面のサイドバーの世帯切替ボタンは、世帯の読み込み前は名前が無い(以前からの挙動)。
+- 配信: Go サーバー(`server/internal/http/router.go`)は静的アセットを gzip 配信していない。CSS/JS を圧縮して返すと転送量がさらに減る(別件の案。今回は Go を変えていない)。
