@@ -1,10 +1,7 @@
-import Button from "@mui/material/Button";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogTitle from "@mui/material/DialogTitle";
-import TextField from "@mui/material/TextField";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
+import { Button } from "../../ui/Button";
+import { Dialog } from "../../ui/Dialog";
+import { TextField } from "../../ui/TextField";
 
 type Props = {
   open: boolean;
@@ -16,8 +13,9 @@ type Props = {
   onSubmit: (value: string) => Promise<void>;
 };
 
-// フォームは Dialog の子なので、閉じるたびに破棄され、開くたびに initial から始まる。
+// 開いている間だけマウントするので、閉じるたびに破棄され、開くたびに initial から始まる。
 function RenameForm({ title, label, initial, maxLength, onClose, onSubmit }: Omit<Props, "open">) {
+  const formId = useId();
   const [value, setValue] = useState(initial);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -41,34 +39,34 @@ function RenameForm({ title, label, initial, maxLength, onClose, onSubmit }: Omi
   };
 
   return (
-    <form onSubmit={(event) => void submit(event)}>
-      <DialogTitle>{title}</DialogTitle>
-      <DialogContent>
+    <Dialog
+      open
+      onClose={onClose}
+      title={title}
+      actions={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            キャンセル
+          </Button>
+          <Button type="submit" form={formId} disabled={!valid || pending}>
+            保存
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={(event) => void submit(event)}>
         <TextField
           label={label}
           value={value}
           onChange={(event) => setValue(event.target.value)}
-          autoFocus
-          fullWidth
-          margin="dense"
-          error={failed}
-          helperText={failed ? "保存できませんでした" : `${maxLength}文字まで`}
+          error={failed ? "保存できませんでした" : undefined}
+          hint={`${maxLength}文字まで`}
         />
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>キャンセル</Button>
-        <Button type="submit" variant="contained" disabled={!valid || pending}>
-          保存
-        </Button>
-      </DialogActions>
-    </form>
+      </form>
+    </Dialog>
   );
 }
 
 export function RenameDialog({ open, onClose, ...form }: Props) {
-  return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
-      <RenameForm {...form} onClose={onClose} />
-    </Dialog>
-  );
+  return open ? <RenameForm {...form} onClose={onClose} /> : null;
 }

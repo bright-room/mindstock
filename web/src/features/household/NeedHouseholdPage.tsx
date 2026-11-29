@@ -1,7 +1,7 @@
-import Button from "@mui/material/Button";
-import Typography from "@mui/material/Typography";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Button } from "../../ui/Button";
+import { PageHeader } from "../../ui/PageHeader";
 import { CreateHouseholdDialog } from "./CreateHouseholdDialog";
 import { JoinCodeDialog } from "./JoinCodeDialog";
 import { useActivateHousehold, type Household } from "./activeHousehold";
@@ -20,18 +20,15 @@ export function NeedHouseholdPage({ onReady }: { onReady: () => void }) {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <div className="flex w-full max-w-sm flex-col gap-4">
-        <Typography variant="h5" component="h1">
-          まだ世帯がありません
-        </Typography>
-        <Typography>
+    <main className="min-h-screen bg-ground">
+      <PageHeader title="まだ世帯がありません">
+        <p className="m-0 text-[13px] text-band-sub">
           在庫の管理をはじめるには、世帯をつくるか、招待コードで参加してください。
-        </Typography>
-        <Button variant="contained" onClick={() => setDialog("create")}>
-          世帯をつくる
-        </Button>
-        <Button variant="outlined" onClick={() => setDialog("join")}>
+        </p>
+      </PageHeader>
+      <div className="mx-auto flex max-w-xl flex-col gap-3 px-5 pb-6 pt-6">
+        <Button onClick={() => setDialog("create")}>世帯をつくる</Button>
+        <Button variant="secondary" onClick={() => setDialog("join")}>
           招待コードで参加
         </Button>
       </div>

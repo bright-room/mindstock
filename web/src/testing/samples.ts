@@ -21,6 +21,18 @@ export const households: Schemas["Household"][] = [
   },
 ];
 
+// 複数メンバー(owner / member / viewer)の世帯。設定や世帯まわりの Story 用。
+export const familyHousehold: Schemas["Household"] = {
+  id: "00000000-0000-4000-8000-000000000003",
+  name: "わが家",
+  myRole: "owner",
+  members: [
+    { residentId: "00000000-0000-4000-8000-0000000000a1", displayName: "たろう", role: "owner" },
+    { residentId: "00000000-0000-4000-8000-0000000000a2", displayName: "はなこ", role: "member" },
+    { residentId: "00000000-0000-4000-8000-0000000000a3", displayName: "おばあちゃん", role: "viewer" },
+  ],
+};
+
 function stock(
   n: number,
   name: string,

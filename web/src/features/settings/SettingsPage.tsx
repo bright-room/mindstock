@@ -1,16 +1,14 @@
-import Button from "@mui/material/Button";
-import ButtonBase from "@mui/material/ButtonBase";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogContentText from "@mui/material/DialogContentText";
-import DialogTitle from "@mui/material/DialogTitle";
-import Typography from "@mui/material/Typography";
 import { useQueryClient } from "@tanstack/react-query";
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { ApiError } from "../../api/client";
 import { useApp } from "../../app/AppProviders";
 import { showNotice } from "../../app/notice";
+import { Avatar } from "../../ui/Avatar";
+import { Button } from "../../ui/Button";
+import { Dialog } from "../../ui/Dialog";
+import { ListGroup, ListRow } from "../../ui/ListGroup";
+import { PageHeader } from "../../ui/PageHeader";
 import { useActiveHousehold } from "../household/activeHousehold";
 import { HouseholdSwitcherDialog } from "../household/HouseholdSwitcherDialog";
 import { InviteDialog } from "../household/InviteDialog";
@@ -100,93 +98,95 @@ export function SettingsPage({ onSignedOut, onOpenProductMaster, onOpenArchived 
     await refreshHouseholds();
   };
 
+  const chevron = <ChevronRight size={20} aria-hidden="true" className="shrink-0 text-ink-sub" />;
+
   return (
-    <main className="mx-auto flex w-full max-w-md flex-col gap-8 p-4">
-      <Typography variant="h5" component="h1">
-        設定
-      </Typography>
+    <main>
+      <PageHeader title="設定" />
+      <div className="mx-auto flex max-w-xl flex-col gap-6 px-5 pb-6 pt-4">
+        <ListGroup title="アカウント">
+          <ListRow
+            leading={<Avatar name={resident.displayName} />}
+            title={resident.displayName}
+            trailing={
+              <Button variant="secondary" size="sm" onClick={() => setDialog("displayName")}>
+                表示名を変更
+              </Button>
+            }
+          />
+        </ListGroup>
 
-      <section className="flex flex-col gap-2">
-        <Typography variant="h6" component="h2">
-          アカウント
-        </Typography>
-        <Typography>{resident.displayName}</Typography>
-        <Button variant="outlined" onClick={() => setDialog("displayName")}>
-          表示名を変更
-        </Button>
-      </section>
+        <ListGroup title="世帯">
+          <ListRow
+            title={active.name}
+            subtitle={`${active.members.length}人で共有`}
+            trailing={
+              <Button variant="secondary" size="sm" onClick={() => setDialog("switcher")}>
+                切り替え
+              </Button>
+            }
+          />
+          {owner && <ListRow title="世帯名を変更" onClick={() => setDialog("householdName")} trailing={chevron} />}
+          {owner && (
+            <ListRow
+              title="商品マスタを編集"
+              subtitle="画像・単位・最低在庫の設定／商品のアーカイブ"
+              onClick={onOpenProductMaster}
+              trailing={chevron}
+            />
+          )}
+          <ListRow
+            title="アーカイブした商品"
+            subtitle="使うのをやめた商品の確認・復元"
+            onClick={onOpenArchived}
+            trailing={chevron}
+          />
+        </ListGroup>
 
-      <section className="flex flex-col gap-2">
-        <Typography variant="h6" component="h2">
-          世帯
-        </Typography>
-        <Typography>{active.name}</Typography>
-        <Typography variant="body2">{active.members.length}人で共有</Typography>
-        <Button variant="outlined" onClick={() => setDialog("switcher")}>
-          切り替え
-        </Button>
-        {owner && (
-          <Button variant="outlined" onClick={() => setDialog("householdName")}>
-            世帯名を変更
-          </Button>
-        )}
-        {owner && (
-          <Button variant="outlined" onClick={onOpenProductMaster}>
-            <span className="flex flex-col items-center">
-              <span>商品マスタを編集</span>
-              <Typography variant="caption">画像・単位・最低在庫の設定／商品のアーカイブ</Typography>
-            </span>
-          </Button>
-        )}
-        <Button variant="outlined" onClick={onOpenArchived}>
-          <span className="flex flex-col items-center">
-            <span>アーカイブした商品</span>
-            <Typography variant="caption">使うのをやめた商品の確認・復元</Typography>
-          </span>
-        </Button>
-        <ul className="flex flex-col gap-1">
+        <ListGroup title="メンバー">
           {active.members.map((member) => (
-            <li key={member.residentId}>
-              <ButtonBase
-                className="flex w-full items-center gap-2 py-1 text-left"
-                onClick={() => setMemberId(member.residentId)}
-              >
-                <Typography>{member.displayName}</Typography>
-                {member.residentId === resident.id && (
-                  <Typography variant="caption">あなた</Typography>
-                )}
-                <Typography variant="caption" className="ml-auto">
-                  {roleLabel(member.role)}
-                </Typography>
-              </ButtonBase>
-            </li>
+            <ListRow
+              key={member.residentId}
+              leading={<Avatar name={member.displayName} />}
+              title={
+                <>
+                  {member.displayName}
+                  {member.residentId === resident.id && (
+                    <span className="ml-2 rounded-full bg-tint px-2 py-0.5 text-[11px] font-bold text-ink">
+                      あなた
+                    </span>
+                  )}
+                </>
+              }
+              subtitle={roleLabel(member.role)}
+              onClick={() => setMemberId(member.residentId)}
+              trailing={chevron}
+            />
           ))}
-        </ul>
-        {owner && (
-          <Button variant="outlined" onClick={() => setDialog("invite")}>
-            家族を招待
-          </Button>
-        )}
-        {!owner && ownerMember !== undefined && (
-          <Typography variant="body2">
-            家族の招待はオーナー({ownerMember.displayName})が行えます。
-          </Typography>
-        )}
-        {!owner && (
-          <Button color="error" variant="outlined" onClick={() => setDialog("leave")}>
-            この世帯から退出
-          </Button>
-        )}
-      </section>
+          {owner && <Button onClick={() => setDialog("invite")}>家族を招待</Button>}
+          {!owner && ownerMember !== undefined && (
+            <p className="m-0 px-1 text-sm text-ink-sub">
+              家族の招待はオーナー({ownerMember.displayName})が行えます。
+            </p>
+          )}
+        </ListGroup>
 
-      <Button
-        variant="outlined"
-        onClick={() => {
-          void auth.signOut().then(onSignedOut);
-        }}
-      >
-        ログアウト
-      </Button>
+        <div className="flex flex-col gap-2">
+          {!owner && (
+            <Button variant="danger" onClick={() => setDialog("leave")}>
+              この世帯から退出
+            </Button>
+          )}
+          <Button
+            variant="secondary"
+            onClick={() => {
+              void auth.signOut().then(onSignedOut);
+            }}
+          >
+            ログアウト
+          </Button>
+        </div>
+      </div>
 
       <RenameDialog
         open={dialog === "displayName"}
@@ -216,19 +216,23 @@ export function SettingsPage({ onSignedOut, onOpenProductMaster, onOpenArchived 
           onClose={() => setMemberId(null)}
         />
       )}
-      <Dialog open={dialog === "leave"} onClose={() => setDialog(null)}>
-        <DialogTitle>この世帯から退出</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            この世帯から退出しますか? 在庫の共有が解除されます。
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDialog(null)}>やめる</Button>
-          <Button color="error" onClick={() => void leave()}>
-            退出する
-          </Button>
-        </DialogActions>
+      <Dialog
+        open={dialog === "leave"}
+        onClose={() => setDialog(null)}
+        title="この世帯から退出"
+        description="この世帯から退出しますか? 在庫の共有が解除されます。"
+        actions={
+          <>
+            <Button variant="ghost" onClick={() => setDialog(null)}>
+              やめる
+            </Button>
+            <Button variant="danger" onClick={() => void leave()}>
+              退出する
+            </Button>
+          </>
+        }
+      >
+        {null}
       </Dialog>
     </main>
   );
