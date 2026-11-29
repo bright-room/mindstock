@@ -34,9 +34,10 @@ type Props = {
   householdId: string;
   onOpenProduct: (productId: string) => void;
   onAddProduct: () => void;
+  onOpenShopping: () => void;
 };
 
-export function StockHomePage({ householdId, onOpenProduct, onAddProduct }: Props) {
+export function StockHomePage({ householdId, onOpenProduct, onAddProduct, onOpenShopping }: Props) {
   const households = useHouseholds();
   const household = households.data?.find((h) => h.id === householdId);
   const stocks = useStocks(householdId);
@@ -48,6 +49,8 @@ export function StockHomePage({ householdId, onOpenProduct, onAddProduct }: Prop
   const shown = items.filter((stock) => matchesQuery(stock, query));
   const outCount = items.filter((s) => s.status === "out").length;
   const lowCount = items.filter((s) => s.status === "low").length;
+  const wantCount = items.filter((s) => s.need === "wanted").length;
+  const needCount = outCount + lowCount + wantCount;
   const soonest = soonestForecast(items);
 
   const changeView = (next: View | null) => {
@@ -90,16 +93,29 @@ export function StockHomePage({ householdId, onOpenProduct, onAddProduct }: Prop
         </div>
       ) : (
         <>
-          <div className="rounded bg-gray-100 p-3">
-            {outCount + lowCount > 0 ? (
-              <Typography>{`切らし ${outCount} ・ そろそろ ${lowCount}`}</Typography>
-            ) : (
-              <>
-                <Typography>在庫はぜんぶ足りています</Typography>
-                <Typography variant="body2">いまのところ補充は不要です</Typography>
-              </>
-            )}
-          </div>
+          {!searching && (
+            <div className="rounded bg-gray-100 p-3">
+              {needCount > 0 ? (
+                <Button
+                  className="w-full flex-col items-start normal-case"
+                  color="inherit"
+                  onClick={onOpenShopping}
+                >
+                  <Typography>{`${needCount}点 買い物リストにあります`}</Typography>
+                  <Typography variant="body2">
+                    {wantCount > 0
+                      ? `切らし ${outCount} ・ そろそろ ${lowCount} ・ 自分で追加 ${wantCount}`
+                      : `切らし ${outCount} ・ そろそろ ${lowCount}`}
+                  </Typography>
+                </Button>
+              ) : (
+                <>
+                  <Typography>在庫はぜんぶ足りています</Typography>
+                  <Typography variant="body2">いまのところ補充は不要です</Typography>
+                </>
+              )}
+            </div>
+          )}
           {soonest !== undefined && (
             <Typography variant="body2">
               {`${soonest.product.name} はあと約 ${soonest.forecastDays} 日で切れる予測です`}

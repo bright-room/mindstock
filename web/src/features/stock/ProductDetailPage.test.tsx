@@ -17,6 +17,8 @@ const tea = {
   product: { id: "p1", householdId: "h1", name: "緑茶 500ml", unit: "個", minimumStock: 2 },
   quantity: 5,
   status: "ok",
+  wanted: false,
+  need: "none",
   forecastDays: 12,
 };
 
@@ -43,7 +45,7 @@ const movements = [
 ];
 
 function setup(
-  opts: { role?: string; productId?: string; movements?: unknown[]; quantity?: number } = {},
+  opts: { role?: string; productId?: string; movements?: unknown[]; quantity?: number; need?: string } = {},
 ) {
   const role = opts.role ?? "owner";
   const households = [{ id: "h1", name: "わたしの家", myRole: role, members: [] }];
@@ -52,7 +54,14 @@ function setup(
       return { data: { households } };
     }
     if (path === "/api/households/{householdId}/stocks") {
-      return { data: { stocks: [{ ...tea, quantity: opts.quantity ?? tea.quantity }] } };
+      return { data: { stocks: [
+            {
+              ...tea,
+              quantity: opts.quantity ?? tea.quantity,
+              need: opts.need ?? tea.need,
+              wanted: opts.need === "wanted",
+            },
+          ] } };
     }
     if (path === "/api/products/{productId}/movements") {
       return { data: { movements: opts.movements ?? movements } };
@@ -61,7 +70,8 @@ function setup(
   });
   const onBack = vi.fn();
   const post = vi.fn().mockResolvedValue({});
-  const api = { GET: get, POST: post } as unknown as Api;
+  const put = vi.fn().mockResolvedValue({});
+  const api = { GET: get, POST: post, PUT: put } as unknown as Api;
   const auth = { getToken: vi.fn().mockResolvedValue("t") } as unknown as Auth;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -71,7 +81,7 @@ function setup(
       </AppContextProvider>
     </QueryClientProvider>,
   );
-  return { get, post, onBack };
+  return { get, post, put, onBack };
 }
 
 // 世帯一覧(権限の元)の取得と反映を待つ。権限が無いことの確認が空振りしないようにする
@@ -182,5 +192,44 @@ describe("ProductDetailPage", () => {
     expect(await screen.findByText("商品が見つかりませんでした")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "戻る" }));
     expect(onBack).toHaveBeenCalled();
+  });
+
+  it("need=shortage は案内文だけで切り替えボタンは無い", async () => {
+    setup({ need: "shortage" });
+    expect(await screen.findByText("在庫が少ないため、買い物リストに表示中です")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "買い物リストに入れる" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "買い物リストから外す" })).toBeNull();
+  });
+
+  it("need=none で「買い物リストに入れる」を押すと wanted:true を PUT", async () => {
+    const { put } = setup({ need: "none" });
+    await userEvent.click(await screen.findByRole("button", { name: "買い物リストに入れる" }));
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith("/api/products/{productId}/wanted", {
+        params: { path: { productId: "p1" } },
+        body: { wanted: true },
+      }),
+    );
+  });
+
+  it("need=wanted で「買い物リストから外す」を押すと wanted:false を PUT", async () => {
+    const { put } = setup({ need: "wanted" });
+    await userEvent.click(await screen.findByRole("button", { name: "買い物リストから外す" }));
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith("/api/products/{productId}/wanted", {
+        params: { path: { productId: "p1" } },
+        body: { wanted: false },
+      }),
+    );
+  });
+
+  it("viewer には切り替えボタンが無いが need=shortage の案内は出る", async () => {
+    const { get } = setup({ role: "viewer", need: "none" });
+    await settled(get);
+    expect(screen.queryByRole("button", { name: "買い物リストに入れる" })).toBeNull();
+    cleanup();
+    const second = setup({ role: "viewer", need: "shortage" });
+    await settled(second.get);
+    expect(screen.getByText("在庫が少ないため、買い物リストに表示中です")).toBeTruthy();
   });
 });

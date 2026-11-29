@@ -28,6 +28,8 @@ const tea = {
   },
   quantity: 0,
   status: "out",
+  wanted: false,
+  need: "shortage",
 };
 const tissue = {
   product: {
@@ -39,6 +41,8 @@ const tissue = {
   },
   quantity: 8,
   status: "ok",
+  wanted: false,
+  need: "none",
   forecastDays: 15,
 };
 const rice = {
@@ -51,11 +55,16 @@ const rice = {
   },
   quantity: 3,
   status: "ok",
+  wanted: false,
+  need: "none",
 };
 
 type GetInit = { params?: { path?: { householdId?: string } } };
 
-function setup(householdId = "h1", opts: { fail?: boolean } = {}) {
+function setup(
+  householdId = "h1",
+  opts: { fail?: boolean; stocks?: unknown[] } = {},
+) {
   const get = vi.fn().mockImplementation(async (path: string, init?: GetInit) => {
     if (path === "/api/households") {
       return { data: { households } };
@@ -65,7 +74,7 @@ function setup(householdId = "h1", opts: { fail?: boolean } = {}) {
         throw new Error("network");
       }
       const id = init?.params?.path?.householdId;
-      return { data: { stocks: id === "h2" ? [rice] : [tea, tissue] } };
+      return { data: { stocks: id === "h2" ? [rice] : (opts.stocks ?? [tea, tissue]) } };
     }
     return {
       data: {
@@ -76,6 +85,7 @@ function setup(householdId = "h1", opts: { fail?: boolean } = {}) {
   });
   const onOpenProduct = vi.fn();
   const onAddProduct = vi.fn();
+  const onOpenShopping = vi.fn();
   const api = { GET: get } as unknown as Api;
   const auth = { getToken: vi.fn().mockResolvedValue("t") } as unknown as Auth;
   const client = new QueryClient({
@@ -84,12 +94,17 @@ function setup(householdId = "h1", opts: { fail?: boolean } = {}) {
   const tree = (id: string) => (
     <QueryClientProvider client={client}>
       <AppContextProvider api={api} auth={auth}>
-        <StockHomePage householdId={id} onOpenProduct={onOpenProduct} onAddProduct={onAddProduct} />
+        <StockHomePage
+          householdId={id}
+          onOpenProduct={onOpenProduct}
+          onAddProduct={onAddProduct}
+          onOpenShopping={onOpenShopping}
+        />
       </AppContextProvider>
     </QueryClientProvider>
   );
   const view = render(tree(householdId));
-  return { get, onOpenProduct, onAddProduct, view, tree };
+  return { get, onOpenProduct, onAddProduct, onOpenShopping, view, tree };
 }
 
 describe("StockHomePage", () => {
@@ -107,6 +122,39 @@ describe("StockHomePage", () => {
     setup();
     expect(await screen.findByText("切らし 1 ・ そろそろ 0")).toBeTruthy();
     expect(screen.getByText("ティッシュ はあと約 15 日で切れる予測です")).toBeTruthy();
+  });
+
+  it("自分で追加を二重に数えずサマリに含める", async () => {
+    const wantedOut = { ...tea, product: { ...tea.product, id: "p4", name: "牛乳" }, wanted: true };
+    const wantedOk = { ...tissue, wanted: true, need: "wanted" };
+    setup("h1", { stocks: [tea, wantedOut, wantedOk] });
+    expect(await screen.findByText("3点 買い物リストにあります")).toBeTruthy();
+    expect(screen.getByText("切らし 2 ・ そろそろ 0 ・ 自分で追加 1")).toBeTruthy();
+  });
+
+  it("希望が無ければ自分で追加を出さない", async () => {
+    setup();
+    expect(await screen.findByText("1点 買い物リストにあります")).toBeTruthy();
+    expect(screen.getByText("切らし 1 ・ そろそろ 0")).toBeTruthy();
+  });
+
+  it("合計 0 は足りている表示", async () => {
+    setup("h1", { stocks: [tissue] });
+    expect(await screen.findByText("在庫はぜんぶ足りています")).toBeTruthy();
+    expect(screen.queryByText(/買い物リストにあります/)).toBeNull();
+  });
+
+  it("検索中はサマリを出さない", async () => {
+    setup();
+    await screen.findByText("1点 買い物リストにあります");
+    await userEvent.type(screen.getByPlaceholderText("在庫を検索"), "ティッシュ");
+    expect(screen.queryByText(/買い物リストにあります/)).toBeNull();
+  });
+
+  it("サマリを押すと onOpenShopping", async () => {
+    const { onOpenShopping } = setup();
+    await userEvent.click(await screen.findByText("1点 買い物リストにあります"));
+    expect(onOpenShopping).toHaveBeenCalled();
   });
 
   it("検索で絞り込む", async () => {

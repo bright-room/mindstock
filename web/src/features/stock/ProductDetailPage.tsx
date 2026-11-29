@@ -2,14 +2,17 @@ import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import CircularProgress from "@mui/material/CircularProgress";
 import Typography from "@mui/material/Typography";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { ApiError } from "../../api/client";
+import { showNotice } from "../../app/notice";
 import { ProductSettingsDialog } from "../catalog/ProductSettingsDialog";
 import { useHouseholds } from "../household/activeHousehold";
 import { canEditStock, canManageMaster } from "../household/roles";
 import { CorrectDialog } from "./CorrectDialog";
 import { MoveSheet } from "./MoveSheet";
 import { forecastLabel, relativeTime, statusLabel } from "./stockLabels";
-import { useMovements, useStocks, type Movement } from "./useStocks";
+import { useMovements, useSetWanted, useStocks, type Movement } from "./useStocks";
 
 type Props = { householdId: string; productId: string; onBack: () => void };
 
@@ -61,6 +64,8 @@ export function ProductDetailPage({ householdId, productId, onBack }: Props) {
   const role = households.data?.find((h) => h.id === householdId)?.myRole;
   const stocks = useStocks(householdId);
   const movements = useMovements(householdId, productId);
+  const setWanted = useSetWanted(householdId);
+  const queryClient = useQueryClient();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sheetMode, setSheetMode] = useState<"replenish" | "consume" | null>(null);
   const [correcting, setCorrecting] = useState<Movement | null>(null);
@@ -94,6 +99,20 @@ export function ProductDetailPage({ householdId, productId, onBack }: Props) {
       </main>
     );
   }
+
+  const toggleWanted = async (wanted: boolean) => {
+    try {
+      await setWanted.mutateAsync({ productId, wanted });
+      showNotice(wanted ? "買い物リストに追加しました" : "買い物リストから外しました");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        showNotice("この商品はアーカイブされています");
+        void queryClient.invalidateQueries({ queryKey: ["stocks", householdId] });
+        return;
+      }
+      showNotice("保存できませんでした");
+    }
+  };
 
   const { product } = stock;
   const editable = role !== undefined && canEditStock(role);
@@ -146,6 +165,20 @@ export function ProductDetailPage({ householdId, productId, onBack }: Props) {
             消費
           </Button>
         </div>
+      )}
+      {stock.need === "shortage" ? (
+        <Typography variant="body2">在庫が少ないため、買い物リストに表示中です</Typography>
+      ) : (
+        editable && (
+          <Button
+            variant="outlined"
+            className="self-start"
+            disabled={setWanted.isPending}
+            onClick={() => void toggleWanted(stock.need !== "wanted")}
+          >
+            {stock.need === "wanted" ? "買い物リストから外す" : "買い物リストに入れる"}
+          </Button>
+        )
       )}
       <section>
         <Typography variant="h6" component="h2">

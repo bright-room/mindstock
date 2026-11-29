@@ -86,6 +86,7 @@ function IndexPage() {
         void navigate({ to: "/stock/$productId", params: { productId } })
       }
       onAddProduct={() => void navigate({ to: "/products/new" })}
+      onOpenShopping={() => void navigate({ to: "/shopping" })}
     />
   );
 }
