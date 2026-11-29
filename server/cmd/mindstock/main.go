@@ -13,12 +13,15 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	appcatalog "github.com/bright-room/mindstock/server/internal/app/catalog"
 	apphousehold "github.com/bright-room/mindstock/server/internal/app/household"
+	appproduct "github.com/bright-room/mindstock/server/internal/app/product"
 	appresident "github.com/bright-room/mindstock/server/internal/app/resident"
 	"github.com/bright-room/mindstock/server/internal/config"
 	httpapi "github.com/bright-room/mindstock/server/internal/http"
 	"github.com/bright-room/mindstock/server/internal/infra/auth"
 	"github.com/bright-room/mindstock/server/internal/infra/db"
+	"github.com/bright-room/mindstock/server/internal/infra/storage"
 	"github.com/bright-room/mindstock/server/web"
 )
 
@@ -50,12 +53,24 @@ func run() error {
 		return fmt.Errorf("create verifier: %w", err)
 	}
 
-	residents := appresident.NewService(db.NewResidentRepository(gdb), db.Tx{DB: gdb})
-	households := apphousehold.NewService(db.NewHouseholdRepository(gdb), db.NewInvitationRepository(gdb), db.Tx{DB: gdb})
+	images, err := storage.NewS3(ctx, cfg.Storage)
+	if err != nil {
+		return fmt.Errorf("create storage: %w", err)
+	}
+
+	tx := db.Tx{DB: gdb}
+	householdRepo := db.NewHouseholdRepository(gdb)
+	catalogRepo := db.NewCatalogRepository(gdb)
+	residents := appresident.NewService(db.NewResidentRepository(gdb), tx)
+	households := apphousehold.NewService(householdRepo, db.NewInvitationRepository(gdb), tx)
+	catalog := appcatalog.NewService(catalogRepo)
+	products := appproduct.NewService(db.NewProductRepository(gdb), householdRepo, catalogRepo, images, tx)
 	router := httpapi.NewRouter(httpapi.RouterDeps{
-		API:  httpapi.NewHandler(residents, households),
+		API:  httpapi.NewHandler(residents, households, catalog, products),
 		Auth: httpapi.Authenticate(verifier, residents),
 		SPA:  web.FS(),
+		// multipart の境界やヘッダの分だけ余裕を持たせる。画像そのものの上限はストレージ側で判定する。
+		ImageUploadLimit: storage.MaxUploadBytes + 64<<10,
 		PublicConfig: httpapi.PublicConfig{
 			Issuer:                cfg.Auth.Issuer,
 			ClientID:              cfg.Auth.ClientID,

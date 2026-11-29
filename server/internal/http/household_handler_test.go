@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	apphousehold "github.com/bright-room/mindstock/server/internal/app/household"
+	"github.com/bright-room/mindstock/server/internal/app/product/producttest"
 	dhousehold "github.com/bright-room/mindstock/server/internal/domain/household"
 	dresident "github.com/bright-room/mindstock/server/internal/domain/resident"
 	"github.com/bright-room/mindstock/server/internal/http/api"
@@ -22,22 +23,24 @@ const (
 
 // householdEnv は 3 人(owner / member / other)を登録済みにした環境。
 type householdEnv struct {
-	e    *gin.Engine
-	svc  *apphousehold.Service
-	repo *fakeRepo
+	e       *gin.Engine
+	svc     *apphousehold.Service
+	repo    *fakeRepo
+	catalog *producttest.Catalog
 }
 
 func newHouseholdEnv(t *testing.T) householdEnv {
 	t.Helper()
 	repo := newRepo()
-	svc := newHouseholdService()
-	e := newEngineWith(repo, svc)
+	cat := producttest.NewCatalog()
+	s := newServices(cat)
+	e := newEngineWith(repo, s)
 	for tok, name := range map[string]string{tokOwner: "オーナー", tokMember: "メンバー", tokOther: "他人"} {
 		if w := do(e, "POST", "/api/residents", tok, `{"displayName":"`+name+`"}`); w.Code != 201 {
 			t.Fatalf("register %s: %d %s", name, w.Code, w.Body.String())
 		}
 	}
-	return householdEnv{e: e, svc: svc, repo: repo}
+	return householdEnv{e: e, svc: s.households, repo: repo, catalog: cat}
 }
 
 func (h householdEnv) resident(t *testing.T, sub string) dresident.Resident {

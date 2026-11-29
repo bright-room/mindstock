@@ -7,7 +7,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	appcatalog "github.com/bright-room/mindstock/server/internal/app/catalog"
 	apphousehold "github.com/bright-room/mindstock/server/internal/app/household"
+	appproduct "github.com/bright-room/mindstock/server/internal/app/product"
 	appresident "github.com/bright-room/mindstock/server/internal/app/resident"
 	"github.com/bright-room/mindstock/server/internal/domain"
 	"github.com/bright-room/mindstock/server/internal/domain/resident"
@@ -18,13 +20,16 @@ import (
 type Handler struct {
 	residents  *appresident.Service
 	households *apphousehold.Service
+	catalog    *appcatalog.Service
+	products   *appproduct.Service
 }
 
 var _ api.StrictServerInterface = (*Handler)(nil)
 
 // NewHandler は strict handler でラップし、エラーを WriteError に流す ServerInterface を返す。
-func NewHandler(residents *appresident.Service, households *apphousehold.Service) api.ServerInterface {
-	return api.NewStrictHandlerWithOptions(&Handler{residents: residents, households: households}, nil, api.StrictGinServerOptions{
+func NewHandler(residents *appresident.Service, households *apphousehold.Service, catalog *appcatalog.Service, products *appproduct.Service) api.ServerInterface {
+	h := &Handler{residents: residents, households: households, catalog: catalog, products: products}
+	return api.NewStrictHandlerWithOptions(h, nil, api.StrictGinServerOptions{
 		RequestErrorHandlerFunc: func(c *gin.Context, err error) {
 			WriteError(c, fmt.Errorf("%w: invalid request: %v", domain.ErrValidation, err))
 		},

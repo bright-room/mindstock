@@ -12,8 +12,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	appcatalog "github.com/bright-room/mindstock/server/internal/app/catalog"
 	apphousehold "github.com/bright-room/mindstock/server/internal/app/household"
 	"github.com/bright-room/mindstock/server/internal/app/household/householdtest"
+	appproduct "github.com/bright-room/mindstock/server/internal/app/product"
+	"github.com/bright-room/mindstock/server/internal/app/product/producttest"
 	appresident "github.com/bright-room/mindstock/server/internal/app/resident"
 	"github.com/bright-room/mindstock/server/internal/domain"
 	dresident "github.com/bright-room/mindstock/server/internal/domain/resident"
@@ -82,21 +85,35 @@ func (fakeVerifier) Verify(_ context.Context, raw string) (dresident.AuthSubject
 
 // newEngine は本番と同じ NewRouter で組み立てる(ContextWithFallback などの設定も含めて検証するため)。
 func newEngine(repo *fakeRepo) *gin.Engine {
-	return newEngineWith(repo, newHouseholdService())
+	return newEngineWith(repo, newServices(producttest.NewCatalog()))
 }
 
-func newHouseholdService() *apphousehold.Service {
-	return apphousehold.NewService(householdtest.NewHouseholds(), householdtest.NewInvitations(), passTx{})
+// services は居住者以外のサービス群。世帯と商品のサービスは同じ世帯リポジトリを共有する。
+type services struct {
+	households *apphousehold.Service
+	catalog    *appcatalog.Service
+	products   *appproduct.Service
 }
 
-// newEngineWith は世帯サービスをテスト側から操作したいとき(メンバーの直接追加など)に使う。
-func newEngineWith(repo *fakeRepo, hsvc *apphousehold.Service) *gin.Engine {
+func newServices(cat *producttest.Catalog) services {
+	hrepo := householdtest.NewHouseholds()
+	return services{
+		households: apphousehold.NewService(hrepo, householdtest.NewInvitations(), passTx{}),
+		catalog:    appcatalog.NewService(cat),
+		products:   appproduct.NewService(producttest.NewProducts(), hrepo, cat, producttest.NewImages(), passTx{}),
+	}
+}
+
+// newEngineWith はサービスをテスト側から操作したいとき(メンバーの直接追加など)に使う。
+func newEngineWith(repo *fakeRepo, s services) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	svc := appresident.NewService(repo, passTx{})
 	return NewRouter(RouterDeps{
-		API:  NewHandler(svc, hsvc),
+		API:  NewHandler(svc, s.households, s.catalog, s.products),
 		Auth: Authenticate(fakeVerifier{}, svc),
 		SPA:  fstest.MapFS{},
+		// 本番(main.go)と同じ storage.MaxUploadBytes + 64 KiB。
+		ImageUploadLimit: 8<<20 + 64<<10,
 	})
 }
 
