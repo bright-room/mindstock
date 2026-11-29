@@ -59,6 +59,7 @@ function RenameForm({ title, label, initial, maxLength, onClose, onSubmit }: Omi
           label={label}
           value={value}
           onChange={(event) => setValue(event.target.value)}
+          data-autofocus
           error={failed ? "保存できませんでした" : undefined}
           hint={`${maxLength}文字まで`}
         />

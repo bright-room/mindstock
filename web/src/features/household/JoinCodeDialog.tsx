@@ -106,6 +106,7 @@ function JoinForm({ onClose, onJoined }: Omit<Props, "open">) {
             join.reset();
           }}
           className="font-mono tracking-[0.2em]"
+          data-autofocus
           autoCapitalize="characters"
           autoComplete="off"
           error={errorMessage ?? undefined}

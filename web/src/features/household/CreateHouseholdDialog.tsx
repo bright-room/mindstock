@@ -73,6 +73,7 @@ function CreateForm({ onClose, onCreated }: Omit<Props, "open">) {
           label="世帯名"
           value={name}
           onChange={(event) => setName(event.target.value)}
+          data-autofocus
           error={failed ? "世帯を作成できませんでした" : undefined}
         />
         <div className="flex flex-wrap gap-2">

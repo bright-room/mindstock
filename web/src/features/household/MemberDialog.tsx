@@ -39,7 +39,7 @@ function MemberBody({ household, member, onClose }: Omit<Props, "open">) {
   };
 
   const changeRole = async (role: GrantableRole) => {
-    if (role === member.role || pending) {
+    if (role === member.role) {
       return;
     }
     setPending(true);
@@ -106,6 +106,7 @@ function MemberBody({ household, member, onClose }: Omit<Props, "open">) {
             <>
               <RadioGroup
                 label="権限"
+                disabled={pending}
                 value={member.role as GrantableRole}
                 onChange={(role) => void changeRole(role)}
                 options={GRANTABLE_ROLES.map((role) => ({
@@ -136,9 +137,7 @@ function MemberBody({ household, member, onClose }: Omit<Props, "open">) {
             </Button>
           </>
         }
-      >
-        {null}
-      </Dialog>
+      />
     </>
   );
 }

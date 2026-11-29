@@ -48,6 +48,16 @@ describe("重ね表示", () => {
     expect(document.activeElement).toBe(dialog);
   });
 
+  it("data-autofocus の入力欄があれば、開いた直後はそこにフォーカスがある", async () => {
+    render(
+      <Dialog open onClose={() => {}} title="世帯名の変更">
+        <input aria-label="名前" data-autofocus />
+      </Dialog>,
+    );
+    const input = await screen.findByLabelText("名前");
+    await waitFor(() => expect(document.activeElement).toBe(input));
+  });
+
   it("Escape で onClose が呼ばれ、フォーカスが開いたボタンに戻る", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();

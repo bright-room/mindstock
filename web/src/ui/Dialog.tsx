@@ -7,7 +7,7 @@ export type DialogProps = {
   onClose: () => void;
   title: string;
   description?: string;
-  children: ReactNode;
+  children?: ReactNode;
   actions?: ReactNode;
 };
 

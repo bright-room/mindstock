@@ -10,7 +10,9 @@ export function useRestoreFocus() {
       // 開いた直後は最初のボタンでなく dialog 自体にフォーカスし、リングは Tab を押してから出す
       event.preventDefault();
       if (event.target instanceof HTMLElement) {
-        event.target.focus();
+        // data-autofocus の入力欄があればそこへ、無ければ dialog 自体へ
+        const target = event.target.querySelector<HTMLElement>("[data-autofocus]") ?? event.target;
+        target.focus();
       }
     },
     onCloseAutoFocus: (event: Event) => {

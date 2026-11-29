@@ -231,9 +231,7 @@ export function SettingsPage({ onSignedOut, onOpenProductMaster, onOpenArchived 
             </Button>
           </>
         }
-      >
-        {null}
-      </Dialog>
+      />
     </main>
   );
 }

@@ -5,15 +5,17 @@ type Props<T extends string> = {
   label: string;
   value: T;
   onChange: (v: T) => void;
+  disabled?: boolean;
   options: Array<{ value: T; label: string; description?: string }>;
 };
 
-export function RadioGroup<T extends string>({ label, value, onChange, options }: Props<T>) {
+export function RadioGroup<T extends string>({ label, value, onChange, disabled, options }: Props<T>) {
   const prefix = useId();
   return (
     <Radix.Root
       aria-label={label}
       value={value}
+      disabled={disabled}
       onValueChange={(v) => onChange(v as T)}
       className="flex flex-col gap-2"
     >

@@ -18,9 +18,11 @@ type RowProps = {
   leading?: ReactNode;
   trailing?: ReactNode;
   onClick?: () => void;
+  // 選択中の行(onClick があるときだけ効く)
+  current?: boolean;
 };
 
-export function ListRow({ title, subtitle, leading, trailing, onClick }: RowProps) {
+export function ListRow({ title, subtitle, leading, trailing, onClick, current }: RowProps) {
   const body = (
     <>
       {leading}
@@ -37,6 +39,7 @@ export function ListRow({ title, subtitle, leading, trailing, onClick }: RowProp
       <button
         type="button"
         onClick={onClick}
+        aria-current={current ? "true" : undefined}
         className={cx(
           base,
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink",

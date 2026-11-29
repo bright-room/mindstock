@@ -36,20 +36,24 @@ export function HouseholdSwitcherDialog({ open, onClose }: { open: boolean; onCl
         title="世帯を切り替え"
         description="参加している世帯から選んで切り替えられます。いくつでも持てます。"
       >
-        <div className="flex flex-col gap-2 rounded-row bg-ground p-2">
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2 rounded-row bg-ground p-2">
           {households.map((household) => (
             <ListRow
               key={household.id}
               title={household.name}
               subtitle={`${household.members.length}人 ・ ${roleLabel(household.myRole)}`}
               onClick={() => choose(household.id)}
+              current={household.id === active?.id}
               trailing={
                 household.id === active?.id ? (
-                  <Check size={20} aria-label="選択中" className="shrink-0 text-primary-ink" />
+                  <Check size={20} aria-hidden="true" className="shrink-0 text-primary-ink" />
                 ) : undefined
               }
             />
           ))}
+          </div>
+          <div className="flex flex-col gap-2 rounded-row bg-ground p-2">
           <ListRow
             title="新しい世帯をつくる(空の在庫から始めます)"
             onClick={() => setSub("create")}
@@ -60,6 +64,7 @@ export function HouseholdSwitcherDialog({ open, onClose }: { open: boolean; onCl
             onClick={() => setSub("join")}
             trailing={<ChevronRight size={20} aria-hidden="true" className="shrink-0 text-ink-sub" />}
           />
+          </div>
         </div>
       </Dialog>
       <CreateHouseholdDialog
