@@ -39,13 +39,13 @@ export function Button({
       disabled={disabled || loading}
       aria-busy={loading ? "true" : undefined}
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-full font-bold disabled:opacity-[0.45]",
+        "inline-flex items-center justify-center gap-2 rounded-full font-bold disabled:opacity-[0.45] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink",
         variants[variant],
         sizes[size],
         className,
       )}
     >
-      {loading ? <Spinner /> : icon}
+      {loading ? <Spinner decorative /> : icon}
       {children}
     </button>
   );

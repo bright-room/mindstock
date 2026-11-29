@@ -9,12 +9,12 @@ import { Thumbnail } from "./Thumbnail";
 afterEach(cleanup);
 
 describe("基本部品", () => {
-  it("Button の loading は disabled + aria-busy + progressbar", () => {
+  it("Button の loading は disabled + aria-busy で、名前は変わらない", () => {
     render(<Button loading>保存</Button>);
-    const button = screen.getByRole("button") as HTMLButtonElement;
+    const button = screen.getByRole("button", { name: "保存" }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(button.getAttribute("aria-busy")).toBe("true");
-    expect(screen.getByRole("progressbar")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
   });
 
   it("Button の既定 type は button", () => {
