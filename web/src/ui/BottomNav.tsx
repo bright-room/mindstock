@@ -13,7 +13,7 @@ export function BottomNav({ items, current, onSelect }: Props) {
     <nav
       ref={containerRef}
       aria-label="メイン"
-      className="fixed inset-x-5 bottom-[calc(1rem+env(safe-area-inset-bottom))] flex h-[60px] justify-around rounded-full bg-nav"
+      className="fixed inset-x-5 bottom-[calc(1rem+env(safe-area-inset-bottom))] mx-auto flex h-[60px] max-w-md justify-around rounded-full bg-nav"
     >
       <span
         aria-hidden="true"

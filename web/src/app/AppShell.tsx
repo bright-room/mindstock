@@ -4,8 +4,6 @@ import { useActiveHousehold } from "../features/household/activeHousehold";
 import { HouseholdSwitcherDialog } from "../features/household/HouseholdSwitcherDialog";
 import { NotificationSheet } from "../features/notification/NotificationSheet";
 import { BottomNav } from "../ui/BottomNav";
-import { Sidebar } from "../ui/Sidebar";
-import { useWide } from "../ui/useWide";
 
 const NAV_ITEMS = [
   { to: "/", label: "在庫" },
@@ -28,7 +26,6 @@ export function useOpenHouseholdSwitcher(): () => void {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const wide = useWide();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { active } = useActiveHousehold();
@@ -52,24 +49,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       }
     />
   );
-
-  if (wide) {
-    return (
-      <OpenNotificationsContext.Provider value={openNotifications}>
-        <Sidebar
-          householdName={active?.name}
-          onSwitchHousehold={() => setSwitcherOpen(true)}
-          items={NAV_ITEMS}
-          current={pathname}
-          onSelect={(to) => void navigate({ to })}
-          onOpenNotifications={openNotifications}
-        />
-        <div className="ml-60">{children}</div>
-        <HouseholdSwitcherDialog open={switcherOpen} onClose={() => setSwitcherOpen(false)} />
-        {sheet}
-      </OpenNotificationsContext.Provider>
-    );
-  }
 
   return (
     <OpenNotificationsContext.Provider value={openNotifications}>

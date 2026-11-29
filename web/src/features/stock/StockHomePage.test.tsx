@@ -108,48 +108,25 @@ function setup(
   return { get, onOpenProduct, onAddProduct, onOpenShopping, view, tree };
 }
 
-function stubWidth(width: number) {
-  vi.stubGlobal("matchMedia", (query: string) => {
-    const min = /min-width:\s*(\d+)px/.exec(query);
-    return {
-      matches: min !== null && width >= Number(min[1]),
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      addListener: () => {},
-      removeListener: () => {},
-    };
-  });
-}
-
 describe("StockHomePage", () => {
-  it("狭幅ではお知らせボタンを出し、アラートがあれば点を付ける", async () => {
-    stubWidth(400);
+  it("お知らせボタンを出し、アラートがあれば点を付ける", async () => {
     setup();
     expect(await screen.findByRole("button", { name: "お知らせ" })).toBeTruthy();
     expect(await screen.findByTestId("notification-dot")).toBeTruthy();
   });
 
-  it("狭幅でもアラートが無ければ点を付けない", async () => {
-    stubWidth(400);
+  it("アラートが無ければ点を付けない", async () => {
     setup("h1", { stocks: [{ ...tissue, forecastDays: 15 }] });
     expect(await screen.findByText("ティッシュ")).toBeTruthy();
     expect(screen.getByRole("button", { name: "お知らせ" })).toBeTruthy();
     expect(screen.queryByTestId("notification-dot")).toBeNull();
   });
 
-  it("広幅ではお知らせボタンを出さない", async () => {
-    stubWidth(900);
-    setup();
-    expect(await screen.findByText("緑茶 500ml")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "お知らせ" })).toBeNull();
-  });
-
   it("商品と状態チップ・予測を出す", async () => {
     setup();
     expect(await screen.findByText("緑茶 500ml")).toBeTruthy();
     expect(screen.getByText("ティッシュ")).toBeTruthy();
-    expect(screen.getByText("在庫ぎれ")).toBeTruthy();
+    expect(screen.getByText("在庫切れ")).toBeTruthy();
     expect(screen.getByText("在庫あり")).toBeTruthy();
     expect(screen.getByText(/あと約15日/)).toBeTruthy();
     expect(screen.getByText("すべて · 2点")).toBeTruthy();
@@ -157,7 +134,7 @@ describe("StockHomePage", () => {
 
   it("サマリ帯と予測バナーを出す", async () => {
     setup();
-    expect(await screen.findByText("在庫ぎれ 1 ・ 在庫わずか 0")).toBeTruthy();
+    expect(await screen.findByText("在庫切れ 1 ・ 在庫わずか 0")).toBeTruthy();
     expect(screen.getByText("ティッシュ はあと約 15 日で切れる予測です")).toBeTruthy();
   });
 
@@ -166,13 +143,13 @@ describe("StockHomePage", () => {
     const wantedOk = { ...tissue, wanted: true, need: "wanted" };
     setup("h1", { stocks: [tea, wantedOut, wantedOk] });
     expect(await screen.findByText("3点 買い物リストにあります")).toBeTruthy();
-    expect(screen.getByText("在庫ぎれ 2 ・ 在庫わずか 0 ・ 自分で追加 1")).toBeTruthy();
+    expect(screen.getByText("在庫切れ 2 ・ 在庫わずか 0 ・ 自分で追加 1")).toBeTruthy();
   });
 
   it("希望が無ければ自分で追加を出さない", async () => {
     setup();
     expect(await screen.findByText("1点 買い物リストにあります")).toBeTruthy();
-    expect(screen.getByText("在庫ぎれ 1 ・ 在庫わずか 0")).toBeTruthy();
+    expect(screen.getByText("在庫切れ 1 ・ 在庫わずか 0")).toBeTruthy();
   });
 
   it("合計 0 は足りている表示", async () => {

@@ -10,7 +10,6 @@ import { Spinner } from "../../ui/Spinner";
 import { StockRow } from "../../ui/StockRow";
 import { StockTile } from "../../ui/StockTile";
 import { SummaryCard } from "../../ui/SummaryCard";
-import { useWide } from "../../ui/useWide";
 import { ViewToggle } from "../../ui/ViewToggle";
 import { useHouseholds } from "../household/activeHousehold";
 import { canEditStock } from "../household/roles";
@@ -51,7 +50,6 @@ export function StockHomePage({ householdId, onOpenProduct, onAddProduct, onOpen
   const [query, setQuery] = useState("");
   const [view, setView] = useState<View>(readView);
 
-  const wide = useWide();
   const openNotifications = useOpenNotifications();
   const openSwitcher = useOpenHouseholdSwitcher();
 
@@ -75,29 +73,27 @@ export function StockHomePage({ householdId, onOpenProduct, onAddProduct, onOpen
       <PageHeader
         title="在庫"
         household={
-          !wide && household !== undefined
+          household !== undefined
             ? { name: household.name, onClick: openSwitcher }
             : undefined
         }
         actions={
           <>
-            {!wide && (
-              <IconButton
-                tone="onBand"
-                label="お知らせ"
-                className="relative"
-                onClick={openNotifications}
-              >
-                <Bell aria-hidden="true" className="size-[22px]" />
-                {alerts.length > 0 && (
-                  <span
-                    data-testid="notification-dot"
-                    aria-hidden="true"
-                    className="absolute right-2.5 top-[9px] size-[9px] rounded-full bg-dot"
-                  />
-                )}
-              </IconButton>
-            )}
+            <IconButton
+              tone="onBand"
+              label="お知らせ"
+              className="relative"
+              onClick={openNotifications}
+            >
+              <Bell aria-hidden="true" className="size-[22px]" />
+              {alerts.length > 0 && (
+                <span
+                  data-testid="notification-dot"
+                  aria-hidden="true"
+                  className="absolute right-2.5 top-[9px] size-[9px] rounded-full bg-dot"
+                />
+              )}
+            </IconButton>
             {household !== undefined && canEditStock(household.myRole) && (
               <IconButton tone="inverse" label="商品を追加" onClick={onAddProduct}>
                 <Plus aria-hidden="true" className="size-[22px]" strokeWidth={2.6} />
