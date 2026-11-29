@@ -1,6 +1,5 @@
 import type { Preview } from "@storybook/react-vite";
 import "@fontsource/m-plus-rounded-1c/400.css";
-import "@fontsource/m-plus-rounded-1c/500.css";
 import "@fontsource/m-plus-rounded-1c/700.css";
 import "@fontsource/m-plus-rounded-1c/800.css";
 import "../src/theme/index.css";
