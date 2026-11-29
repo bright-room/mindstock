@@ -71,7 +71,8 @@ function IndexPage() {
       <HomePlaceholder
         onOpenSettings={() => void navigate({ to: "/settings" })}
         onSignedOut={() => {
-          queryClient.removeQueries({ queryKey: ["session"] });
+          // 別のユーザが同じタブでサインインしても前のユーザのデータが見えないよう、全て破棄する
+          queryClient.clear();
           void navigate({ to: "/welcome", replace: true });
         }}
       />
@@ -125,7 +126,7 @@ function CallbackPage() {
     auth
       .handleCallback()
       .then(() => {
-        queryClient.removeQueries({ queryKey: ["session"] });
+        queryClient.clear();
         return navigate({ to: "/", replace: true });
       })
       .catch((error: unknown) => {

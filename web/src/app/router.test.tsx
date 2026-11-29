@@ -85,6 +85,16 @@ describe("起動分岐", () => {
 });
 
 describe("世帯の有無による分岐", () => {
+  it("世帯一覧の応答が空(data 無し)ならエラー画面で、世帯 0 件扱いにしない", async () => {
+    const get = vi.fn().mockImplementation(async (path: string) =>
+      path === "/api/households" ? { data: undefined } : { data: { status: "registered" } },
+    );
+    const { router } = setup("/", get);
+
+    expect(await screen.findByText("サーバーに接続できませんでした")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/");
+  });
+
   it("登録済みで世帯が 0 件なら /need-household に遷移する", async () => {
     const get = routedGet({ status: "registered" }, { households: [] });
     const { router } = setup("/", get);
@@ -99,6 +109,20 @@ describe("世帯の有無による分岐", () => {
 
     expect(await screen.findByRole("heading", { name: "わたしの家" })).toBeTruthy();
     expect(router.state.location.pathname).toBe("/");
+  });
+});
+
+describe("サインアウト", () => {
+  it("世帯などのキャッシュを全て破棄する", async () => {
+    const get = routedGet({ status: "registered" });
+    const { router, queryClient } = setup("/", get);
+    expect(await screen.findByText("わたしの家")).toBeTruthy();
+    expect(queryClient.getQueryData(["households"])).toBeDefined();
+
+    await userEvent.click(screen.getByRole("button", { name: "ログアウト" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/welcome"));
+    expect(queryClient.getQueryData(["households"])).toBeUndefined();
   });
 });
 

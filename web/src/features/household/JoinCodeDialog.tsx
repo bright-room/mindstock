@@ -37,7 +37,7 @@ export function JoinCodeDialog({ open, onClose, onJoined }: Props) {
   const [input, setInput] = useState("");
   const code = normalizeCode(input);
   const valid = isValidCode(code);
-  const malformed = code.length === CODE_LENGTH && !valid;
+  const malformed = code.length >= CODE_LENGTH && !valid;
 
   const preview = useQuery({
     queryKey: ["invitation-preview", code],
@@ -93,7 +93,6 @@ export function JoinCodeDialog({ open, onClose, onJoined }: Props) {
           autoFocus
           error={errorMessage !== null}
           helperText={errorMessage ?? undefined}
-          slotProps={{ htmlInput: { maxLength: CODE_LENGTH } }}
         />
         {valid && preview.data !== undefined && (
           <div className="flex flex-col gap-1">

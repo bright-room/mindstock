@@ -47,7 +47,10 @@ export function useHouseholds(): UseQueryResult<Household[]> {
     enabled: session.data?.status === "registered",
     queryFn: async (): Promise<Household[]> => {
       const { data } = await api.GET("/api/households");
-      return data?.households ?? [];
+      if (data === undefined) {
+        throw new Error("empty response");
+      }
+      return data.households;
     },
   });
 }

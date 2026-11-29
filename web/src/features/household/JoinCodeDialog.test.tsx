@@ -41,6 +41,17 @@ describe("JoinCodeDialog", () => {
     expect(joinButton().disabled).toBe(false);
   });
 
+  it("前後に空白のあるコードを貼り付けても正規化してプレビューを取る", async () => {
+    const get = vi.fn().mockResolvedValue({ data: { householdName: "実家", role: "member" } });
+    setup(get);
+    await userEvent.click(screen.getByLabelText("招待コード"));
+    await userEvent.paste(" k7m2pq ");
+    expect(await screen.findByText("実家")).toBeTruthy();
+    expect(get).toHaveBeenCalledWith("/api/invitations/{code}", {
+      params: { path: { code: "K7M2PQ" } },
+    });
+  });
+
   it("409 では無効の文言を出し、参加するは disabled のまま", async () => {
     const get = vi.fn().mockRejectedValue(new ApiError(409, "conflict", "revoked"));
     setup(get);
