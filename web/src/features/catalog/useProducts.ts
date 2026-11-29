@@ -161,7 +161,7 @@ function useInvalidateArchive(householdId: string): () => Promise<void> {
   return async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["stocks", householdId] }),
-      queryClient.invalidateQueries({ queryKey: ["products", householdId, "archived"] }),
+      queryClient.invalidateQueries({ queryKey: ["products", householdId] }),
     ]);
   };
 }

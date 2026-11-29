@@ -195,6 +195,40 @@ func TestCorrect(t *testing.T) {
 	wantError(t, do(s.e, "POST", path, tokOther, `{"quantity":3,"reason":"x"}`), 404, api.ErrorCodeNotFound)
 }
 
+func TestCorrectViewerForbidden(t *testing.T) {
+	env := newHouseholdEnv(t)
+	hh := env.createHousehold(t, tokOwner)
+	env.join(t, hh, "member", dhousehold.RoleViewer)
+	p := env.addProduct(t, hh, `{"name":"牛乳","unit":"本","minimumStock":2}`)
+	s := stockEnv{householdEnv: env, hh: hh, p: p}
+	s.move(t, "replenishments", tokOwner, 5, at(-time.Hour))
+	ms := s.movements(t, tokOwner)
+
+	path := fmt.Sprintf("/api/movements/%d/corrections", ms[0].Id)
+	wantError(t, do(s.e, "POST", path, tokMember, `{"quantity":3,"reason":"x"}`), 403, api.ErrorCodeForbidden)
+}
+
+func TestCorrectTwiceReflectsLatest(t *testing.T) {
+	s := newStockEnv(t)
+	s.move(t, "replenishments", tokOwner, 5, at(-time.Hour))
+	id := s.movements(t, tokOwner)[0].Id
+	path := fmt.Sprintf("/api/movements/%d/corrections", id)
+
+	for _, body := range []string{`{"quantity":3,"reason":"一回目"}`, `{"quantity":4,"reason":"二回目"}`} {
+		if w := do(s.e, "POST", path, tokOwner, body); w.Code != 204 {
+			t.Fatalf("correct: %d %s", w.Code, w.Body.String())
+		}
+	}
+	ms := s.movements(t, tokOwner)
+	if len(ms) != 1 {
+		t.Fatalf("movements = %+v", ms)
+	}
+	m := ms[0]
+	if m.Quantity != 5 || m.EffectiveQuantity != 4 || m.Correction == nil || m.Correction.Quantity != 4 || m.Correction.Reason != "二回目" {
+		t.Fatalf("row = %+v", m)
+	}
+}
+
 func TestArchiveAndUnarchive(t *testing.T) {
 	s := newStockEnv(t)
 	archive := "/api/products/" + s.p.Id.String() + "/archive"

@@ -88,7 +88,7 @@ describe("ArchivedPage", () => {
     );
     await waitFor(() => expect(showNotice).toHaveBeenCalledWith("在庫に戻しました"));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["stocks", "h1"] });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["products", "h1", "archived"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["products", "h1"] });
   });
 
   it.each(["member", "viewer"])("%s には復元ボタンが無く、オーナー向けの案内を出す", async (role) => {

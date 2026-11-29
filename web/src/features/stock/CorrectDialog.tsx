@@ -13,7 +13,6 @@ import { useCorrect, useInvalidateStock, type Movement } from "./useStocks";
 type Props = {
   open: boolean;
   movement: Movement;
-  unit: string;
   householdId: string;
   productId: string;
   onClose: () => void;
@@ -38,6 +37,7 @@ export function CorrectDialog({ open, movement, householdId, productId, onClose 
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         showNotice("訂正すると在庫がマイナスになります");
+        void invalidate();
         return;
       }
       if (error instanceof ApiError && error.status === 404) {

@@ -44,7 +44,6 @@ function setup(error?: ApiError) {
         <CorrectDialog
           open
           movement={movement}
-          unit="個"
           householdId="h1"
           productId="p1"
           onClose={onClose}
@@ -81,15 +80,17 @@ describe("CorrectDialog", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["movements", "h1", "p1"] });
   });
 
-  it("409 は通知して閉じない", async () => {
+  it("409 は通知して閉じず、取り直す", async () => {
     const user = userEvent.setup();
-    const { onClose } = setup(new ApiError(409, "conflict", "x"));
+    const { onClose, invalidate } = setup(new ApiError(409, "conflict", "x"));
     await user.type(screen.getByPlaceholderText("訂正の理由（入力推奨）"), "理由");
     await user.click(screen.getByRole("button", { name: "訂正を記録する" }));
     await waitFor(() =>
       expect(showNotice).toHaveBeenCalledWith("訂正すると在庫がマイナスになります"),
     );
     expect(onClose).not.toHaveBeenCalled();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["stocks", "h1"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["movements", "h1", "p1"] });
   });
 
   it("404 は通知して閉じ、取り直す", async () => {

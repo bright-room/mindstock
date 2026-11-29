@@ -168,7 +168,7 @@ describe("ProductSettingsDialog", () => {
     expect(onArchived).toHaveBeenCalled();
     expect(showNotice).toHaveBeenCalledWith("アーカイブしました");
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["stocks", "h1"] });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["products", "h1", "archived"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["products", "h1"] });
   });
 
   it("アーカイブが 409 なら通知してダイアログを残し、在庫を取り直す", async () => {

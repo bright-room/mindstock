@@ -101,7 +101,7 @@ export function SettingsPage({ onSignedOut, onOpenProductMaster, onOpenArchived 
   };
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col gap-8 p-4">
+    <main className="mx-auto flex w-full max-w-md flex-col gap-8 p-4">
       <Typography variant="h5" component="h1">
         設定
       </Typography>

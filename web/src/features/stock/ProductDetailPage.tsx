@@ -190,7 +190,6 @@ export function ProductDetailPage({ householdId, productId, onBack }: Props) {
         <CorrectDialog
           open
           movement={correcting}
-          unit={product.unit}
           householdId={householdId}
           productId={productId}
           onClose={() => setCorrecting(null)}
