@@ -59,7 +59,7 @@
 |---|---|
 | `stock.changed` | `["stocks", hid]`、`["movements", hid, productId]`、`["activity", hid]` |
 | `product.changed` | `["stocks", hid]`、`["products", hid]`、`["movements", hid, productId]`、`["activity", hid]` |
-| `household.changed` | `["households"]`、`["invitations", hid]`、`["activity", hid]`、`["movements", hid]` |
+| `household.changed` | `["households"]`、`["session"]`(本人の改名で別タブの表示名を更新するため)、`["invitations", hid]`、`["activity", hid]`、`["movements", hid]` |
 | `membership.revoked` | `["households"]` を無効化し、お知らせ「この世帯のメンバーではなくなりました」を出す。一覧から消えると、`pickActive` が先頭の世帯(無ければ世帯選択)へ倒す |
 | 再接続(2 回目以降の接続成功) | `queryKey[1] === hid` のクエリすべてと `["households"]` |
 
