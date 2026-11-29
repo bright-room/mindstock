@@ -81,10 +81,10 @@ mindstock は今後、自宅サーバーの k8s で運用する。自宅サー�
 | テスト | Go は `testing` + testcontainers-go(PostgreSQL)。web は Vitest + Testing Library | [判断] |
 | ランタイムイメージ | マルチステージビルド。最終段は `gcr.io/distroless/static`、CGO 無効 | [判断] |
 
-MUI と Tailwind の役割分担 [判断]:
-- 部品(Dialog / Drawer / BottomSheet / Snackbar / TextField / Button など)は MUI を使う。
+Radix UI と Tailwind の役割分担 [判断](UI フェーズで MUI から変更。詳細は `docs/superpowers/specs/2026-11-29-go-react-ui-design.md`):
+- 部品(Dialog / Sheet / Toast / TextField / Button など)の振る舞いは Radix UI、見た目は Tailwind で書いた `web/src/ui/` の自前部品が受け持つ。
 - レイアウトと余白は Tailwind で組む。
-- 色とタイポグラフィは MUI のテーマに一元化し、Tailwind からは CSS 変数経由で参照する。
+- 色・角丸・文字は `web/src/theme/index.css` の `@theme` トークンに一元化する。
 
 ## 5. 機能スコープ(現行との同等性)
 
@@ -153,7 +153,7 @@ web/                      React + Vite + TS ソース
   src/api/                openapi-typescript の生成物 + openapi-fetch クライアント
   src/features/<ctx>/     画面・hooks(inventory, shopping, activity, catalog, household, settings, onboarding, notification)
   src/app/                shell(下部ナビ / サイドバー)、ルーティング、認証
-  src/theme/              MUI テーマ + Tailwind 設定
+  src/theme/              Tailwind のデザイントークン(index.css)
 Dockerfile                web build → go build → distroless
 compose.yml               ローカル開発用(既存のものを流用)
 ```
@@ -260,6 +260,6 @@ compose.yml               ローカル開発用(既存のものを流用)
 
 - OpenAPI の具体的なパスとスキーマの設計、GORM のテーブル設計
 - Go パッケージの細かい分割、DI の方法(手書きのコンストラクタ注入を想定)
-- React のコンポーネント分割、MUI テーマの具体値(現行の色味を参考にしてよい)
+- React のコンポーネント分割、デザイントークンの具体値(UI フェーズで決定済み)
 - テストの粒度(ドメインは単体テスト、Repository と handler は testcontainers で結合テスト)
 - lint・フォーマッタの設定
