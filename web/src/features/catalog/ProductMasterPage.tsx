@@ -1,25 +1,29 @@
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import List from "@mui/material/List";
+import ListItemAvatar from "@mui/material/ListItemAvatar";
 import ListItemButton from "@mui/material/ListItemButton";
 import ListItemText from "@mui/material/ListItemText";
 import Typography from "@mui/material/Typography";
 import { useState } from "react";
 import { useActiveHousehold } from "../household/activeHousehold";
 import { ProductSettingsDialog } from "./ProductSettingsDialog";
-import { useProducts, type Product } from "./useProducts";
+import { useProducts } from "./useProducts";
 
 type Props = { onBack: () => void; onAddProduct: () => void };
 
 export function ProductMasterPage({ onBack, onAddProduct }: Props) {
   const { active } = useActiveHousehold();
   const products = useProducts(active?.id ?? "");
-  const [selected, setSelected] = useState<Product | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   if (active === null) {
     return null;
   }
   const items = products.data ?? [];
+  // 画像の更新などで一覧キャッシュが差し替わるので、選択は ID で持ち最新の商品を引く。
+  // 開いたまま世帯を切り替えたら、前の世帯の商品は一覧に無いのでダイアログも出ない
+  const selected = items.find((product) => product.id === selectedId);
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-4 p-4">
@@ -50,7 +54,23 @@ export function ProductMasterPage({ onBack, onAddProduct }: Props) {
       ) : (
         <List>
           {items.map((product) => (
-            <ListItemButton key={product.id} onClick={() => setSelected(product)}>
+            <ListItemButton key={product.id} onClick={() => setSelectedId(product.id)}>
+              <ListItemAvatar>
+                {product.imageUrl !== undefined ? (
+                  <img
+                    src={product.imageUrl}
+                    alt={`${product.name}の画像`}
+                    className="size-10 rounded object-cover"
+                  />
+                ) : (
+                  <div
+                    aria-hidden
+                    className="flex size-10 items-center justify-center rounded bg-gray-100"
+                  >
+                    {product.name.slice(0, 1)}
+                  </div>
+                )}
+              </ListItemAvatar>
               <ListItemText
                 primary={product.name}
                 secondary={`単位: ${product.unit} · 最低在庫 ${product.minimumStock}${product.unit}`}
@@ -60,12 +80,12 @@ export function ProductMasterPage({ onBack, onAddProduct }: Props) {
         </List>
       )}
       {/* 開いたまま世帯を切り替えたら、前の世帯の商品のダイアログは出さない */}
-      {selected !== null && selected.householdId === active.id && (
+      {selected !== undefined && (
         <ProductSettingsDialog
           open
           product={selected}
           householdId={active.id}
-          onClose={() => setSelected(null)}
+          onClose={() => setSelectedId(null)}
         />
       )}
     </main>

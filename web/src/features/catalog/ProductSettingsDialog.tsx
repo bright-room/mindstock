@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError } from "../../api/client";
 import { showNotice } from "../../app/notice";
+import { ImageField } from "./ImageField";
 import { isValidUnit, parseMinimumStock } from "./productInput";
 import { UnitField } from "./UnitField";
 import { useChangeProductSettings, type Product } from "./useProducts";
@@ -62,6 +63,8 @@ export function ProductSettingsDialog({ open, product, householdId, onClose }: P
           slotProps={{ input: { readOnly: true } }}
         />
         <UnitField value={unit} onChange={setUnit} />
+        {/* 画像は product prop(一覧キャッシュの最新)から描く。unit/最低在庫のフォーム状態とは独立 */}
+        <ImageField product={product} householdId={householdId} />
         <TextField
           label="最低在庫"
           type="number"

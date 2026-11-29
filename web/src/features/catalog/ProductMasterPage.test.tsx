@@ -56,6 +56,13 @@ function setup(productsByHousehold: Record<string, unknown[]>) {
 }
 
 describe("ProductMasterPage", () => {
+  it("imageUrl があればサムネイル、無ければ商品名の頭文字を出す", async () => {
+    setup({ h1: [{ ...tea, imageUrl: "https://img.example/p1.jpg" }, tissue] });
+    const img = await screen.findByRole("img", { name: "緑茶 500mlの画像" });
+    expect(img.getAttribute("src")).toBe("https://img.example/p1.jpg");
+    expect(screen.getByText("テ")).toBeTruthy();
+  });
+
   it("見出し・副題・説明と、商品名と「単位 · 最低在庫」の行を出す", async () => {
     setup({ h1: [tea, tissue] });
     expect(await screen.findByText("緑茶 500ml")).toBeTruthy();

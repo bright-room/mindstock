@@ -74,6 +74,27 @@ describe("ProductSettingsDialog", () => {
     ]);
   });
 
+  it("開いたまま product が画像付きに差し替わるとプレビューが出て、入力中の単位は保たれる", async () => {
+    const queryClient = new QueryClient();
+    const api = { PUT: vi.fn() } as unknown as Api;
+    const view = (p: Product) => (
+      <QueryClientProvider client={queryClient}>
+        <AppContextProvider api={api} auth={{} as Auth}>
+          <ProductSettingsDialog open product={p} householdId="h1" onClose={vi.fn()} />
+        </AppContextProvider>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view(product));
+    await userEvent.click(screen.getByRole("button", { name: "本" }));
+    expect(screen.queryByRole("img")).toBeNull();
+
+    rerender(view({ ...product, imageUrl: "https://img.example/p1.jpg" }));
+
+    expect(screen.getByRole("img").getAttribute("src")).toBe("https://img.example/p1.jpg");
+    expect(screen.getByRole("button", { name: "画像を変更" })).toBeTruthy();
+    expect(saveButton().disabled).toBe(false);
+  });
+
   it("最低在庫が -1 だと保存できない", async () => {
     setup();
     const min = screen.getByLabelText("最低在庫");

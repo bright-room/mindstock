@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import type { components } from "../../api/schema.gen";
 import { useApp } from "../../app/AppProviders";
+import { prepareImage } from "./prepareImage";
 
 export type Product = components["schemas"]["Product"];
 type AddCustomProductRequest = components["schemas"]["AddCustomProductRequest"];
@@ -81,6 +82,50 @@ export function useChangeProductSettings(
       const { data } = await api.PUT("/api/products/{productId}/settings", {
         params: { path: { productId } },
         body: { unit, minimumStock },
+      });
+      if (data === undefined) {
+        throw new Error("empty response");
+      }
+      return data;
+    },
+    onSuccess: updateCache,
+  });
+}
+
+// 選んだ画像を縮小して送り、成功したら更新後の商品で一覧キャッシュを差し替える。
+export function useUploadProductImage(
+  householdId: string,
+): UseMutationResult<Product, Error, { productId: string; file: File }> {
+  const { api } = useApp();
+  const updateCache = useUpdateProductCache(householdId);
+  return useMutation({
+    mutationFn: async ({ productId, file }): Promise<Product> => {
+      const form = new FormData();
+      form.append("image", await prepareImage(file), "image.jpg");
+      const { data } = await api.PUT("/api/products/{productId}/image", {
+        params: { path: { productId } },
+        // multipart は FormData をそのまま渡す(生成型は { image: string })
+        body: form as unknown as { image: string },
+        bodySerializer: (body) => body as unknown as FormData,
+      });
+      if (data === undefined) {
+        throw new Error("empty response");
+      }
+      return data;
+    },
+    onSuccess: updateCache,
+  });
+}
+
+export function useRemoveProductImage(
+  householdId: string,
+): UseMutationResult<Product, Error, string> {
+  const { api } = useApp();
+  const updateCache = useUpdateProductCache(householdId);
+  return useMutation({
+    mutationFn: async (productId: string): Promise<Product> => {
+      const { data } = await api.DELETE("/api/products/{productId}/image", {
+        params: { path: { productId } },
       });
       if (data === undefined) {
         throw new Error("empty response");
