@@ -7,6 +7,7 @@ export type StartRoute = "/welcome" | "/onboarding" | "/need-household" | "/";
 export type SessionStatus = {
   authenticated: boolean;
   status?: "registered" | "unregistered";
+  resident?: { id: string; displayName: string };
 };
 
 export function startRoute(input: {
@@ -82,7 +83,7 @@ export function useSession(): UseQueryResult<SessionStatus> {
         return { authenticated: false };
       }
       const { data } = await api.GET("/api/session");
-      return { authenticated: true, status: data?.status };
+      return { authenticated: true, status: data?.status, resident: data?.resident };
     },
   });
 }

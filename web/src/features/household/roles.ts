@@ -3,6 +3,10 @@ import type { components } from "../../api/schema.gen";
 type Role = components["schemas"]["Role"];
 type GrantableRole = components["schemas"]["GrantableRole"];
 
+export function isOwner(role: Role): boolean {
+  return role === "owner";
+}
+
 export function roleLabel(role: Role): string {
   switch (role) {
     case "owner":

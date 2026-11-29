@@ -1,0 +1,175 @@
+import Button from "@mui/material/Button";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogContentText from "@mui/material/DialogContentText";
+import DialogTitle from "@mui/material/DialogTitle";
+import Typography from "@mui/material/Typography";
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { ApiError } from "../../api/client";
+import { useApp } from "../../app/AppProviders";
+import { showNotice } from "../../app/notice";
+import { useActiveHousehold } from "../household/activeHousehold";
+import { HouseholdSwitcherDialog } from "../household/HouseholdSwitcherDialog";
+import { isOwner, roleLabel } from "../household/roles";
+import { useSession } from "../session/useSession";
+import { RenameDialog } from "./RenameDialog";
+
+type OpenDialog = "displayName" | "householdName" | "switcher" | "leave" | null;
+
+export function SettingsPage({ onSignedOut }: { onSignedOut: () => void }) {
+  const { api, auth } = useApp();
+  const queryClient = useQueryClient();
+  const session = useSession();
+  const { active } = useActiveHousehold();
+  const [dialog, setDialog] = useState<OpenDialog>(null);
+
+  const resident = session.data?.resident;
+  if (active === null || resident === undefined) {
+    return null;
+  }
+  const householdId = active.id;
+  const owner = isOwner(active.myRole);
+  const ownerMember = active.members.find((member) => isOwner(member.role));
+
+  const refreshHouseholds = () => queryClient.invalidateQueries({ queryKey: ["households"] });
+
+  // 除外済み・削除済みの世帯への操作は 404 になる。一覧を取り直してアクティブ世帯を選び直させる。
+  const onHouseholdError = async (error: unknown) => {
+    if (error instanceof ApiError && error.status === 404) {
+      await refreshHouseholds();
+    }
+  };
+
+  const renameDisplayName = async (displayName: string) => {
+    await api.PATCH("/api/residents/me", { body: { displayName } });
+    await queryClient.invalidateQueries({ queryKey: ["session"] });
+  };
+
+  const renameHousehold = async (name: string) => {
+    try {
+      await api.PATCH("/api/households/{householdId}", {
+        params: { path: { householdId } },
+        body: { name },
+      });
+    } catch (error) {
+      await onHouseholdError(error);
+      throw error;
+    }
+    await refreshHouseholds();
+  };
+
+  const leave = async () => {
+    setDialog(null);
+    try {
+      await api.POST("/api/households/{householdId}/leave", {
+        params: { path: { householdId } },
+      });
+    } catch (error) {
+      await onHouseholdError(error);
+      showNotice("退出できませんでした");
+      return;
+    }
+    showNotice("世帯から退出しました");
+    await refreshHouseholds();
+  };
+
+  return (
+    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col gap-8 p-4">
+      <Typography variant="h5" component="h1">
+        設定
+      </Typography>
+
+      <section className="flex flex-col gap-2">
+        <Typography variant="h6" component="h2">
+          アカウント
+        </Typography>
+        <Typography>{resident.displayName}</Typography>
+        <Button variant="outlined" onClick={() => setDialog("displayName")}>
+          表示名を変更
+        </Button>
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <Typography variant="h6" component="h2">
+          世帯
+        </Typography>
+        <Typography>{active.name}</Typography>
+        <Typography variant="body2">{active.members.length}人で共有</Typography>
+        <Button variant="outlined" onClick={() => setDialog("switcher")}>
+          切り替え
+        </Button>
+        {owner && (
+          <Button variant="outlined" onClick={() => setDialog("householdName")}>
+            世帯名を変更
+          </Button>
+        )}
+        <ul className="flex flex-col gap-1">
+          {active.members.map((member) => (
+            <li key={member.residentId} className="flex items-center gap-2">
+              <Typography>{member.displayName}</Typography>
+              {member.residentId === resident.id && (
+                <Typography variant="caption">あなた</Typography>
+              )}
+              <Typography variant="caption" className="ml-auto">
+                {roleLabel(member.role)}
+              </Typography>
+            </li>
+          ))}
+        </ul>
+        {!owner && ownerMember !== undefined && (
+          <Typography variant="body2">
+            家族の招待はオーナー({ownerMember.displayName})が行えます。
+          </Typography>
+        )}
+        {!owner && (
+          <Button color="error" variant="outlined" onClick={() => setDialog("leave")}>
+            この世帯から退出
+          </Button>
+        )}
+      </section>
+
+      <Button
+        variant="outlined"
+        onClick={() => {
+          void auth.signOut().then(onSignedOut);
+        }}
+      >
+        ログアウト
+      </Button>
+
+      <RenameDialog
+        open={dialog === "displayName"}
+        title="表示名を変更"
+        label="表示名"
+        initial={resident.displayName}
+        maxLength={100}
+        onClose={() => setDialog(null)}
+        onSubmit={renameDisplayName}
+      />
+      <RenameDialog
+        open={dialog === "householdName"}
+        title="世帯名を変更"
+        label="世帯名"
+        initial={active.name}
+        maxLength={30}
+        onClose={() => setDialog(null)}
+        onSubmit={renameHousehold}
+      />
+      <HouseholdSwitcherDialog open={dialog === "switcher"} onClose={() => setDialog(null)} />
+      <Dialog open={dialog === "leave"} onClose={() => setDialog(null)}>
+        <DialogTitle>この世帯から退出</DialogTitle>
+        <DialogContent>
+          <DialogContentText>この世帯から退出しますか? 在庫の共有が解除されます。</DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDialog(null)}>やめる</Button>
+          <Button color="error" onClick={() => void leave()}>
+            退出する
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </main>
+  );
+}

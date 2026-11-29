@@ -119,9 +119,12 @@ describe("世帯の有無による分岐", () => {
 
 describe("サインアウト", () => {
   it("世帯などのキャッシュを全て破棄する", async () => {
-    const get = routedGet({ status: "registered" });
-    const { router, queryClient } = setup("/", get);
-    expect(await screen.findByText("わたしの家")).toBeTruthy();
+    const get = routedGet({
+      status: "registered",
+      resident: { id: "r1", displayName: "たろう" },
+    });
+    const { router, queryClient } = setup("/settings", get);
+    expect(await screen.findByRole("heading", { name: "設定" })).toBeTruthy();
     expect(queryClient.getQueryData(["households"])).toBeDefined();
 
     await userEvent.click(screen.getByRole("button", { name: "ログアウト" }));

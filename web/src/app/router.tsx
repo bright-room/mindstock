@@ -17,6 +17,7 @@ import { useHouseholds } from "../features/household/activeHousehold";
 import { NeedHouseholdPage } from "../features/household/NeedHouseholdPage";
 import { HomePlaceholder } from "../features/home/HomePlaceholder";
 import { OnboardingPage as OnboardingScreen } from "../features/onboarding/OnboardingPage";
+import { SettingsPage } from "../features/settings/SettingsPage";
 import { sessionView, useSession, type StartRoute } from "../features/session/useSession";
 import { WelcomePage } from "../features/welcome/WelcomePage";
 import { useApp } from "./AppProviders";
@@ -66,17 +67,9 @@ function SessionGate({ route, children }: { route: StartRoute; children: ReactNo
 
 function IndexPage() {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   return (
     <SessionGate route="/">
-      <HomePlaceholder
-        onOpenSettings={() => void navigate({ to: "/settings" })}
-        onSignedOut={() => {
-          // 別のユーザが同じタブでサインインしても前のユーザのデータが見えないよう、全て破棄する
-          queryClient.clear();
-          void navigate({ to: "/welcome", replace: true });
-        }}
-      />
+      <HomePlaceholder onOpenSettings={() => void navigate({ to: "/settings" })} />
     </SessionGate>
   );
 }
@@ -90,15 +83,18 @@ function OnboardingPage() {
   );
 }
 
-// Task 10 で設定画面に置き換える暫定ルート。
-function SettingsPage() {
+function SettingsRoutePage() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   return (
     <SessionGate route="/">
-      <main className="flex min-h-screen items-center justify-center p-4">
-        <Typography variant="h5" component="h1">
-          設定
-        </Typography>
-      </main>
+      <SettingsPage
+        onSignedOut={() => {
+          // 別のユーザが同じタブでサインインしても前のユーザのデータが見えないよう、全て破棄する
+          queryClient.clear();
+          void navigate({ to: "/welcome", replace: true });
+        }}
+      />
     </SessionGate>
   );
 }
@@ -183,7 +179,7 @@ const needHouseholdRoute = createRoute({
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
-  component: SettingsPage,
+  component: SettingsRoutePage,
 });
 
 const routeTree = rootRoute.addChildren([
