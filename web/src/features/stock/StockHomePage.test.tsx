@@ -242,6 +242,13 @@ describe("StockHomePage", () => {
     expect(screen.queryByText("在庫がまだありません")).toBeNull();
   });
 
+  it("長い商品名は 1 行に切り詰める", async () => {
+    const name = "とても長い商品名のトイレットペーパー超吸収ダブル十二ロール入り";
+    setup("h1", { stocks: [{ ...tea, product: { ...tea.product, name } }] });
+    const el = await screen.findByText(name);
+    expect(el.className).toContain("truncate");
+  });
+
   it("カードを押すと onOpenProduct", async () => {
     const { onOpenProduct } = setup();
     await userEvent.click(await screen.findByText("ティッシュ"));

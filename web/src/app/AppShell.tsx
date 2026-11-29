@@ -21,6 +21,12 @@ export function useOpenNotifications(): () => void {
   return useContext(OpenNotificationsContext);
 }
 
+const OpenSwitcherContext = createContext<() => void>(() => {});
+
+export function useOpenHouseholdSwitcher(): () => void {
+  return useContext(OpenSwitcherContext);
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const wide = useWide();
   const navigate = useNavigate();
@@ -67,13 +73,16 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <OpenNotificationsContext.Provider value={openNotifications}>
-      <div className="pb-28">{children}</div>
-      <BottomNav
-        items={NAV_ITEMS}
-        current={pathname}
-        onSelect={(to) => void navigate({ to })}
-      />
-      {sheet}
+      <OpenSwitcherContext.Provider value={() => setSwitcherOpen(true)}>
+        <div className="pb-28">{children}</div>
+        <BottomNav
+          items={NAV_ITEMS}
+          current={pathname}
+          onSelect={(to) => void navigate({ to })}
+        />
+        <HouseholdSwitcherDialog open={switcherOpen} onClose={() => setSwitcherOpen(false)} />
+        {sheet}
+      </OpenSwitcherContext.Provider>
     </OpenNotificationsContext.Provider>
   );
 }

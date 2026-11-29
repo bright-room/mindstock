@@ -1,16 +1,20 @@
-import Button from "@mui/material/Button";
-import CircularProgress from "@mui/material/CircularProgress";
-import TextField from "@mui/material/TextField";
-import ToggleButton from "@mui/material/ToggleButton";
-import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
-import Typography from "@mui/material/Typography";
-import useMediaQuery from "@mui/material/useMediaQuery";
+import { Bell, Plus } from "lucide-react";
 import { useState } from "react";
-import { useOpenNotifications } from "../../app/AppShell";
+import { useOpenHouseholdSwitcher, useOpenNotifications } from "../../app/AppShell";
+import { EmptyState } from "../../ui/EmptyState";
+import { ErrorState } from "../../ui/ErrorState";
+import { IconButton } from "../../ui/IconButton";
+import { PageHeader } from "../../ui/PageHeader";
+import { SearchField } from "../../ui/SearchField";
+import { Spinner } from "../../ui/Spinner";
+import { StockRow } from "../../ui/StockRow";
+import { StockTile } from "../../ui/StockTile";
+import { SummaryCard } from "../../ui/SummaryCard";
+import { useWide } from "../../ui/useWide";
+import { ViewToggle } from "../../ui/ViewToggle";
 import { useHouseholds } from "../household/activeHousehold";
 import { canEditStock } from "../household/roles";
 import { stockAlerts } from "../notification/alerts";
-import { StockCard } from "./StockCard";
 import { matchesQuery, soonestForecast } from "./stockLabels";
 import { useStocks } from "./useStocks";
 
@@ -47,8 +51,9 @@ export function StockHomePage({ householdId, onOpenProduct, onAddProduct, onOpen
   const [query, setQuery] = useState("");
   const [view, setView] = useState<View>(readView);
 
-  const wide = useMediaQuery("(min-width:840px)");
+  const wide = useWide();
   const openNotifications = useOpenNotifications();
+  const openSwitcher = useOpenHouseholdSwitcher();
 
   const items = stocks.data ?? [];
   const alerts = stockAlerts(items);
@@ -60,122 +65,112 @@ export function StockHomePage({ householdId, onOpenProduct, onAddProduct, onOpen
   const needCount = outCount + lowCount + wantCount;
   const soonest = soonestForecast(items);
 
-  const changeView = (next: View | null) => {
-    if (next === null) {
-      return;
-    }
+  const changeView = (next: View) => {
     setView(next);
     writeView(next);
   };
 
   return (
-    <main className="mx-auto flex max-w-xl flex-col gap-4 p-4">
-      <header className="flex items-start justify-between gap-2">
-        <div>
-          <Typography variant="h5" component="h1">
-            在庫
-          </Typography>
-          <Typography variant="body2">{household?.name}</Typography>
-        </div>
-        <div className="flex items-center gap-2">
-          {!wide && (
-            <Button aria-label="お知らせ" onClick={openNotifications}>
-              <span className="relative">
-                お知らせ
+    <main>
+      <PageHeader
+        title="在庫"
+        household={
+          !wide && household !== undefined
+            ? { name: household.name, onClick: openSwitcher }
+            : undefined
+        }
+        actions={
+          <>
+            {!wide && (
+              <IconButton
+                tone="onBand"
+                label="お知らせ"
+                className="relative"
+                onClick={openNotifications}
+              >
+                <Bell aria-hidden="true" className="size-[22px]" />
                 {alerts.length > 0 && (
                   <span
                     data-testid="notification-dot"
-                    aria-hidden
-                    className="absolute -right-2 -top-1 h-2 w-2 rounded-full bg-red-600"
+                    aria-hidden="true"
+                    className="absolute right-2.5 top-[9px] size-[9px] rounded-full bg-dot"
                   />
                 )}
-              </span>
-            </Button>
-          )}
-          {household !== undefined && canEditStock(household.myRole) && (
-            <Button variant="contained" onClick={onAddProduct}>
-              商品を追加
-            </Button>
-          )}
-        </div>
-      </header>
-      <TextField
-        size="small"
-        placeholder="在庫を検索"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-      />
-      {stocks.isPending ? (
-        <CircularProgress className="self-center" />
-      ) : stocks.isError ? (
-        <div className="flex flex-col items-center gap-2 py-8">
-          <Typography>在庫を読み込めませんでした</Typography>
-          <Button variant="outlined" onClick={() => void stocks.refetch()}>
-            再試行
-          </Button>
-        </div>
-      ) : (
-        <>
-          {!searching && (
-            <div className="rounded bg-gray-100 p-3">
-              {needCount > 0 ? (
-                <Button
-                  className="w-full flex-col items-start normal-case"
-                  color="inherit"
-                  onClick={onOpenShopping}
-                >
-                  <Typography>{`${needCount}点 買い物リストにあります`}</Typography>
-                  <Typography variant="body2">
-                    {wantCount > 0
-                      ? `切らし ${outCount} ・ そろそろ ${lowCount} ・ 自分で追加 ${wantCount}`
-                      : `切らし ${outCount} ・ そろそろ ${lowCount}`}
-                  </Typography>
-                </Button>
-              ) : (
-                <>
-                  <Typography>在庫はぜんぶ足りています</Typography>
-                  <Typography variant="body2">いまのところ補充は不要です</Typography>
-                </>
-              )}
-            </div>
-          )}
-          {soonest !== undefined && (
-            <Typography variant="body2">
-              {`${soonest.product.name} はあと約 ${soonest.forecastDays} 日で切れる予測です`}
-            </Typography>
-          )}
-          <div className="flex items-center justify-between">
-            <Typography variant="body2">
-              {searching ? `${shown.length}件 見つかりました` : `すべて · ${items.length}点`}
-            </Typography>
-            <ToggleButtonGroup
-              size="small"
-              exclusive
-              value={view}
-              onChange={(_, next) => changeView(next as View | null)}
-            >
-              <ToggleButton value="list">リスト</ToggleButton>
-              <ToggleButton value="grid">グリッド</ToggleButton>
-            </ToggleButtonGroup>
+              </IconButton>
+            )}
+            {household !== undefined && canEditStock(household.myRole) && (
+              <IconButton tone="inverse" label="商品を追加" onClick={onAddProduct}>
+                <Plus aria-hidden="true" className="size-[22px]" strokeWidth={2.6} />
+              </IconButton>
+            )}
+          </>
+        }
+      >
+        {stocks.isSuccess && !searching && (
+          <SummaryCard
+            needCount={needCount}
+            outCount={outCount}
+            lowCount={lowCount}
+            wantCount={wantCount}
+            onClick={onOpenShopping}
+          />
+        )}
+      </PageHeader>
+      <div className="mx-auto flex max-w-xl flex-col gap-3.5 px-5 pt-4">
+        <SearchField value={query} onChange={setQuery} placeholder="在庫を検索" />
+        {stocks.isPending ? (
+          <div className="flex justify-center py-8">
+            <Spinner />
           </div>
-          {items.length === 0 ? (
-            <Typography className="py-8 text-center">在庫がまだありません</Typography>
-          ) : shown.length === 0 ? (
-            <Typography className="py-8 text-center">{`「${query.trim()}」に一致する在庫はありません`}</Typography>
-          ) : (
-            <div className={view === "grid" ? "grid grid-cols-2 gap-3" : "flex flex-col gap-2"}>
-              {shown.map((stock) => (
-                <StockCard
-                  key={stock.product.id}
-                  stock={stock}
-                  grid={view === "grid"}
-                  onOpen={() => onOpenProduct(stock.product.id)}
-                />
-              ))}
+        ) : stocks.isError ? (
+          <ErrorState
+            message="在庫を読み込めませんでした"
+            onRetry={() => void stocks.refetch()}
+            retrying={stocks.isRefetching}
+          />
+        ) : (
+          <>
+            {soonest !== undefined && (
+              <p className="m-0 text-sm text-ink-sub">
+                {`${soonest.product.name} はあと約 ${soonest.forecastDays} 日で切れる予測です`}
+              </p>
+            )}
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold">
+                {searching ? `${shown.length}件 見つかりました` : `すべて · ${items.length}点`}
+              </span>
+              <ViewToggle value={view} onChange={changeView} />
             </div>
-          )}
-        </>
-      )}
+            {items.length === 0 ? (
+              <EmptyState title="在庫がまだありません" />
+            ) : shown.length === 0 ? (
+              <EmptyState title={`「${query.trim()}」に一致する在庫はありません`} />
+            ) : (
+              <div
+                className={
+                  view === "grid" ? "grid grid-cols-2 gap-3" : "flex flex-col gap-2"
+                }
+              >
+                {shown.map((stock) =>
+                  view === "grid" ? (
+                    <StockTile
+                      key={stock.product.id}
+                      stock={stock}
+                      onOpen={() => onOpenProduct(stock.product.id)}
+                    />
+                  ) : (
+                    <StockRow
+                      key={stock.product.id}
+                      stock={stock}
+                      onOpen={() => onOpenProduct(stock.product.id)}
+                    />
+                  ),
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </main>
   );
 }
