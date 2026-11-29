@@ -80,6 +80,7 @@ export function useChangeProductSettings(
   householdId: string,
 ): UseMutationResult<Product, Error, ChangeProductSettings> {
   const { api } = useApp();
+  const queryClient = useQueryClient();
   const updateCache = useUpdateProductCache(householdId);
   return useMutation({
     mutationFn: async ({ productId, unit, minimumStock }): Promise<Product> => {
@@ -92,7 +93,10 @@ export function useChangeProductSettings(
       }
       return data;
     },
-    onSuccess: updateCache,
+    onSuccess: async (product) => {
+      updateCache(product);
+      await queryClient.invalidateQueries({ queryKey: ["activity", householdId] });
+    },
   });
 }
 
@@ -155,13 +159,14 @@ export function useUpdateProductCache(householdId: string): (product: Product) =
   };
 }
 
-// アーカイブ・復元の後は、在庫一覧とアーカイブ済み一覧を取り直す。
+// アーカイブ・復元の後は、在庫一覧とアーカイブ済み一覧と活動履歴を取り直す。
 function useInvalidateArchive(householdId: string): () => Promise<void> {
   const queryClient = useQueryClient();
   return async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["stocks", householdId] }),
       queryClient.invalidateQueries({ queryKey: ["products", householdId] }),
+      queryClient.invalidateQueries({ queryKey: ["activity", householdId] }),
     ]);
   };
 }

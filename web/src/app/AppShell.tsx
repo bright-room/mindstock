@@ -11,9 +11,10 @@ import { useState, type ReactNode } from "react";
 import { useActiveHousehold } from "../features/household/activeHousehold";
 import { HouseholdSwitcherDialog } from "../features/household/HouseholdSwitcherDialog";
 
-// ナビ項目。4b で 買い物・履歴 をここへ足す。
 const NAV_ITEMS = [
   { to: "/", label: "在庫" },
+  { to: "/shopping", label: "買い物" },
+  { to: "/activity", label: "履歴" },
   { to: "/settings", label: "設定" },
 ] as const;
 

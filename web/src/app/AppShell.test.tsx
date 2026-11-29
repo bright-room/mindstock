@@ -52,6 +52,12 @@ describe("AppShell", () => {
     expect(within(nav).getByRole("button", { name: "在庫" })).toBeTruthy();
     expect(within(nav).getByRole("button", { name: "設定" })).toBeTruthy();
     expect(within(nav).queryByRole("button", { name: /わたしの家/ })).toBeNull();
+    expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "在庫",
+      "買い物",
+      "履歴",
+      "設定",
+    ]);
   });
 
   it("840px 以上では左サイドバーに世帯名と項目が出て、世帯名で切り替えダイアログが開く", async () => {
@@ -60,8 +66,25 @@ describe("AppShell", () => {
     const nav = await screen.findByRole("navigation");
     expect(within(nav).getByRole("button", { name: "在庫" })).toBeTruthy();
     expect(within(nav).getByRole("button", { name: "設定" })).toBeTruthy();
+    expect(
+      within(nav)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["わたしの家", "在庫", "買い物", "履歴", "設定"]);
     await userEvent.click(within(nav).getByRole("button", { name: /わたしの家/ }));
     expect(await screen.findByText("世帯を切り替え")).toBeTruthy();
+  });
+
+  it("「買い物」を押すと /shopping へ移り aria-current=page が付く", async () => {
+    stubWidth(839);
+    const { router } = setup("/");
+    const nav = await screen.findByRole("navigation");
+    await userEvent.click(within(nav).getByRole("button", { name: "買い物" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/shopping"));
+    const next = screen.getByRole("navigation");
+    expect(within(next).getByRole("button", { name: "買い物" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
   });
 
   it("現在地の項目に aria-current=page が付き、「設定」を押すと /settings へ移る", async () => {
