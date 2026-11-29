@@ -6,6 +6,6 @@ export const theme = createTheme({
     primary: { main: "#E8833A" },
   },
   typography: {
-    fontFamily: '"Noto Sans JP", system-ui, sans-serif',
+    fontFamily: '"M PLUS Rounded 1c", system-ui, sans-serif',
   },
 });
