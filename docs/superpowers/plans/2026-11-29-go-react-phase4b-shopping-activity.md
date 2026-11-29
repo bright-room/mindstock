@@ -8,7 +8,7 @@
 
 **Tech Stack:** 4a と同じ。新しい依存は無い(アイコン・テーマは UI フェーズ)。
 
-**Spec:** `docs/superpowers/specs/2026-11-29-go-react-full-replace-design.md`(§7 の「4.」の後半)。振る舞いの正本は `docs/specs/inventory.md` の UC-INV-6(手順 7)・11・12・13 と、通知は `docs/superpowers/specs/2026-06-13-stock-alert-notifications-design.md`。画面の文言は現行 `frontend/src/commonMain/composeResources/values/strings.xml` を流用する(キーは各タスクに記す)。4a 申し送り `docs/superpowers/plans/2026-11-29-go-react-phase4a-followups.md` の「4b で対応する」6 項目をすべてここで扱い、「後続で対応する」には手を付けない。
+**Spec:** `docs/superpowers/specs/2026-11-29-go-react-full-replace-design.md`(§7 の「4.」の後半)。振る舞いの正本は `docs/specs/inventory.md` の UC-INV-6(手順 7)・11・12・13 と、通知は `docs/specs/inventory.md`。画面の文言は現行 `frontend/src/commonMain/composeResources/values/strings.xml` を流用する(キーは各タスクに記す)。4a 申し送り `docs/superpowers/plans/2026-11-29-go-react-phase4a-followups.md` の「4b で対応する」6 項目をすべてここで扱い、「後続で対応する」には手を付けない。
 
 ## 決定事項
 
