@@ -19,6 +19,7 @@ import { useActiveHousehold, useHouseholds } from "../features/household/activeH
 import { canEditStock, canManageMaster } from "../features/household/roles";
 import { NeedHouseholdPage } from "../features/household/NeedHouseholdPage";
 import { OnboardingPage as OnboardingScreen } from "../features/onboarding/OnboardingPage";
+import { ProductDetailPage } from "../features/stock/ProductDetailPage";
 import { StockHomePage } from "../features/stock/StockHomePage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { sessionView, useSession, type StartRoute } from "../features/session/useSession";
@@ -78,8 +79,9 @@ function IndexPage() {
   return (
     <StockHomePage
       householdId={active.id}
-      // 商品詳細のルートは次のタスクで追加し、ここで遷移させる
-      onOpenProduct={() => {}}
+      onOpenProduct={(productId) =>
+        void navigate({ to: "/stock/$productId", params: { productId } })
+      }
       onAddProduct={() => void navigate({ to: "/products/new" })}
     />
   );
@@ -126,6 +128,23 @@ function ProductMasterRoutePage() {
         />
       ) : (
         <Navigate to="/" replace />
+      )}
+    </SessionGate>
+  );
+}
+
+function ProductDetailRoutePage() {
+  const navigate = useNavigate();
+  const { active } = useActiveHousehold();
+  const { productId } = productDetailRoute.useParams();
+  return (
+    <SessionGate route="/">
+      {active !== null && (
+        <ProductDetailPage
+          householdId={active.id}
+          productId={productId}
+          onBack={() => void navigate({ to: "/" })}
+        />
       )}
     </SessionGate>
   );
@@ -259,6 +278,12 @@ const productMasterRoute = createRoute({
   component: ProductMasterRoutePage,
 });
 
+const productDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/stock/$productId",
+  component: ProductDetailRoutePage,
+});
+
 const routeTree = rootRoute.addChildren([
   shellRoute.addChildren([indexRoute, settingsRoute]),
   welcomeRoute,
@@ -267,6 +292,7 @@ const routeTree = rootRoute.addChildren([
   needHouseholdRoute,
   addProductRoute,
   productMasterRoute,
+  productDetailRoute,
 ]);
 
 export function createAppRouter(history?: RouterHistory) {

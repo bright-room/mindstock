@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   forecastLabel,
   matchesQuery,
+  relativeTime,
   soonestForecast,
   statusLabel,
   type Stock,
@@ -54,5 +55,27 @@ describe("ラベル", () => {
     expect(statusLabel("low")).toBe("そろそろ");
     expect(statusLabel("out")).toBe("切らし中");
     expect(forecastLabel(15)).toBe("あと約15日");
+  });
+});
+
+describe("relativeTime", () => {
+  const now = new Date("2026-11-29T12:00:00+09:00");
+  const ago = (ms: number) => new Date(now.getTime() - ms);
+  const HOUR = 60 * 60 * 1000;
+
+  it("1 時間未満は「たった今」", () => {
+    expect(relativeTime(ago(59 * 60 * 1000), now)).toBe("たった今");
+  });
+
+  it("24 時間未満は「N時間前」", () => {
+    expect(relativeTime(ago(2 * HOUR), now)).toBe("2時間前");
+  });
+
+  it("7 日未満は「N日前」", () => {
+    expect(relativeTime(ago(3 * 24 * HOUR), now)).toBe("3日前");
+  });
+
+  it("それ以上は M/D", () => {
+    expect(relativeTime(ago(10 * 24 * HOUR), now)).toBe("11/19");
   });
 });

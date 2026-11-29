@@ -18,6 +18,22 @@ export function forecastLabel(days: number): string {
   return `あと約${days}日`;
 }
 
+// 変動の発生時刻を「たった今 / N時間前 / N日前 / M/D」で表す。
+export function relativeTime(at: Date, now: Date): string {
+  const hours = Math.floor((now.getTime() - at.getTime()) / (60 * 60 * 1000));
+  if (hours < 1) {
+    return "たった今";
+  }
+  if (hours < 24) {
+    return `${hours}時間前`;
+  }
+  const days = Math.floor(hours / 24);
+  if (days < 7) {
+    return `${days}日前`;
+  }
+  return `${at.getMonth() + 1}/${at.getDate()}`;
+}
+
 // 前後の空白を除いた query が空なら全件一致。それ以外は商品名への大文字小文字を区別しない部分一致。
 export function matchesQuery(stock: Stock, query: string): boolean {
   const q = query.trim().toLowerCase();
