@@ -29,7 +29,7 @@ export function RadioGroup<T extends string>({ label, value, onChange, disabled,
             <Radix.Item
               id={id}
               value={option.value}
-              className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-line data-[state=checked]:border-primary-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink"
+              className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-ink-sub data-[state=checked]:border-primary-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink"
             >
               <Radix.Indicator className="size-2.5 rounded-full bg-primary-ink" />
             </Radix.Item>

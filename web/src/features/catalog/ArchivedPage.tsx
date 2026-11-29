@@ -62,9 +62,13 @@ export function ArchivedPage({ householdId, onBack }: Props) {
           <ListGroup>
             {items.map((product) => (
               <div key={product.id} className="flex items-center rounded-row bg-surface pr-3">
-                <div className="min-w-0 flex-1 opacity-70">
+                <div className="min-w-0 flex-1">
                   <ListRow
-                    leading={<Thumbnail name={product.name} imageUrl={product.imageUrl} />}
+                    leading={
+                      <span className="opacity-60">
+                        <Thumbnail name={product.name} imageUrl={product.imageUrl} />
+                      </span>
+                    }
                     title={product.name}
                     subtitle={`単位: ${product.unit} · 最低 ${product.minimumStock}${product.unit}`}
                   />
