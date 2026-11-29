@@ -29,6 +29,7 @@ type productRow struct {
 	MinimumStock  int32      `gorm:"not null"`
 	Status        string     `gorm:"type:varchar(16);not null;default:active"`
 	ImageKey      *string    `gorm:"type:varchar(64)"`
+	Wanted        bool       `gorm:"not null;default:false"`
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }

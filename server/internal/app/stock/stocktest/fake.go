@@ -9,6 +9,7 @@ import (
 	appresident "github.com/bright-room/mindstock/server/internal/app/resident"
 	appstock "github.com/bright-room/mindstock/server/internal/app/stock"
 	"github.com/bright-room/mindstock/server/internal/domain"
+	dhousehold "github.com/bright-room/mindstock/server/internal/domain/household"
 	dproduct "github.com/bright-room/mindstock/server/internal/domain/product"
 	dresident "github.com/bright-room/mindstock/server/internal/domain/resident"
 	dstock "github.com/bright-room/mindstock/server/internal/domain/stock"
@@ -17,7 +18,49 @@ import (
 var (
 	_ appstock.MovementRepository = (*Movements)(nil)
 	_ appresident.Repository      = (*Residents)(nil)
+	_ appstock.WantedRepository   = (*Wanted)(nil)
 )
+
+// Wanted は app/stock.WantedRepository のインメモリ実装。
+// 商品の世帯は Add で教える(本物は products 表が持つ)。
+type Wanted struct {
+	mu        sync.Mutex
+	household map[dproduct.ID]dhousehold.ID
+	wanted    map[dproduct.ID]bool
+}
+
+func NewWanted() *Wanted {
+	return &Wanted{household: map[dproduct.ID]dhousehold.ID{}, wanted: map[dproduct.ID]bool{}}
+}
+
+// Add は商品が世帯に存在することを登録する。
+func (f *Wanted) Add(hid dhousehold.ID, pid dproduct.ID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.household[pid] = hid
+}
+
+func (f *Wanted) ListWanted(_ context.Context, hid dhousehold.ID) (map[dproduct.ID]dstock.Wanted, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[dproduct.ID]dstock.Wanted{}
+	for pid, on := range f.wanted {
+		if on && f.household[pid] == hid {
+			out[pid] = dstock.WantedOf(true)
+		}
+	}
+	return out, nil
+}
+
+func (f *Wanted) Set(_ context.Context, pid dproduct.ID, w dstock.Wanted) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.household[pid]; !ok {
+		return fmt.Errorf("%w: product", domain.ErrNotFound)
+	}
+	f.wanted[pid] = w.IsWanted()
+	return nil
+}
 
 // Movements は app/stock.MovementRepository のインメモリ実装。
 // ID は商品をまたいで 1 から追記順に採番する。

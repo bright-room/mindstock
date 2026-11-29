@@ -4,9 +4,18 @@ package stock
 import (
 	"context"
 
+	dhousehold "github.com/bright-room/mindstock/server/internal/domain/household"
 	dproduct "github.com/bright-room/mindstock/server/internal/domain/product"
 	dstock "github.com/bright-room/mindstock/server/internal/domain/stock"
 )
+
+// WantedRepository は商品ごとの手動希望の永続化。
+type WantedRepository interface {
+	// ListWanted は世帯の商品のうち希望が立っているものだけをキーに持つ(状態は問わない)。
+	ListWanted(ctx context.Context, hid dhousehold.ID) (map[dproduct.ID]dstock.Wanted, error)
+	// Set は希望の列だけを更新する。商品が無ければ domain.ErrNotFound をラップしたエラーを返す。
+	Set(ctx context.Context, pid dproduct.ID, w dstock.Wanted) error
+}
 
 // MovementRepository は追記のみの在庫変動の永続化。
 type MovementRepository interface {
