@@ -438,6 +438,11 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/HouseholdId'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ProductStatus'
       responses:
         '200':
           description: 商品の一覧(作成順)
@@ -611,6 +616,189 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/households/{householdId}/stocks:
+    get:
+      operationId: listStocks
+      summary: 世帯の採用中の商品の在庫一覧を返す
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/HouseholdId'
+      responses:
+        '200':
+          description: 在庫の一覧(作成順)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockList'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/products/{productId}/movements:
+    get:
+      operationId: listMovements
+      summary: 商品の補充・消費の履歴を新しい順に返す
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '200':
+          description: 変動の一覧(新しい順)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MovementList'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/products/{productId}/replenishments:
+    post:
+      operationId: replenish
+      summary: 在庫を補充する
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoveRequest'
+      responses:
+        '204':
+          description: 補充した
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/products/{productId}/consumptions:
+    post:
+      operationId: consume
+      summary: 在庫を消費する
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoveRequest'
+      responses:
+        '204':
+          description: 消費した
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/movements/{movementId}/corrections:
+    post:
+      operationId: correct
+      summary: 補充か消費の数量を訂正する
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MovementId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorrectionRequest'
+      responses:
+        '204':
+          description: 訂正した
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/products/{productId}/archive:
+    post:
+      operationId: archiveProduct
+      summary: 商品をアーカイブする(在庫がちょうど 0 のときだけ)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '204':
+          description: アーカイブした
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/products/{productId}/unarchive:
+    post:
+      operationId: unarchiveProduct
+      summary: アーカイブ済みの商品を復元する
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '204':
+          description: 復元した
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
   parameters:
     HouseholdId:
@@ -640,6 +828,14 @@ components:
       schema:
         type: string
         format: uuid
+    MovementId:
+      name: movementId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
   securitySchemes:
     bearerAuth:
       type: http
@@ -767,7 +963,7 @@ components:
             $ref: '#/components/schemas/CatalogItem'
     Product:
       type: object
-      required: [id, householdId, name, unit, minimumStock]
+      required: [id, householdId, name, unit, minimumStock, status]
       properties:
         id:
           type: string
@@ -786,6 +982,11 @@ components:
           type: string
         imageUrl:
           type: string
+        status:
+          $ref: '#/components/schemas/ProductStatus'
+    ProductStatus:
+      type: string
+      enum: [active, archived]
     ProductList:
       type: object
       required: [products]
@@ -846,6 +1047,103 @@ components:
             - conflict
             - internal
         message:
+          type: string
+    StockStatus:
+      type: string
+      enum: [out, low, ok]
+    Stock:
+      type: object
+      required: [product, quantity, status]
+      properties:
+        product:
+          $ref: '#/components/schemas/Product'
+        quantity:
+          type: integer
+          format: int32
+        status:
+          $ref: '#/components/schemas/StockStatus'
+        forecastDays:
+          type: integer
+          format: int32
+    StockList:
+      type: object
+      required: [stocks]
+      properties:
+        stocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Stock'
+    MovementKind:
+      type: string
+      enum: [replenishment, consumption]
+    Movement:
+      type: object
+      required: [id, kind, quantity, effectiveQuantity, occurredAt, actor, note]
+      properties:
+        id:
+          type: integer
+          format: int64
+        kind:
+          $ref: '#/components/schemas/MovementKind'
+        quantity:
+          type: integer
+          format: int32
+        effectiveQuantity:
+          type: integer
+          format: int32
+        occurredAt:
+          type: string
+          format: date-time
+        actor:
+          type: object
+          required: [residentId, displayName]
+          properties:
+            residentId:
+              type: string
+              format: uuid
+            displayName:
+              type: string
+        note:
+          type: string
+        correction:
+          type: object
+          required: [quantity, reason]
+          properties:
+            quantity:
+              type: integer
+              format: int32
+            reason:
+              type: string
+    MovementList:
+      type: object
+      required: [movements]
+      properties:
+        movements:
+          type: array
+          items:
+            $ref: '#/components/schemas/Movement'
+    MoveRequest:
+      type: object
+      required: [quantity, occurredAt]
+      properties:
+        quantity:
+          type: integer
+          format: int32
+          minimum: 1
+        occurredAt:
+          type: string
+          format: date-time
+        note:
+          type: string
+    CorrectionRequest:
+      type: object
+      required: [quantity, reason]
+      properties:
+        quantity:
+          type: integer
+          format: int32
+          minimum: 1
+        reason:
           type: string
   responses:
     ValidationError:

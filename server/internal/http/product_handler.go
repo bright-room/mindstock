@@ -27,7 +27,15 @@ func (h *Handler) ListProducts(ctx context.Context, req api.ListProductsRequestO
 	if err != nil {
 		return nil, err
 	}
-	vs, err := h.products.List(ctx, me.ID, dhousehold.ID(req.HouseholdId), dproduct.StatusActive)
+	// status 省略時は採用中。生成コードは enum を検証しないのでここで弾く。
+	status := dproduct.StatusActive
+	if req.Params.Status != nil {
+		status, err = dproduct.ParseStatus(string(*req.Params.Status))
+		if err != nil {
+			return nil, err
+		}
+	}
+	vs, err := h.products.List(ctx, me.ID, dhousehold.ID(req.HouseholdId), status)
 	if err != nil {
 		return nil, err
 	}
@@ -191,6 +199,7 @@ func toAPIProduct(v appproduct.View) api.Product {
 		Name:         p.Name.String(),
 		Unit:         p.Unit.String(),
 		MinimumStock: p.MinimumStock.Int32(),
+		Status:       api.ProductStatus(p.Status.String()),
 	}
 	if jan, ok := p.Barcode.JAN(); ok {
 		s := jan.String()

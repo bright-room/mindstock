@@ -18,7 +18,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const bare: Product = { id: "p1", householdId: "h1", name: "緑茶", unit: "個", minimumStock: 2 };
+const bare: Product = { id: "p1", householdId: "h1", name: "緑茶", unit: "個", minimumStock: 2, status: "active" };
 const withImage: Product = { ...bare, imageUrl: "https://img.example/p1.jpg" };
 
 // ダイアログと同じく、一覧キャッシュの最新の商品を ImageField へ渡す

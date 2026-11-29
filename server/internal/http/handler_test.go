@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -18,6 +19,8 @@ import (
 	appproduct "github.com/bright-room/mindstock/server/internal/app/product"
 	"github.com/bright-room/mindstock/server/internal/app/product/producttest"
 	appresident "github.com/bright-room/mindstock/server/internal/app/resident"
+	appstock "github.com/bright-room/mindstock/server/internal/app/stock"
+	"github.com/bright-room/mindstock/server/internal/app/stock/stocktest"
 	"github.com/bright-room/mindstock/server/internal/domain"
 	dresident "github.com/bright-room/mindstock/server/internal/domain/resident"
 	"github.com/bright-room/mindstock/server/internal/http/api"
@@ -110,14 +113,24 @@ type services struct {
 	households *apphousehold.Service
 	catalog    *appcatalog.Service
 	products   *appproduct.Service
+
+	// 在庫サービスを組む材料。商品・世帯のリポジトリは上のサービスと共有する。
+	hrepo     *householdtest.Households
+	prepo     *producttest.Products
+	movements *stocktest.Movements
 }
 
 func newServices(cat *producttest.Catalog) services {
 	hrepo := householdtest.NewHouseholds()
+	prepo := producttest.NewProducts()
+	images := producttest.NewImages()
 	return services{
+		hrepo:      hrepo,
+		prepo:      prepo,
+		movements:  stocktest.NewMovements(),
 		households: apphousehold.NewService(hrepo, householdtest.NewInvitations(), passTx{}),
 		catalog:    appcatalog.NewService(cat),
-		products:   appproduct.NewService(producttest.NewProducts(), hrepo, cat, producttest.NewImages(), passTx{}),
+		products:   appproduct.NewService(prepo, hrepo, cat, images, passTx{}),
 	}
 }
 
@@ -126,7 +139,7 @@ func newEngineWith(repo *fakeRepo, s services) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	svc := appresident.NewService(repo, passTx{})
 	return NewRouter(RouterDeps{
-		API:  NewHandler(svc, s.households, s.catalog, s.products),
+		API:  NewHandler(svc, s.households, s.catalog, s.products, appstock.NewService(s.prepo, s.movements, s.hrepo, repo, producttest.NewImages(), passTx{}, time.Now)),
 		Auth: Authenticate(fakeVerifier{}, svc),
 		SPA:  fstest.MapFS{},
 		// 本番(main.go)と同じ storage.MaxUploadBytes + 64 KiB。

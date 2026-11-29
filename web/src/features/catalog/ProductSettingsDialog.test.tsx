@@ -22,6 +22,7 @@ const product: Product = {
   name: "緑茶 500ml",
   unit: "個",
   minimumStock: 2,
+  status: "active",
 };
 
 function setup(put?: ReturnType<typeof vi.fn>) {
