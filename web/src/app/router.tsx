@@ -14,8 +14,9 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AddProductPage } from "../features/catalog/AddProductPage";
+import { ProductMasterPage } from "../features/catalog/ProductMasterPage";
 import { useActiveHousehold, useHouseholds } from "../features/household/activeHousehold";
-import { canEditStock } from "../features/household/roles";
+import { canEditStock, canManageMaster } from "../features/household/roles";
 import { NeedHouseholdPage } from "../features/household/NeedHouseholdPage";
 import { HomePlaceholder } from "../features/home/HomePlaceholder";
 import { OnboardingPage as OnboardingScreen } from "../features/onboarding/OnboardingPage";
@@ -74,6 +75,7 @@ function IndexPage() {
       <HomePlaceholder
         onOpenSettings={() => void navigate({ to: "/settings" })}
         onAddProduct={() => void navigate({ to: "/products/new" })}
+        onOpenProductMaster={() => void navigate({ to: "/products" })}
       />
     </SessionGate>
   );
@@ -89,6 +91,23 @@ function AddProductRoutePage() {
           householdId={active.id}
           onBack={() => void navigate({ to: "/" })}
           onDone={() => void navigate({ to: "/" })}
+        />
+      ) : (
+        <Navigate to="/" replace />
+      )}
+    </SessionGate>
+  );
+}
+
+function ProductMasterRoutePage() {
+  const navigate = useNavigate();
+  const { active } = useActiveHousehold();
+  return (
+    <SessionGate route="/">
+      {active !== null && canManageMaster(active.myRole) ? (
+        <ProductMasterPage
+          onBack={() => void navigate({ to: "/" })}
+          onAddProduct={() => void navigate({ to: "/products/new" })}
         />
       ) : (
         <Navigate to="/" replace />
@@ -113,6 +132,7 @@ function SettingsRoutePage() {
     <SessionGate route="/">
       <SettingsPage
         onBack={() => void navigate({ to: "/" })}
+        onOpenProductMaster={() => void navigate({ to: "/products" })}
         onSignedOut={() => {
           // 別のユーザが同じタブでサインインしても前のユーザのデータが見えないよう、全て破棄する
           queryClient.clear();
@@ -216,6 +236,12 @@ const addProductRoute = createRoute({
   component: AddProductRoutePage,
 });
 
+const productMasterRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/products",
+  component: ProductMasterRoutePage,
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   welcomeRoute,
@@ -224,6 +250,7 @@ const routeTree = rootRoute.addChildren([
   needHouseholdRoute,
   settingsRoute,
   addProductRoute,
+  productMasterRoute,
 ]);
 
 export function createAppRouter(history?: RouterHistory) {

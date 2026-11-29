@@ -21,9 +21,9 @@ import { RenameDialog } from "./RenameDialog";
 
 type OpenDialog = "displayName" | "householdName" | "switcher" | "leave" | "invite" | null;
 
-type Props = { onSignedOut: () => void; onBack: () => void };
+type Props = { onSignedOut: () => void; onBack: () => void; onOpenProductMaster: () => void };
 
-export function SettingsPage({ onSignedOut, onBack }: Props) {
+export function SettingsPage({ onSignedOut, onBack, onOpenProductMaster }: Props) {
   const { api, auth } = useApp();
   const queryClient = useQueryClient();
   const session = useSession();
@@ -127,6 +127,14 @@ export function SettingsPage({ onSignedOut, onBack }: Props) {
         {owner && (
           <Button variant="outlined" onClick={() => setDialog("householdName")}>
             世帯名を変更
+          </Button>
+        )}
+        {owner && (
+          <Button variant="outlined" onClick={onOpenProductMaster}>
+            <span className="flex flex-col items-center">
+              <span>商品マスタを編集</span>
+              <Typography variant="caption">画像・単位・最低在庫の設定</Typography>
+            </span>
           </Button>
         )}
         <ul className="flex flex-col gap-1">

@@ -12,6 +12,7 @@ import type { components } from "../../api/schema.gen";
 import { useApp } from "../../app/AppProviders";
 import { showNotice } from "../../app/notice";
 import { parseJan } from "./jan";
+import { isValidUnit, parseMinimumStock, textLength } from "./productInput";
 import { UnitField } from "./UnitField";
 import { useAddCustomProduct, useAdoptProduct } from "./useProducts";
 
@@ -20,8 +21,6 @@ type CatalogItem = components["schemas"]["CatalogItem"];
 const DEBOUNCE_MS = 300;
 const SEARCH_LIMIT = 20;
 const MAX_NAME_LENGTH = 60;
-const MAX_UNIT_LENGTH = 10;
-const MAX_MINIMUM_STOCK = 2147483647;
 const GENERIC_ERROR = "エラーが発生しました";
 
 type Step =
@@ -29,16 +28,6 @@ type Step =
   | { kind: "lookup"; jan: string }
   | { kind: "adopt"; item: CatalogItem }
   | { kind: "custom"; name: string; jan: string | null };
-
-const length = (text: string) => Array.from(text.trim()).length;
-
-function parseMinimumStock(text: string): number | null {
-  if (!/^[0-9]+$/.test(text.trim())) {
-    return null;
-  }
-  const value = Number(text);
-  return value <= MAX_MINIMUM_STOCK ? value : null;
-}
 
 // 単位・最低在庫・画像の注記は採用 / 独自追加で共通。
 function ProductForm(props: {
@@ -53,8 +42,7 @@ function ProductForm(props: {
   onBack: () => void;
   children: React.ReactNode;
 }) {
-  const unitOk = length(props.unit) >= 1 && length(props.unit) <= MAX_UNIT_LENGTH;
-  const valid = unitOk && parseMinimumStock(props.minimumStock) !== null;
+  const valid = isValidUnit(props.unit) && parseMinimumStock(props.minimumStock) !== null;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (valid && !props.submitDisabled) {
@@ -161,7 +149,7 @@ function CustomForm({
   const [name, setName] = useState(initialName);
   const [unit, setUnit] = useState("個");
   const [minimumStock, setMinimumStock] = useState("1");
-  const nameOk = length(name) >= 1 && length(name) <= MAX_NAME_LENGTH;
+  const nameOk = textLength(name) >= 1 && textLength(name) <= MAX_NAME_LENGTH;
   const submit = async () => {
     const stock = parseMinimumStock(minimumStock);
     if (stock === null) {

@@ -12,9 +12,9 @@ export function canEditStock(role: Role): boolean {
   return role === "owner" || role === "member";
 }
 
-// 商品マスタの管理(設定変更・画像)も owner / member。
+// 商品マスタの管理(設定変更・画像)は owner だけ(サーバの CanManageMaster と同じ)。
 export function canManageMaster(role: Role): boolean {
-  return canEditStock(role);
+  return isOwner(role);
 }
 
 export function roleLabel(role: Role): string {
