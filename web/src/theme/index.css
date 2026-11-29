@@ -30,7 +30,7 @@
   --radius-row: 18px;
   --radius-tile: 16px;
   --radius-band: 28px;
-  --radius-header: 40px;
+  --radius-header: 14px;
 
   --font-sans: "M PLUS Rounded 1c", system-ui, sans-serif;
 }
