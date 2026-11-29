@@ -27,7 +27,7 @@ func (h *Handler) ListProducts(ctx context.Context, req api.ListProductsRequestO
 	if err != nil {
 		return nil, err
 	}
-	vs, err := h.products.List(ctx, me.ID, dhousehold.ID(req.HouseholdId))
+	vs, err := h.products.List(ctx, me.ID, dhousehold.ID(req.HouseholdId), dproduct.StatusActive)
 	if err != nil {
 		return nil, err
 	}
