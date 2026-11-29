@@ -122,7 +122,7 @@ function ActivityRoutePage() {
   );
 }
 
-// ナビを出す画面(/ と /settings)の共通レイアウト。セッションが整うまでナビは出さない。
+// ナビを出す画面(/ と /shopping と /activity と /settings)の共通レイアウト。セッションが整うまでナビは出さない。
 function ShellLayout() {
   return (
     <SessionGate route="/">

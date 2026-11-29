@@ -34,7 +34,12 @@ function tea(quantity: number): Stock {
   };
 }
 
-function setup(opts: { mode: "replenish" | "consume"; quantity?: number; error?: ApiError }) {
+function setup(opts: {
+  mode: "replenish" | "consume";
+  quantity?: number;
+  error?: ApiError;
+  hideDate?: boolean;
+}) {
   const post = vi.fn().mockImplementation(async () => {
     if (opts.error !== undefined) {
       throw opts.error;
@@ -54,6 +59,7 @@ function setup(opts: { mode: "replenish" | "consume"; quantity?: number; error?:
           mode={opts.mode}
           stock={tea(opts.quantity ?? 5)}
           householdId="h1"
+          hideDate={opts.hideDate}
           onClose={onClose}
         />
       </AppContextProvider>
@@ -161,6 +167,23 @@ describe("MoveSheet", () => {
     await user.click(screen.getByRole("button", { name: "1個 補充" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(showNotice).toHaveBeenCalledWith("この商品はアーカイブされています");
+  });
+
+  it("hideDate では日付欄とチップを出さず、送信時刻を occurredAt にする", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date("2026-03-05T10:20:30.000Z"));
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const { post, onClose } = setup({ mode: "replenish", hideDate: true });
+      expect(screen.queryByLabelText("日付")).toBeNull();
+      expect(screen.queryByText("いつの出来事？")).toBeNull();
+      expect(screen.queryByText("昨日")).toBeNull();
+      await user.click(screen.getByRole("button", { name: "1個 補充" }));
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(post.mock.calls[0][1].body.occurredAt).toBe("2026-03-05T10:20:30.000Z");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("その他のエラーは閉じずに通知する", async () => {
