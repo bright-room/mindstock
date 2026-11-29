@@ -100,4 +100,19 @@ jobs:
           persist-credentials: false
 
       - name: Build image
-        run: docker build .
+        run: docker build -t mindstock:ci .
+
+      # `docker image inspect` のサイズは containerd ストアだと実態より大きく出るので、export した実サイズで測る。
+      # 上限はユーザ決定(設計書の目安は 50MB)。
+      - name: Image size budget
+        env:
+          BUDGET_BYTES: "55000000"
+        run: |
+          docker create --name size mindstock:ci >/dev/null
+          size=$(docker export size | wc -c)
+          docker rm size >/dev/null
+          echo "image size: ${size} bytes ($((size / 1000000))MB) / budget: ${BUDGET_BYTES} bytes ($((BUDGET_BYTES / 1000000))MB)"
+          if [ "${size}" -gt "${BUDGET_BYTES}" ]; then
+            echo "::error::イメージの実サイズ ${size} バイトが上限 ${BUDGET_BYTES} バイトを超えています"
+            exit 1
+          fi
