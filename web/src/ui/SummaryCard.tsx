@@ -10,7 +10,7 @@ type Props = {
 
 const body = "flex items-center gap-3 rounded-card bg-surface px-4 py-3.5 text-left text-ink";
 const tile =
-  "flex size-12 shrink-0 items-center justify-center rounded-[16px] bg-tint-strong text-2xl font-extrabold text-primary-ink";
+  "flex size-12 shrink-0 items-center justify-center rounded-tile bg-tint-strong text-2xl font-extrabold text-primary-ink";
 
 export function SummaryCard({ needCount, outCount, lowCount, wantCount, onClick }: Props) {
   if (needCount === 0) {

@@ -13,7 +13,7 @@ type Props = {
 };
 
 const boxClass =
-  "flex size-6 shrink-0 items-center justify-center rounded-[8px] border-2 border-ink-sub bg-surface";
+  "flex size-6 shrink-0 items-center justify-center rounded-xs border-2 border-ink-sub bg-surface";
 const checkedClass = "group-data-[state=checked]:border-primary group-data-[state=checked]:bg-primary";
 
 export function Checkbox({ checked, onCheckedChange, label, hideLabel = false, className }: Props) {
@@ -47,7 +47,7 @@ export function Checkbox({ checked, onCheckedChange, label, hideLabel = false, c
         id={id}
         checked={checked}
         onCheckedChange={(v) => onCheckedChange(v === true)}
-        className={`group flex shrink-0 rounded-[8px] ${focus}`}
+        className={`group flex shrink-0 rounded-xs ${focus}`}
       >
         <span className={`${boxClass} ${checkedClass}`}>{indicator}</span>
       </Radix.Root>
