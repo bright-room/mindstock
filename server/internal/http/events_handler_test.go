@@ -39,7 +39,7 @@ func openStream(t *testing.T, h householdEnv, path, token string) (*http.Respons
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { res.Body.Close() })
+	t.Cleanup(func() { _ = res.Body.Close() })
 	if res.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(res.Body)
 		t.Fatalf("status = %d (%s)", res.StatusCode, b)
