@@ -13,11 +13,15 @@ import {
   type RouterHistory,
 } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useHouseholds } from "../features/household/activeHousehold";
+import { NeedHouseholdPage } from "../features/household/NeedHouseholdPage";
 import { HomePlaceholder } from "../features/home/HomePlaceholder";
-import { OnboardingNamePage } from "../features/onboarding/OnboardingNamePage";
+import { OnboardingPage as OnboardingScreen } from "../features/onboarding/OnboardingPage";
+import { SettingsPage } from "../features/settings/SettingsPage";
 import { sessionView, useSession, type StartRoute } from "../features/session/useSession";
 import { WelcomePage } from "../features/welcome/WelcomePage";
 import { useApp } from "./AppProviders";
+import { NoticeHost } from "./NoticeHost";
 
 function Loading() {
   return (
@@ -41,12 +45,21 @@ function SessionError({ onRetry, retrying }: { onRetry: () => void; retrying: bo
 // セッションの状態に応じて、読み込み中・エラー・別画面への遷移・この画面(children)を出し分ける。
 function SessionGate({ route, children }: { route: StartRoute; children: ReactNode }) {
   const session = useSession();
-  const view = sessionView(session);
+  const households = useHouseholds();
+  const view = sessionView(session, households);
   switch (view.kind) {
     case "loading":
       return <Loading />;
     case "error":
-      return <SessionError onRetry={() => void session.refetch()} retrying={session.isFetching} />;
+      return (
+        <SessionError
+          onRetry={() => {
+            void session.refetch();
+            void households.refetch();
+          }}
+          retrying={session.isFetching || households.isFetching}
+        />
+      );
     case "route":
       return view.route === route ? children : <Navigate to={view.route} replace />;
   }
@@ -54,15 +67,9 @@ function SessionGate({ route, children }: { route: StartRoute; children: ReactNo
 
 function IndexPage() {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   return (
     <SessionGate route="/">
-      <HomePlaceholder
-        onSignedOut={() => {
-          queryClient.removeQueries({ queryKey: ["session"] });
-          void navigate({ to: "/welcome", replace: true });
-        }}
-      />
+      <HomePlaceholder onOpenSettings={() => void navigate({ to: "/settings" })} />
     </SessionGate>
   );
 }
@@ -71,7 +78,33 @@ function OnboardingPage() {
   const navigate = useNavigate();
   return (
     <SessionGate route="/onboarding">
-      <OnboardingNamePage onRegistered={() => void navigate({ to: "/", replace: true })} />
+      <OnboardingScreen onFinished={(to) => void navigate({ to, replace: true })} />
+    </SessionGate>
+  );
+}
+
+function SettingsRoutePage() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  return (
+    <SessionGate route="/">
+      <SettingsPage
+        onBack={() => void navigate({ to: "/" })}
+        onSignedOut={() => {
+          // 別のユーザが同じタブでサインインしても前のユーザのデータが見えないよう、全て破棄する
+          queryClient.clear();
+          void navigate({ to: "/welcome", replace: true });
+        }}
+      />
+    </SessionGate>
+  );
+}
+
+function NeedHouseholdRoutePage() {
+  const navigate = useNavigate();
+  return (
+    <SessionGate route="/need-household">
+      <NeedHouseholdPage onReady={() => void navigate({ to: "/", replace: true })} />
     </SessionGate>
   );
 }
@@ -91,7 +124,7 @@ function CallbackPage() {
     auth
       .handleCallback()
       .then(() => {
-        queryClient.removeQueries({ queryKey: ["session"] });
+        queryClient.clear();
         return navigate({ to: "/", replace: true });
       })
       .catch((error: unknown) => {
@@ -112,8 +145,21 @@ function CallbackPage() {
   return <Loading />;
 }
 
-const rootRoute = createRootRoute({ component: Outlet });
-const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: IndexPage });
+function RootLayout() {
+  return (
+    <>
+      <Outlet />
+      <NoticeHost />
+    </>
+  );
+}
+
+const rootRoute = createRootRoute({ component: RootLayout });
+const indexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/",
+  component: IndexPage,
+});
 const welcomeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/welcome",
@@ -130,7 +176,25 @@ const onboardingRoute = createRoute({
   component: OnboardingPage,
 });
 
-const routeTree = rootRoute.addChildren([indexRoute, welcomeRoute, callbackRoute, onboardingRoute]);
+const needHouseholdRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/need-household",
+  component: NeedHouseholdRoutePage,
+});
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/settings",
+  component: SettingsRoutePage,
+});
+
+const routeTree = rootRoute.addChildren([
+  indexRoute,
+  welcomeRoute,
+  callbackRoute,
+  onboardingRoute,
+  needHouseholdRoute,
+  settingsRoute,
+]);
 
 export function createAppRouter(history?: RouterHistory) {
   return createRouter({ routeTree, history });

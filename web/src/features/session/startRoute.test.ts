@@ -14,6 +14,16 @@ describe("startRoute", () => {
   it("登録済みなら /", () => {
     expect(startRoute({ authenticated: true, session: { status: "registered" } })).toBe("/");
   });
+  it("登録済みで世帯が 0 件なら /need-household", () => {
+    expect(
+      startRoute({ authenticated: true, session: { status: "registered" }, householdCount: 0 }),
+    ).toBe("/need-household");
+  });
+  it("登録済みで世帯が 1 件なら /", () => {
+    expect(
+      startRoute({ authenticated: true, session: { status: "registered" }, householdCount: 1 }),
+    ).toBe("/");
+  });
 });
 
 describe("sessionView", () => {

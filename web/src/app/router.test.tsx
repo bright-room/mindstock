@@ -20,8 +20,27 @@ function fakeAuth(overrides: Partial<Auth> = {}): Auth {
   };
 }
 
-function setup(path: string, get: ReturnType<typeof vi.fn>, auth: Auth = fakeAuth()) {
-  const api = { GET: get } as unknown as Api;
+const oneHousehold = {
+  households: [{ id: "h1", name: "わたしの家", myRole: "owner", members: [] }],
+};
+
+// パスごとに応答を返す GET。session / households は差し替えられる。
+function routedGet(session: unknown, households: unknown = oneHousehold) {
+  return vi.fn().mockImplementation(async (path: string) => {
+    if (path === "/api/households") {
+      return { data: households };
+    }
+    return { data: session };
+  });
+}
+
+function setup(
+  path: string,
+  get: ReturnType<typeof vi.fn>,
+  auth: Auth = fakeAuth(),
+  post: ReturnType<typeof vi.fn> = vi.fn(),
+) {
+  const api = { GET: get, POST: post } as unknown as Api;
   const queryClient = new QueryClient();
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
   render(
@@ -34,10 +53,8 @@ function setup(path: string, get: ReturnType<typeof vi.fn>, auth: Auth = fakeAut
 
 describe("起動分岐", () => {
   it("401 以外の失敗はウェルカム画面へ飛ばさずエラー画面を出し、再試行できる", async () => {
-    const get = vi
-      .fn()
-      .mockRejectedValueOnce(new ApiError(503, "internal", "unavailable"))
-      .mockResolvedValue({ data: { status: "registered" } });
+    const get = routedGet({ status: "registered" });
+    get.mockRejectedValueOnce(new ApiError(503, "internal", "unavailable"));
     const { router } = setup("/", get);
 
     expect(await screen.findByText("サーバーに接続できませんでした")).toBeTruthy();
@@ -45,8 +62,7 @@ describe("起動分岐", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "再試行" }));
 
-    expect(await screen.findByText("ホーム")).toBeTruthy();
-    expect(get).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText("わたしの家")).toBeTruthy();
   });
 
   it("ネットワーク失敗(ApiError 以外)もエラー画面になる", async () => {
@@ -58,17 +74,94 @@ describe("起動分岐", () => {
   });
 
   it("データがある状態での再取得失敗では現在の画面を表示し続ける", async () => {
-    const get = vi.fn().mockResolvedValueOnce({ data: { status: "registered" } });
+    const get = routedGet({ status: "registered" });
     const { router, queryClient } = setup("/", get);
-    expect(await screen.findByText("ホーム")).toBeTruthy();
+    expect(await screen.findByText("わたしの家")).toBeTruthy();
 
     get.mockRejectedValue(new ApiError(500, "internal", "boom"));
+    const calls = get.mock.calls.length;
     await act(() => queryClient.refetchQueries({ queryKey: ["session"] }));
 
-    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
-    expect(screen.getByText("ホーム")).toBeTruthy();
+    await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(calls));
+    expect(screen.getByText("わたしの家")).toBeTruthy();
     expect(screen.queryByText("サーバーに接続できませんでした")).toBeNull();
     expect(router.state.location.pathname).toBe("/");
+  });
+});
+
+describe("世帯の有無による分岐", () => {
+  it("世帯一覧の応答が空(data 無し)ならエラー画面で、世帯 0 件扱いにしない", async () => {
+    const get = vi.fn().mockImplementation(async (path: string) =>
+      path === "/api/households" ? { data: undefined } : { data: { status: "registered" } },
+    );
+    const { router } = setup("/", get);
+
+    expect(await screen.findByText("サーバーに接続できませんでした")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/");
+  });
+
+  it("登録済みで世帯が 0 件なら /need-household に遷移する", async () => {
+    const get = routedGet({ status: "registered" }, { households: [] });
+    const { router } = setup("/", get);
+
+    expect(await screen.findByText("まだ世帯がありません")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/need-household");
+  });
+
+  it("世帯が 1 件ならホームに世帯名が出る", async () => {
+    const get = routedGet({ status: "registered" });
+    const { router } = setup("/need-household", get);
+
+    expect(await screen.findByRole("heading", { name: "わたしの家" })).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/");
+  });
+});
+
+describe("サインアウト", () => {
+  it("世帯などのキャッシュを全て破棄する", async () => {
+    const get = routedGet({
+      status: "registered",
+      resident: { id: "r1", displayName: "たろう" },
+    });
+    const { router, queryClient } = setup("/settings", get);
+    expect(await screen.findByRole("heading", { name: "設定" })).toBeTruthy();
+    expect(queryClient.getQueryData(["households"])).toBeDefined();
+
+    await userEvent.click(screen.getByRole("button", { name: "ログアウト" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/welcome"));
+    expect(queryClient.getQueryData(["households"])).toBeUndefined();
+  });
+});
+
+describe("オンボーディング", () => {
+  it("世帯の作成に失敗しても /need-household へ遷移し、通知が画面に残る", async () => {
+    let registered = false;
+    const get = vi.fn().mockImplementation(async (path: string) => {
+      if (path === "/api/households") {
+        return { data: { households: [] } };
+      }
+      return { data: { status: registered ? "registered" : "unregistered" } };
+    });
+    const post = vi.fn().mockImplementation(async (path: string) => {
+      if (path === "/api/residents") {
+        registered = true;
+        return { data: { id: "r1", displayName: "たろう" } };
+      }
+      throw new ApiError(500, "internal", "boom");
+    });
+    const { router } = setup("/onboarding", get, fakeAuth(), post);
+
+    await userEvent.click(await screen.findByRole("button", { name: "はじめる" }));
+    await userEvent.type(screen.getByLabelText("表示名"), "たろう");
+    await userEvent.click(screen.getByRole("button", { name: "次へ" }));
+    await userEvent.type(screen.getByLabelText("世帯名"), "田中家");
+    await userEvent.click(screen.getByRole("button", { name: "確認する" }));
+    await userEvent.click(screen.getByRole("button", { name: "mindstock を始める" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/need-household"));
+    expect(await screen.findByText("まだ世帯がありません")).toBeTruthy();
+    expect(screen.getByText("世帯を作成できませんでした")).toBeTruthy();
   });
 });
 

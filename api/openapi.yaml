@@ -78,7 +78,315 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/households:
+    get:
+      operationId: listHouseholds
+      summary: 所属する世帯の一覧を返す
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 所属世帯の一覧
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HouseholdList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createHousehold
+      summary: 世帯を作成する(作成者がオーナー)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseholdNameRequest'
+      responses:
+        '201':
+          description: 作成された世帯
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Household'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/households/{householdId}:
+    patch:
+      operationId: renameHousehold
+      summary: 世帯名を変更する
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/HouseholdId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseholdNameRequest'
+      responses:
+        '200':
+          description: 更新後の世帯
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Household'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/households/{householdId}/leave:
+    post:
+      operationId: leaveHousehold
+      summary: 世帯から退出する
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/HouseholdId'
+      responses:
+        '204':
+          description: 退出した
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/households/{householdId}/members/{residentId}:
+    patch:
+      operationId: changeMemberRole
+      summary: メンバーの役割を変更する
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/HouseholdId'
+        - $ref: '#/components/parameters/ResidentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleRequest'
+      responses:
+        '200':
+          description: 更新後の世帯
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Household'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: removeMember
+      summary: メンバーを世帯から除外する
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/HouseholdId'
+        - $ref: '#/components/parameters/ResidentId'
+      responses:
+        '204':
+          description: 除外した
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/households/{householdId}/invitations:
+    get:
+      operationId: listInvitations
+      summary: 有効な招待の一覧を返す
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/HouseholdId'
+      responses:
+        '200':
+          description: 有効な招待の一覧
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationList'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: issueInvitation
+      summary: 招待を発行する
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/HouseholdId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleRequest'
+      responses:
+        '201':
+          description: 発行された招待
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/households/{householdId}/invitations/{code}:
+    delete:
+      operationId: revokeInvitation
+      summary: 招待を失効させる
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/HouseholdId'
+        - $ref: '#/components/parameters/InvitationCode'
+      responses:
+        '204':
+          description: 失効した
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/invitations/{code}:
+    get:
+      operationId: previewInvitation
+      summary: 招待コードから世帯名と役割を返す
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/InvitationCode'
+      responses:
+        '200':
+          description: 招待のプレビュー
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationPreview'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/invitations/{code}/join:
+    post:
+      operationId: joinHousehold
+      summary: 招待コードで世帯に参加する
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/InvitationCode'
+      responses:
+        '200':
+          description: 参加した世帯
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Household'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
+  parameters:
+    HouseholdId:
+      name: householdId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ResidentId:
+      name: residentId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    InvitationCode:
+      name: code
+      in: path
+      required: true
+      schema:
+        type: string
   securitySchemes:
     bearerAuth:
       type: http
@@ -109,6 +417,82 @@ components:
       properties:
         displayName:
           type: string
+    Role:
+      type: string
+      enum: [owner, member, viewer]
+    GrantableRole:
+      type: string
+      enum: [member, viewer]
+    Member:
+      type: object
+      required: [residentId, displayName, role]
+      properties:
+        residentId:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+    Household:
+      type: object
+      required: [id, name, myRole, members]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        myRole:
+          $ref: '#/components/schemas/Role'
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/Member'
+    HouseholdList:
+      type: object
+      required: [households]
+      properties:
+        households:
+          type: array
+          items:
+            $ref: '#/components/schemas/Household'
+    HouseholdNameRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+    RoleRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          $ref: '#/components/schemas/GrantableRole'
+    Invitation:
+      type: object
+      required: [code, role]
+      properties:
+        code:
+          type: string
+        role:
+          $ref: '#/components/schemas/GrantableRole'
+    InvitationList:
+      type: object
+      required: [invitations]
+      properties:
+        invitations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Invitation'
+    InvitationPreview:
+      type: object
+      required: [householdName, role]
+      properties:
+        householdName:
+          type: string
+        role:
+          $ref: '#/components/schemas/GrantableRole'
     Error:
       type: object
       required: [code, message]
@@ -140,6 +524,12 @@ components:
             $ref: '#/components/schemas/Error'
     Forbidden:
       description: 権限がない(未登録など)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: 対象が存在しない、または所属していない
       content:
         application/json:
           schema:

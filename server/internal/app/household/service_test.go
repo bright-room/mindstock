@@ -1,0 +1,243 @@
+package household
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/bright-room/mindstock/server/internal/app/household/householdtest"
+	"github.com/bright-room/mindstock/server/internal/domain"
+	dhousehold "github.com/bright-room/mindstock/server/internal/domain/household"
+	dresident "github.com/bright-room/mindstock/server/internal/domain/resident"
+)
+
+type passTxRunner struct{}
+
+func (passTxRunner) InTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	return fn(ctx)
+}
+
+type env struct {
+	svc         *Service
+	households  *householdtest.Households
+	invitations *householdtest.Invitations
+}
+
+func newEnv() env {
+	hs, is := householdtest.NewHouseholds(), householdtest.NewInvitations()
+	return env{svc: NewService(hs, is, passTxRunner{}), households: hs, invitations: is}
+}
+
+func newResident(t *testing.T, sub string) dresident.Resident {
+	t.Helper()
+	s, err := dresident.NewAuthSubject(sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := dresident.NewDisplayName(sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dresident.Register(s, n)
+}
+
+func name(t *testing.T, raw string) dhousehold.Name {
+	t.Helper()
+	n, err := dhousehold.NewName(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func (e env) create(t *testing.T, owner dresident.Resident) dhousehold.Household {
+	t.Helper()
+	h, err := e.svc.Create(context.Background(), owner, name(t, "我が家"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func (e env) issue(t *testing.T, owner dresident.Resident, h dhousehold.Household, role dhousehold.Role) dhousehold.Invitation {
+	t.Helper()
+	inv, err := e.svc.IssueInvitation(context.Background(), owner.ID, h.ID, role)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return inv
+}
+
+func TestCreate_ListedForOwner(t *testing.T) {
+	e := newEnv()
+	owner, other := newResident(t, "owner"), newResident(t, "other")
+	h := e.create(t, owner)
+
+	got, err := e.svc.List(context.Background(), owner.ID)
+	if err != nil || len(got) != 1 || got[0].ID != h.ID {
+		t.Fatalf("owner list = %v, %v", got, err)
+	}
+	got, err = e.svc.List(context.Background(), other.ID)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("other list = %v, %v", got, err)
+	}
+}
+
+func TestRename_NonMemberNotFound_MemberForbidden(t *testing.T) {
+	e := newEnv()
+	ctx := context.Background()
+	owner, member, stranger := newResident(t, "owner"), newResident(t, "member"), newResident(t, "stranger")
+	h := e.create(t, owner)
+	inv := e.issue(t, owner, h, dhousehold.RoleMember)
+	if _, err := e.svc.Join(ctx, member, inv.Code); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := e.svc.Rename(ctx, stranger.ID, h.ID, name(t, "x")); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("non-member err = %v, want ErrNotFound", err)
+	}
+	if _, err := e.svc.Rename(ctx, member.ID, h.ID, name(t, "x")); !errors.Is(err, domain.ErrForbidden) {
+		t.Errorf("member err = %v, want ErrForbidden", err)
+	}
+	got, err := e.svc.Rename(ctx, owner.ID, h.ID, name(t, "新名"))
+	if err != nil || got.Name.String() != "新名" {
+		t.Errorf("owner rename = %v, %v", got, err)
+	}
+}
+
+func TestLeave_OwnerConflict(t *testing.T) {
+	e := newEnv()
+	ctx := context.Background()
+	owner := newResident(t, "owner")
+	h := e.create(t, owner)
+
+	if err := e.svc.Leave(ctx, owner.ID, h.ID); !errors.Is(err, domain.ErrConflict) {
+		t.Fatalf("err = %v, want ErrConflict", err)
+	}
+	got, err := e.households.FindByID(ctx, h.ID)
+	if err != nil || len(got.Members) != 1 {
+		t.Errorf("members = %v, %v", got.Members, err)
+	}
+}
+
+func TestIssueInvitation_RetriesOnCollision(t *testing.T) {
+	e := newEnv()
+	owner := newResident(t, "owner")
+	h := e.create(t, owner)
+
+	e.invitations.CollideNext(2)
+	if _, err := e.svc.IssueInvitation(context.Background(), owner.ID, h.ID, dhousehold.RoleViewer); err != nil {
+		t.Fatalf("2 collisions: %v", err)
+	}
+	if e.invitations.Len() != 1 {
+		t.Errorf("stored = %d, want 1", e.invitations.Len())
+	}
+
+	e2 := newEnv()
+	h2 := e2.create(t, owner)
+	e2.invitations.CollideNext(3)
+	_, err := e2.svc.IssueInvitation(context.Background(), owner.ID, h2.ID, dhousehold.RoleViewer)
+	if err == nil || errors.Is(err, domain.ErrConflict) || errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("3 collisions err = %v, want internal error", err)
+	}
+	if e2.invitations.Len() != 0 {
+		t.Errorf("stored = %d, want 0", e2.invitations.Len())
+	}
+}
+
+func TestPreviewInvitation(t *testing.T) {
+	e := newEnv()
+	ctx := context.Background()
+	owner := newResident(t, "owner")
+	h := e.create(t, owner)
+	inv := e.issue(t, owner, h, dhousehold.RoleViewer)
+
+	p, err := e.svc.PreviewInvitation(ctx, inv.Code)
+	if err != nil || p.HouseholdName != h.Name || p.Role != dhousehold.RoleViewer {
+		t.Fatalf("preview = %v, %v", p, err)
+	}
+
+	if err := e.svc.RevokeInvitation(ctx, owner.ID, h.ID, inv.Code); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.PreviewInvitation(ctx, inv.Code); !errors.Is(err, domain.ErrConflict) {
+		t.Errorf("revoked err = %v, want ErrConflict", err)
+	}
+
+	unknown, _ := dhousehold.NewCode("ZZZZZZ")
+	if _, err := e.svc.PreviewInvitation(ctx, unknown); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("unknown err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestJoin(t *testing.T) {
+	e := newEnv()
+	ctx := context.Background()
+	owner, guest := newResident(t, "owner"), newResident(t, "guest")
+	h := e.create(t, owner)
+	inv := e.issue(t, owner, h, dhousehold.RoleViewer)
+
+	joined, err := e.svc.Join(ctx, guest, inv.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if role, err := joined.RoleOf(guest.ID); err != nil || role != dhousehold.RoleViewer {
+		t.Errorf("role = %v, %v", role, err)
+	}
+
+	// 既存メンバー(オーナー自身)の再参加は役割を変えない。
+	again, err := e.svc.Join(ctx, owner, inv.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if role, _ := again.RoleOf(owner.ID); !role.IsOwner() || len(again.Members) != 2 {
+		t.Errorf("rejoin: role = %v, members = %d", role, len(again.Members))
+	}
+
+	// 失効済みはメンバーが増えない。
+	late := newResident(t, "late")
+	if err := e.svc.RevokeInvitation(ctx, owner.ID, h.ID, inv.Code); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Join(ctx, late, inv.Code); !errors.Is(err, domain.ErrConflict) {
+		t.Errorf("revoked err = %v, want ErrConflict", err)
+	}
+	got, _ := e.households.FindByID(ctx, h.ID)
+	if len(got.Members) != 2 {
+		t.Errorf("members = %d, want 2", len(got.Members))
+	}
+}
+
+func TestRevokeInvitation_OtherHousehold(t *testing.T) {
+	e := newEnv()
+	ctx := context.Background()
+	ownerX, ownerY := newResident(t, "ownerx"), newResident(t, "ownery")
+	hx, hy := e.create(t, ownerX), e.create(t, ownerY)
+	invY := e.issue(t, ownerY, hy, dhousehold.RoleMember)
+
+	if err := e.svc.RevokeInvitation(ctx, ownerX.ID, hx.ID, invY.Code); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("err = %v, want ErrNotFound", err)
+	}
+	if _, err := e.svc.PreviewInvitation(ctx, invY.Code); err != nil {
+		t.Errorf("invitation of Y must stay usable: %v", err)
+	}
+}
+
+func TestListInvitations_MemberForbidden(t *testing.T) {
+	e := newEnv()
+	ctx := context.Background()
+	owner, member := newResident(t, "owner"), newResident(t, "member")
+	h := e.create(t, owner)
+	inv := e.issue(t, owner, h, dhousehold.RoleMember)
+	if _, err := e.svc.Join(ctx, member, inv.Code); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := e.svc.ListInvitations(ctx, member.ID, h.ID); !errors.Is(err, domain.ErrForbidden) {
+		t.Errorf("member err = %v, want ErrForbidden", err)
+	}
+	got, err := e.svc.ListInvitations(ctx, owner.ID, h.ID)
+	if err != nil || len(got) != 1 {
+		t.Errorf("owner list = %v, %v", got, err)
+	}
+}

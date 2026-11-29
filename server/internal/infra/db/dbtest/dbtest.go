@@ -3,6 +3,9 @@ package dbtest
 
 import (
 	"context"
+	"fmt"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/testcontainers/testcontainers-go"
@@ -12,9 +15,15 @@ import (
 	"github.com/bright-room/mindstock/server/internal/infra/db"
 )
 
-// New は postgres:18-alpine を起動し、AutoMigrate 済みの DB を返す。コンテナは t.Cleanup で破棄する。
-func New(t *testing.T) *gorm.DB {
-	t.Helper()
+var (
+	once    sync.Once
+	shared  *gorm.DB
+	initErr error
+)
+
+// start は postgres:18-alpine を起動し、AutoMigrate 済みの DB を shared に入れる。
+// コンテナはテストバイナリが終了するまで残り、testcontainers の Ryuk が回収する。
+func start() error {
 	ctx := context.Background()
 	ctr, err := tcpostgres.Run(ctx, "postgres:18-alpine",
 		tcpostgres.WithDatabase("mindstock"),
@@ -23,25 +32,44 @@ func New(t *testing.T) *gorm.DB {
 		tcpostgres.BasicWaitStrategies(),
 	)
 	if err != nil {
-		t.Fatalf("start postgres container: %v", err)
+		return fmt.Errorf("start postgres container: %w", err)
 	}
-	t.Cleanup(func() {
-		if err := testcontainers.TerminateContainer(ctr); err != nil {
-			t.Logf("terminate postgres container: %v", err)
-		}
-	})
 	dsn, err := ctr.ConnectionString(ctx, "sslmode=disable")
 	if err != nil {
-		t.Fatalf("connection string: %v", err)
+		_ = testcontainers.TerminateContainer(ctr)
+		return fmt.Errorf("connection string: %w", err)
 	}
 	gdb, err := db.Open(dsn)
 	if err != nil {
-		t.Fatalf("open db: %v", err)
+		_ = testcontainers.TerminateContainer(ctr)
+		return fmt.Errorf("open db: %w", err)
 	}
-	t.Cleanup(func() {
-		if sqlDB, err := gdb.DB(); err == nil {
-			_ = sqlDB.Close()
-		}
-	})
-	return gdb
+	shared = gdb
+	return nil
+}
+
+// New はテストバイナリで共有する DB を返す。コンテナは最初の呼び出しで 1 度だけ起動し、
+// 呼び出すたびに全テーブルを TRUNCATE して空の状態にする。
+// 同じ DB を使い回すため t.Parallel() との併用は不可。
+func New(t *testing.T) *gorm.DB {
+	t.Helper()
+	once.Do(func() { initErr = start() })
+	if initErr != nil {
+		t.Fatalf("dbtest: %v", initErr)
+	}
+	tables, err := shared.Migrator().GetTables()
+	if err != nil {
+		t.Fatalf("list tables: %v", err)
+	}
+	if len(tables) == 0 {
+		return shared
+	}
+	quoted := make([]string, len(tables))
+	for i, name := range tables {
+		quoted[i] = `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
+	}
+	if err := shared.Exec("TRUNCATE " + strings.Join(quoted, ", ") + " RESTART IDENTITY CASCADE").Error; err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	return shared
 }

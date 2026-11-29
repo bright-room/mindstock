@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	apphousehold "github.com/bright-room/mindstock/server/internal/app/household"
 	appresident "github.com/bright-room/mindstock/server/internal/app/resident"
 	"github.com/bright-room/mindstock/server/internal/config"
 	httpapi "github.com/bright-room/mindstock/server/internal/http"
@@ -50,8 +51,9 @@ func run() error {
 	}
 
 	residents := appresident.NewService(db.NewResidentRepository(gdb), db.Tx{DB: gdb})
+	households := apphousehold.NewService(db.NewHouseholdRepository(gdb), db.NewInvitationRepository(gdb), db.Tx{DB: gdb})
 	router := httpapi.NewRouter(httpapi.RouterDeps{
-		API:  httpapi.NewHandler(residents),
+		API:  httpapi.NewHandler(residents, households),
 		Auth: httpapi.Authenticate(verifier, residents),
 		SPA:  web.FS(),
 		PublicConfig: httpapi.PublicConfig{

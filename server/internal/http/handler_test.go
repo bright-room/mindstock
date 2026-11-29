@@ -12,6 +12,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	apphousehold "github.com/bright-room/mindstock/server/internal/app/household"
+	"github.com/bright-room/mindstock/server/internal/app/household/householdtest"
 	appresident "github.com/bright-room/mindstock/server/internal/app/resident"
 	"github.com/bright-room/mindstock/server/internal/domain"
 	dresident "github.com/bright-room/mindstock/server/internal/domain/resident"
@@ -80,10 +82,19 @@ func (fakeVerifier) Verify(_ context.Context, raw string) (dresident.AuthSubject
 
 // newEngine は本番と同じ NewRouter で組み立てる(ContextWithFallback などの設定も含めて検証するため)。
 func newEngine(repo *fakeRepo) *gin.Engine {
+	return newEngineWith(repo, newHouseholdService())
+}
+
+func newHouseholdService() *apphousehold.Service {
+	return apphousehold.NewService(householdtest.NewHouseholds(), householdtest.NewInvitations(), passTx{})
+}
+
+// newEngineWith は世帯サービスをテスト側から操作したいとき(メンバーの直接追加など)に使う。
+func newEngineWith(repo *fakeRepo, hsvc *apphousehold.Service) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	svc := appresident.NewService(repo, passTx{})
 	return NewRouter(RouterDeps{
-		API:  NewHandler(svc),
+		API:  NewHandler(svc, hsvc),
 		Auth: Authenticate(fakeVerifier{}, svc),
 		SPA:  fstest.MapFS{},
 	})

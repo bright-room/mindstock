@@ -18,7 +18,7 @@ func Open(dsn string) (*gorm.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
-	if err := gdb.AutoMigrate(&residentRow{}); err != nil {
+	if err := gdb.AutoMigrate(&residentRow{}, &householdRow{}, &householdMemberRow{}, &invitationRow{}); err != nil {
 		return nil, fmt.Errorf("auto migrate: %w", err)
 	}
 	return gdb, nil
@@ -40,7 +40,11 @@ type txKey struct{}
 // Tx は app.TxRunner の実装。トランザクションを ctx に載せ、Repository が conn 経由で拾う。
 type Tx struct{ DB *gorm.DB }
 
+// InTx は ctx にトランザクションが載っていれば新しく開かず、それに参加して fn を呼ぶ。
 func (t Tx) InTx(ctx context.Context, fn func(context.Context) error) error {
+	if _, ok := ctx.Value(txKey{}).(*gorm.DB); ok {
+		return fn(ctx)
+	}
 	return t.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return fn(context.WithValue(ctx, txKey{}, tx))
 	})

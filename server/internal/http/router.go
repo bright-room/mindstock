@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"fmt"
 	"io/fs"
 	"net/http"
 	"path"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/bright-room/mindstock/server/internal/domain"
 	"github.com/bright-room/mindstock/server/internal/http/api"
 )
 
@@ -42,7 +44,12 @@ func NewRouter(d RouterDeps) *gin.Engine {
 		c.JSON(http.StatusOK, d.PublicConfig)
 	})
 
-	api.RegisterHandlers(r.Group("", d.Auth), d.API)
+	api.RegisterHandlersWithOptions(r.Group("", d.Auth), d.API, api.GinServerOptions{
+		// パスパラメータの形式不正などをエラーレスポンスの形式に揃える。
+		ErrorHandler: func(c *gin.Context, err error, _ int) {
+			WriteError(c, fmt.Errorf("%w: %v", domain.ErrValidation, err))
+		},
+	})
 
 	r.NoRoute(func(c *gin.Context) {
 		if strings.HasPrefix(c.Request.URL.Path, "/api/") || c.Request.URL.Path == "/api" {
