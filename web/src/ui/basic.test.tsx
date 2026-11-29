@@ -1,0 +1,48 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { Button } from "./Button";
+import { IconButton } from "./IconButton";
+import { Spinner } from "./Spinner";
+import { StatusChip } from "./StatusChip";
+import { Thumbnail } from "./Thumbnail";
+
+afterEach(cleanup);
+
+describe("基本部品", () => {
+  it("Button の loading は disabled + aria-busy + progressbar", () => {
+    render(<Button loading>保存</Button>);
+    const button = screen.getByRole("button") as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    expect(screen.getByRole("progressbar")).toBeTruthy();
+  });
+
+  it("Button の既定 type は button", () => {
+    render(<Button>保存</Button>);
+    expect(screen.getByRole("button").getAttribute("type")).toBe("button");
+  });
+
+  it("IconButton は label で見つかる", () => {
+    render(<IconButton label="お知らせ">x</IconButton>);
+    expect(screen.getByRole("button", { name: "お知らせ" })).toBeTruthy();
+  });
+
+  it("Spinner は既定ラベルを持つ", () => {
+    render(<Spinner />);
+    expect(screen.getByRole("progressbar", { name: "読み込み中" })).toBeTruthy();
+  });
+
+  it("StatusChip は状態の文言を表示する", () => {
+    render(<StatusChip status="low" />);
+    expect(screen.getByText("そろそろ")).toBeTruthy();
+  });
+
+  it("Thumbnail は画像があれば img、無ければ頭文字", () => {
+    const { unmount } = render(<Thumbnail name="牛乳" imageUrl="/m.png" />);
+    expect(screen.getByRole("img", { name: "牛乳の画像" })).toBeTruthy();
+    unmount();
+    render(<Thumbnail name="牛乳" />);
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.getByText("牛")).toBeTruthy();
+  });
+});
