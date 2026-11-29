@@ -7,7 +7,7 @@ import TextField from "@mui/material/TextField";
 import { useState } from "react";
 import { ApiError } from "../../api/client";
 import { showNotice } from "../../app/notice";
-import { QuantityStepper } from "./QuantityStepper";
+import { QuantityStepper } from "../../ui/QuantityStepper";
 import { useCorrect, useInvalidateStock, type Movement } from "./useStocks";
 
 type Props = {

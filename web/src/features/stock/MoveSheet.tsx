@@ -14,7 +14,7 @@ import {
   toInputValue,
   type LocalDate,
 } from "./occurredAt";
-import { QuantityStepper } from "./QuantityStepper";
+import { QuantityStepper } from "../../ui/QuantityStepper";
 import type { Stock } from "./stockLabels";
 import { useConsume, useInvalidateStock, useReplenish } from "./useStocks";
 
