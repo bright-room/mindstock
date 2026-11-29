@@ -18,7 +18,8 @@ const variants = {
 
 const sizes = {
   md: "h-11 px-5 text-base",
-  sm: "h-9 px-4 text-sm",
+  // 見た目は 36px のまま、押せる領域だけ上下に 4px 広げて 44px にする
+  sm: "relative h-9 px-4 text-sm after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']",
 };
 
 export function Button({

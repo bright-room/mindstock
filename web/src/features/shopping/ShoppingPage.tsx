@@ -64,20 +64,19 @@ export function ShoppingPage({ householdId, onOpenProduct }: Props) {
           label={stock.product.name}
           checked={isChecked}
           onCheckedChange={() => setChecked((prev) => ({ ...prev, [id]: !isChecked }))}
-          className="min-h-0"
         />
         <div className="flex min-w-0 flex-1 flex-col items-start">
           <button
             type="button"
             onClick={() => onOpenProduct(id)}
-            className="rounded-sm text-left text-base font-bold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink"
+            className="min-h-11 rounded-sm text-left text-base font-bold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink"
           >
             {stock.product.name}
           </button>
           <div className="flex flex-wrap items-center gap-x-2 text-[13px] text-ink-sub">
             {isManual ? (
               <>
-                <span className="rounded-full bg-tint px-2 py-0.5 text-[11px] font-bold text-ink">
+                <span className="whitespace-nowrap rounded-full bg-tint px-2 py-0.5 text-[11px] font-bold text-ink">
                   自分で追加
                 </span>
                 <span>{`在庫 ${stock.quantity}${stock.product.unit}`}</span>
@@ -116,7 +115,7 @@ export function ShoppingPage({ householdId, onOpenProduct }: Props) {
           <button
             type="button"
             onClick={() => setAdding(true)}
-            className="flex w-full flex-col items-start rounded-row border-2 border-dashed border-line px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink"
+            className="flex w-full flex-col items-start rounded-row border-2 border-dashed border-primary px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink"
           >
             <span className="text-base font-bold text-ink">在庫から探して追加</span>
             <span className="text-[13px] text-ink-sub">在庫はあるけど買い足したい商品を選ぶ</span>

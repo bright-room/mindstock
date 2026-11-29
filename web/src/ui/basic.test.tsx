@@ -17,6 +17,12 @@ describe("基本部品", () => {
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
 
+  it("sm の Button は押せる領域を広げるクラスを持つ", () => {
+    render(<Button size="sm">補充</Button>);
+    const cls = screen.getByRole("button", { name: "補充" }).className;
+    expect(cls).toContain("after:-inset-y-1");
+  });
+
   it("Button の既定 type は button", () => {
     render(<Button>保存</Button>);
     expect(screen.getByRole("button").getAttribute("type")).toBe("button");
