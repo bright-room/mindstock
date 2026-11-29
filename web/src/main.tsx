@@ -17,7 +17,9 @@ import { loadConfig } from "./config";
 async function bootstrap() {
   const cfg = await loadConfig();
   const auth = createAuth(cfg);
-  const queryClient = new QueryClient();
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { refetchOnWindowFocus: false } },
+  });
   const router = createAppRouter();
   const onUnauthorized = () => {
     queryClient.removeQueries({ queryKey: ["session"] });
