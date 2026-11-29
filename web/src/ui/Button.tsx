@@ -7,6 +7,8 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
   size?: "md" | "sm";
   loading?: boolean;
   icon?: ReactNode;
+  // 帯(bg-band)の上に置くとき true。フォーカスリングを白にする
+  onBand?: boolean;
 };
 
 const variants = {
@@ -27,6 +29,7 @@ export function Button({
   size = "md",
   loading = false,
   icon,
+  onBand = false,
   type = "button",
   className,
   disabled,
@@ -40,7 +43,8 @@ export function Button({
       disabled={disabled || loading}
       aria-busy={loading ? "true" : undefined}
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-full font-bold disabled:opacity-[0.45] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink",
+        "inline-flex items-center justify-center gap-2 rounded-full font-bold disabled:opacity-[0.45] focus-visible:outline-2 focus-visible:outline-offset-2",
+        onBand ? "focus-visible:outline-white" : "focus-visible:outline-primary-ink",
         variants[variant],
         sizes[size],
         className,

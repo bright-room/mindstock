@@ -20,7 +20,7 @@ export function PageHeader({ title, onBack, household, actions, children }: Prop
               <IconButton tone="onBand" label="戻る" onClick={onBack}>
                 <ChevronLeft size={22} aria-hidden="true" />
               </IconButton>
-              {actions !== undefined && <div className="flex shrink-0 gap-2">{actions}</div>}
+              {actions !== undefined && <div className="flex shrink-0 gap-2 [&_:focus-visible]:outline-white">{actions}</div>}
             </div>
             <h1 className="m-0 line-clamp-2 text-[26px] font-extrabold">{title}</h1>
           </header>
@@ -41,7 +41,7 @@ export function PageHeader({ title, onBack, household, actions, children }: Prop
               <h1 className="m-0 text-[30px] font-extrabold">{title}</h1>
             </div>
           </div>
-          {actions !== undefined && <div className="flex shrink-0 gap-2">{actions}</div>}
+          {actions !== undefined && <div className="flex shrink-0 gap-2 [&_:focus-visible]:outline-white">{actions}</div>}
         </header>
         )}
         {children}

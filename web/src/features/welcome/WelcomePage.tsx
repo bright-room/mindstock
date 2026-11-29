@@ -8,7 +8,7 @@ export function WelcomePage() {
       <h1 className="m-0 text-[34px] font-extrabold">mindstock</h1>
       <Button
         variant="secondary"
-        className="focus-visible:outline-white!"
+        onBand
         onClick={() => void auth.signIn()}
       >
         サインイン

@@ -23,6 +23,32 @@ describe("基本部品", () => {
     expect(cls).toContain("after:-inset-y-1");
   });
 
+  it("Button の onBand は白いフォーカスリング、既定は primary-ink", () => {
+    render(
+      <>
+        <Button onBand>帯の上</Button>
+        <Button>通常</Button>
+      </>,
+    );
+    expect(screen.getByRole("button", { name: "帯の上" }).className).toContain(
+      "focus-visible:outline-white",
+    );
+    expect(screen.getByRole("button", { name: "通常" }).className).toContain(
+      "focus-visible:outline-primary-ink",
+    );
+  });
+
+  it("IconButton の inverse も白いフォーカスリング", () => {
+    render(
+      <IconButton label="追加" tone="inverse">
+        x
+      </IconButton>,
+    );
+    expect(screen.getByRole("button", { name: "追加" }).className).toContain(
+      "focus-visible:outline-white",
+    );
+  });
+
   it("Button の既定 type は button", () => {
     render(<Button>保存</Button>);
     expect(screen.getByRole("button").getAttribute("type")).toBe("button");

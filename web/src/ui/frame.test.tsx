@@ -20,6 +20,12 @@ describe("PageHeader", () => {
     expect(onBack).toHaveBeenCalledOnce();
   });
 
+  it("actions の中は白いフォーカスリングに強制される", () => {
+    render(<PageHeader title="在庫" actions={<button type="button">追加</button>} />);
+    const wrapper = screen.getByRole("button", { name: "追加" }).parentElement;
+    expect(wrapper?.className).toContain("[&_:focus-visible]:outline-white");
+  });
+
   it("onBack が無ければ「戻る」は出ない", () => {
     render(<PageHeader title="在庫" />);
     expect(screen.queryByRole("button", { name: "戻る" })).toBeNull();
