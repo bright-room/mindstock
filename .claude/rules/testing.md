@@ -1,108 +1,69 @@
 ---
 paths:
-  - "**/*Test.kt"
+  - "server/**/*_test.go"
+  - "web/**/*.test.{ts,tsx}"
 ---
 
 # Testing
 
-mindstock のテスト方針。**意味のあるテストだけを書く**。テストの無いクラスがあってよい。
+mindstock のテスト方針。**意味のあるテストだけを書く**。テストの無い型・関数があってよい。
 
 ## Rule
 
-### テストスタック
+### 書くべきテスト
 
-- KMP commonTest: `kotlin.test.@Test` + Kotest assertions(`io.kotest.matchers.*` / `io.kotest.assertions.throwables.shouldThrow`)。**Kotest の FunSpec は commonTest 不可**。
-- backend JVM (jvmTest / src/test): Kotest FunSpec 可。
-
-### 書くべきテスト(意味がある)
-
-- **VO の値域バリデーション**: `init { require(...) }` の異常系・境界(空文字 → IAE、最大長超過 → IAE 等)
+- **値オブジェクトの検証**: 異常系と境界(空文字・最大長超過・負数・JAN のチェックディジット不一致 → `domain.ErrValidation`)。
 - **ビジネスロジック**:
-  - 判定(区分の `judge` / `of`、`OwnerChangeability.on` 等)
-  - 計算(`netQuantity` の畳み込み等)
-  - 抽出/絞り込み(`owner()` / `roleOf()` / `needsReplenishment()` / `ShoppingList.autoItems()` 等)
-  - 状態遷移の規則(`revoke()` 後に `usable()` が false 等)
-  - 前提崩れの専用例外(最後の世帯主除外 → `LastOwnerException`、非 OWNER 操作 → `OwnerRequiredException` 等)
-- **入力正規化**: trim 等が効くこと
+  - 判定(`Stock.Status`、`JudgeNeed`、`Role.CanEditStock` 等)
+  - 計算(`Movements.NetQuantity`、`ConsumptionRatePerDay`、`Stock.Forecast`)
+  - 状態遷移の規則(在庫が 0 でないとアーカイブできない、失効した招待では参加できない 等)
+  - 前提崩れのエラー(在庫不足 → `domain.ErrConflict`、権限不足 → `domain.ErrForbidden`、非メンバー → `domain.ErrNotFound`)
+- **入力の正規化**: trim・大文字化などが効くこと。
+- **層の境界の約束**: 不在が `ErrNotFound` に、一意制約違反が `ErrConflict` に包まれること(infra)、エラーが正しいステータスと `code` になること(http)、コミット後にだけイベントが出ること(app)。
 
-### 書かないテスト(意味がない)
+### 書かないテスト
 
-- コンストラクタ / data class が「値を保持するだけ」かの検証
-- `equals` / `hashCode` / `toString` / `copy` など、コンパイラ/言語が生成・保証するボイラープレートの検証
-- 単に値を返すだけのアクセサ(`fun id() = id`、`fun usable() = validity == 有効` 単体 等)
-- 「ただ生成するだけ」のファクトリの戻り値検証(`create() = XxxId(Uuid.generateV7())` 等)
+- struct が値を保持するだけかの検証、フィールドを返すだけのアクセサ。
+- 言語やライブラリが保証する動き(ゼロ値、コピー、生成コードの中身)。
+- ただ生成するだけの関数の戻り値(`NewID` が ID を返す 等)。
 
-### 判断基準
+判断基準は **「この関数が壊れたら業務として困るか」**。困る(検証・判定・計算・遷移・前提崩れ)なら書き、困らない(保持・転送・自動生成)なら書かない。
 
-**「この関数が壊れたらビジネス的に困るか?」** で判断する。困る(値域・判定・計算・抽出・遷移・前提崩れ)なら書く。困らない(保持・転送・自動生成)なら書かない。ロジックを持たない VO/集約はテスト無しでよく、コンパイルが通ることで足りる。
+### Go(`server/`)
 
-### 統合テスト(外部システム依存)
+- 標準の `testing` で書き、エラーは `errors.Is(err, domain.ErrConflict)` で確かめる。アサーションライブラリは入れていない。
+- domain: 外部依存なしの単体テスト。
+- app(Service): `app/<ctx>/<ctx>test`(`householdtest` / `producttest` / `stocktest`)のインメモリのフェイクと、イベントを記録する `apptest.Recorder` で組む。手順・権限・エラーの素通し・イベント発行を確かめる(業務規則そのものは domain のテストが担う)。
+- 行ロックや同時実行など実 DB でしか確かめられない振る舞いは、実 Postgres で確かめる(`app/stock/service_pg_test.go`)。
+- infra/db: `dbtest.New(t)`(`infra/db/dbtest`)が testcontainers で Postgres を起動し、呼ぶたびに全テーブルを空にする。同じ DB を使い回すので `t.Parallel()` と併用しない。
+- infra/storage: `s3_test.go` が testcontainers で Garage を起動して S3 実装を確かめる。
+- http: `net/http/httptest` とフェイクの Service 依存で、ステータス・`code`・レスポンス形を確かめる。ロジックの無い委譲だけの handler には個別のテストを書かない。
+- テストの実行には Docker が要る(testcontainers)。
 
-- DB / Garage(S3)等の外部依存を伴うテストは **`@Tags("integration")`**(Kotest)をクラスに付け、`io.kotest.core.spec.style.FunSpec` で書く(backend JVM のみ。commonTest 不可)。
-- 実行: `./gradlew :backend:core:integrationTest`(Gradle の name-matching で `./gradlew integrationTest` でも各モジュールの同名タスクが起動する。`:backend:api:integrationTest` は現状 `@Tags("integration")` テスト 0 件で空実行)。通常の `./gradlew test` は `kotest.tags.exclude = "integration,manual"` で integration を除外するため、DB/Garage なしでも green。
-- Garage 連携テストは `STORAGE_ENDPOINT` / `STORAGE_BUCKET` / `STORAGE_ACCESS_KEY` / `STORAGE_SECRET_KEY` を環境変数から読む(`integrationTest` タスクが app と同じ env を test JVM へ転送)。既存例: `ProductImageTransferTest`(`@Tags("integration")` + `FunSpec`)。
-- DataSource(DB)層の統合テストは現状ゼロ。フェーズ 3-1 で Hydration round-trip テストとして追加予定(その際に DB 接続用の env / testcontainers 構成も本節へ追記する)。
+### web(`web/`)
 
-### Scenario / Service / Controller のテスト方針
+- Vitest(jsdom)+ Testing Library(`@testing-library/react` / `@testing-library/user-event`)。テストはファイルの隣に `*.test.ts(x)` で置く。
+- 画面は `AppContextProvider` に偽の `Api` を渡して描き、利用者の操作(クリック・入力)と表示で確かめる。実装の内部(state・hook の呼び出し回数)を確かめない。
+- 純粋な補助関数(`grouping.ts`、`alerts.ts`、`shopping.ts` 等)は関数単位で確かめる。
 
-- **Service / Scenario**: `FunSpec` + mockk で Repository をスタブし、(a) 主要ハッピーパス、(b) 非メンバー操作等の例外伝播を検証する。ビジネスロジック自体は domain テストが担うので、Service テストは orchestration(呼ぶ順・例外の素通し)に絞る。
-- **Controller**: Controller にロジック(ガード分岐・例外翻訳)が**なければテスト不要**。薄い委譲だけの Controller にテストを書かない(委譲テストは保守コストだけ増やす)。ガードや分岐を足した時に、その分岐と同時にテストを書く。
+### push の前に流す
+
+- server(`server/` で): `go vet ./...` / `go test -race ./...` / `golangci-lint run`
+- web(`web/` で): `npm run lint` / `npm test`。型検査は `npm run build`(`tsc -b`)で行われるので、型を触ったらこれも流す。
+- API を変えたら `mise run gen` を流し、生成物の差分もコミットする。
 
 ## Why
 
-- 意味のないテストは保守コストだけ増やし、実装変更のたびに機械的な追従を強いる(変更の二度手間)
-- equals/hashCode/getter はコンパイラが保証する領域で、テストは二重検証にしかならない
-- 「壊れて困るか」で絞ると、テストが仕様(ビジネスルール)のドキュメントとして機能する
+- 意味のないテストは保守の手間だけを増やし、実装を変えるたびに機械的な追従を強いる。
+- 言語が保証する部分のテストは二重の検証にしかならない。
+- 「壊れて困るか」で絞ると、テストが業務規則の仕様書として読める。
+- Service をフェイクで確かめると速く回せる一方、ロックや制約は実 DB でしか再現できないので、そこだけ実 Postgres を使う。
 
 ## How to apply
 
-### ✅ バリデーション
-
-```kotlin
-@Test
-fun rejects_blank() {
-    shouldThrow<IllegalArgumentException> { DisplayName("  ") }
-}
-```
-
-### ✅ 判定・区分
-
-```kotlin
-@Test
-fun member_cannot_manage_household() {
-    RolePermissions(HouseholdMemberRole.メンバー, HouseholdCapability.世帯管理).isAllowed() shouldBe false
-}
-```
-
-### ✅ 前提崩れ
-
-```kotlin
-@Test
-fun last_owner_cannot_leave() {
-    shouldThrow<LastOwnerException> { Household.create(HouseholdName("我が家"), owner).leave(owner.id) }
-}
-```
-
-### ❌ 値を保持するだけ
-
-```kotlin
-@Test
-fun holds_id_and_profile() {
-    val r = Resident(id, Profile(DisplayName("たろう")))
-    r.id shouldBe id // ← コンストラクタ検証、無意味
-}
-```
-
-### ❌ 例外がメッセージを保持するだけ
-
-```kotlin
-@Test
-fun carries_message() {
-    ResourceNotFoundException("x").message shouldBe "x" // ← 無意味
-}
-```
+✅ `if _, _, err := st.Consume(qty, at, actor, Note{}); !errors.Is(err, domain.ErrConflict) { t.Fatalf(...) }`
+❌ `NewName("牛乳")` の結果の `String()` が `"牛乳"` であることだけを確かめる / handler が Service を呼んだ回数だけを確かめる。
 
 ## 関連
 
-- rule: [domain-guideline](domain-guideline.md) — VO / 集約 / 区分の設計
-- rule: [error-handling](error-handling.md) — IAE / 専用例外の方針
+- rule: [server-domain](server-domain.md) / [error-handling](error-handling.md) / [web-architecture](web-architecture.md) / [web-ui](web-ui.md)
