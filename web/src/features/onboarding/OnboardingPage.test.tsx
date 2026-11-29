@@ -6,11 +6,14 @@ import { ApiError, type Api } from "../../api/client";
 import { AppContextProvider } from "../../app/AppProviders";
 import type { Auth } from "../../app/auth";
 import { ACTIVE_HOUSEHOLD_KEY } from "../household/activeHousehold";
+import { NoticeHost } from "../../app/NoticeHost";
+import { clearNotice } from "../../app/notice";
 import { OnboardingPage } from "./OnboardingPage";
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  clearNotice();
 });
 
 function setup(post: ReturnType<typeof vi.fn>) {
@@ -23,6 +26,7 @@ function setup(post: ReturnType<typeof vi.fn>) {
     <QueryClientProvider client={queryClient}>
       <AppContextProvider api={api} auth={auth}>
         <OnboardingPage onFinished={onFinished} />
+        <NoticeHost />
       </AppContextProvider>
     </QueryClientProvider>,
   );

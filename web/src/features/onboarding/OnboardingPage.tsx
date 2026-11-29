@@ -1,12 +1,12 @@
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
-import Snackbar from "@mui/material/Snackbar";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import { useApp } from "../../app/AppProviders";
+import { showNotice } from "../../app/notice";
 import { useActiveHousehold, type Household } from "../household/activeHousehold";
 
 const MAX_DISPLAY_NAME_LENGTH = 100;
@@ -38,7 +38,6 @@ export function OnboardingPage({ onFinished }: Props) {
   const [step, setStep] = useState<Step>(1);
   const [displayName, setDisplayName] = useState("");
   const [householdName, setHouseholdName] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
 
   const finish = useMutation({
     mutationFn: async (): Promise<Destination> => {
@@ -57,7 +56,7 @@ export function OnboardingPage({ onFinished }: Props) {
           destination = "/";
         } catch {
           // 登録は済んでいるので、世帯だけ後からつくってもらう。
-          setMessage("世帯を作成できませんでした");
+          showNotice("世帯を作成できませんでした");
         }
       }
       // 画面の振り分けが新しい世帯一覧を見られるよう、遷移の前に取り直させる。
@@ -67,7 +66,7 @@ export function OnboardingPage({ onFinished }: Props) {
     },
     onSuccess: (destination) => onFinished(destination),
     onError: (error) => {
-      setMessage(registerMessageFor(error));
+      showNotice(registerMessageFor(error));
       // すでに登録済みなら、セッションを取り直してホームへ振り分け直させる。
       if (error instanceof ApiError && error.status === 409) {
         void queryClient.invalidateQueries({ queryKey: ["session"] });
@@ -191,12 +190,6 @@ export function OnboardingPage({ onFinished }: Props) {
           </>
         )}
       </div>
-      <Snackbar
-        open={message !== null}
-        message={message}
-        autoHideDuration={6000}
-        onClose={() => setMessage(null)}
-      />
     </main>
   );
 }

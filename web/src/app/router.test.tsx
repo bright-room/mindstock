@@ -34,8 +34,13 @@ function routedGet(session: unknown, households: unknown = oneHousehold) {
   });
 }
 
-function setup(path: string, get: ReturnType<typeof vi.fn>, auth: Auth = fakeAuth()) {
-  const api = { GET: get } as unknown as Api;
+function setup(
+  path: string,
+  get: ReturnType<typeof vi.fn>,
+  auth: Auth = fakeAuth(),
+  post: ReturnType<typeof vi.fn> = vi.fn(),
+) {
+  const api = { GET: get, POST: post } as unknown as Api;
   const queryClient = new QueryClient();
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
   render(
@@ -123,6 +128,37 @@ describe("サインアウト", () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/welcome"));
     expect(queryClient.getQueryData(["households"])).toBeUndefined();
+  });
+});
+
+describe("オンボーディング", () => {
+  it("世帯の作成に失敗しても /need-household へ遷移し、通知が画面に残る", async () => {
+    let registered = false;
+    const get = vi.fn().mockImplementation(async (path: string) => {
+      if (path === "/api/households") {
+        return { data: { households: [] } };
+      }
+      return { data: { status: registered ? "registered" : "unregistered" } };
+    });
+    const post = vi.fn().mockImplementation(async (path: string) => {
+      if (path === "/api/residents") {
+        registered = true;
+        return { data: { id: "r1", displayName: "たろう" } };
+      }
+      throw new ApiError(500, "internal", "boom");
+    });
+    const { router } = setup("/onboarding", get, fakeAuth(), post);
+
+    await userEvent.click(await screen.findByRole("button", { name: "はじめる" }));
+    await userEvent.type(screen.getByLabelText("表示名"), "たろう");
+    await userEvent.click(screen.getByRole("button", { name: "次へ" }));
+    await userEvent.type(screen.getByLabelText("世帯名"), "田中家");
+    await userEvent.click(screen.getByRole("button", { name: "確認する" }));
+    await userEvent.click(screen.getByRole("button", { name: "mindstock を始める" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/need-household"));
+    expect(await screen.findByText("まだ世帯がありません")).toBeTruthy();
+    expect(screen.getByText("世帯を作成できませんでした")).toBeTruthy();
   });
 });
 

@@ -20,6 +20,7 @@ import { OnboardingPage as OnboardingScreen } from "../features/onboarding/Onboa
 import { sessionView, useSession, type StartRoute } from "../features/session/useSession";
 import { WelcomePage } from "../features/welcome/WelcomePage";
 import { useApp } from "./AppProviders";
+import { NoticeHost } from "./NoticeHost";
 
 function Loading() {
   return (
@@ -147,7 +148,16 @@ function CallbackPage() {
   return <Loading />;
 }
 
-const rootRoute = createRootRoute({ component: Outlet });
+function RootLayout() {
+  return (
+    <>
+      <Outlet />
+      <NoticeHost />
+    </>
+  );
+}
+
+const rootRoute = createRootRoute({ component: RootLayout });
 const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: IndexPage });
 const welcomeRoute = createRoute({
   getParentRoute: () => rootRoute,
