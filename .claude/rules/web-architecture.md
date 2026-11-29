@@ -19,7 +19,7 @@ paths:
 ### サーバ状態は TanStack Query
 
 - サーバのデータは `useQuery` で取り、コンポーネントの state に写して持たない。複数の画面で使う取得・更新は `features/<ctx>/` の hook(`useStocks.ts` 等)にまとめる。1 つの画面やダイアログでしか使わない呼び出しは、その中で `useQuery` / `useMutation` や async 関数から `api` を直接呼んでよい(`InviteDialog.tsx`、`SettingsPage.tsx` 等)。
-- 世帯に属するクエリのキーは `[リソース名, householdId, ...]` の形にし、**2 番目を必ず `householdId` にする**(`useHouseholdEvents` の再接続時の一括無効化がこれに依存する)。世帯をまたぐものは `["households"]` / `["session"]`。
+- 世帯に属するクエリのキーは `[リソース名, householdId, ...]` の形にし、**2 番目を必ず `householdId` にする**(`useHouseholdEvents` の再接続時の一括無効化がこれに依存する)。世帯に属さないクエリのキーには `householdId` を入れない(例: `["households"]`、`["session"]`、`["invitation-preview", code]`、`["catalog-search", q]`)。
 - 更新が成功したら、影響するクエリを無効化する(`useMutation` の `onSuccess` か、async 関数の中で `queryClient.invalidateQueries`。例: `useInvalidateStock`)。SSE が遅れても自分の画面はすぐ更新される。
 - 他の人の変更は SSE のイベントで無効化する。イベントとクエリキーの対応は `app/useHouseholdEvents.ts` に集め、新しいクエリを足したらここにも足す。再接続時は該当世帯のクエリをすべて無効化する。
 
@@ -27,6 +27,7 @@ paths:
 
 - 在庫状態・正味数量・消費予測・買い物の要否はサーバが返す値(`status` / `quantity` / `forecastDays` / `need`)を使い、TS で計算し直さない。web は返された値での絞り込み・並べ替え・表示文言への変換だけを行う(例: `notification/alerts.ts` の `stockAlerts`)。
 - 例外は入力欄の即時チェック(`catalog/jan.ts` の `parseJan`、`household/inviteCode.ts` の `isValidCode`)。ボタンの活性などの使い勝手のためで、判定の正本はサーバの検証。
+- 既知の逸脱: `features/shopping/shopping.ts` の `shortageOf` は不足数(最低在庫 − 数量)を TS で計算している。サーバが返す値に置き換える予定(フェーズ 6 申し送り)。これを前例にして TS に計算を足さない。
 
 ### 依存の注入とエラー
 

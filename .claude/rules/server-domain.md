@@ -21,7 +21,8 @@ paths:
 
 - ID・数量・名前・JAN などは型付きの値にする。集約の ID は `type ID uuid.UUID`(`NewID` で UUIDv7、`ParseID` で検証付き変換)。DB が採番する追記行の ID は検証付きの struct(`stock.MovementID`、`NewMovementID`)にし、未永続化の間は `(MovementID, bool)` で「まだ無い」を表す。数量・名前などは非公開フィールド 1 つの struct(`type Name struct{ v string }`)にし、`NewXxx(raw) (Xxx, error)` で生成時に検証する。検証失敗は `domain.ErrValidation` を `%w` で包む。
 - 生の値は `String()` / `Int32()` のような取り出しメソッドで返す。フィールドを公開しない。
-- **domain / app の公開メソッドの引数・戻り値は値オブジェクトと集約で表し、生の `string` / `int` を引き回さない**。例外は判定結果の `bool`(`IsArchived()` / `AtLeast(q)` 等。VO で包まない)、時刻の `time.Time`、`context.Context`。
+- **domain / app の公開メソッドの引数・戻り値は値オブジェクトと集約で表し、生の `string` / `int` を引き回さない**。例外は判定結果の `bool`(`IsArchived()` / `AtLeast(q)` 等。VO で包まない)、時刻の `time.Time`、`context.Context`、domain 内の計算途中・集計の数値(`Movements.ConsumptionRatePerDay` の `float64`。外に出すときは `ForecastDays` のような VO にしてから渡す)。
+- 一覧は型付き要素のスライス・map で返してよい(`[]dproduct.Product`、`map[dproduct.ID]dstock.Wanted`)。要素とキーは VO・集約にし、`[]string` や `map[string]int` にしない。集合自体に振る舞いがある場合だけ専用の型にする(`stock.Movements`)。
 - 「有無」を持つ値はゼロ値と種類を持つ値オブジェクト(`barcode.Barcode` の `Unlinked` / `LinkedTo`、`product.Origin` の `Custom` / `FromCatalog`)か、`(T, bool)` の comma-ok(`Stock.Forecast`、`Origin.CatalogItemID`)で表す。`*T` で有無を表さない。
 
 ### 区分(enum 相当)
