@@ -21,9 +21,9 @@ import { RenameDialog } from "./RenameDialog";
 
 type OpenDialog = "displayName" | "householdName" | "switcher" | "leave" | "invite" | null;
 
-type Props = { onSignedOut: () => void; onBack: () => void; onOpenProductMaster: () => void };
+type Props = { onSignedOut: () => void; onOpenProductMaster: () => void };
 
-export function SettingsPage({ onSignedOut, onBack, onOpenProductMaster }: Props) {
+export function SettingsPage({ onSignedOut, onOpenProductMaster }: Props) {
   const { api, auth } = useApp();
   const queryClient = useQueryClient();
   const session = useSession();
@@ -98,12 +98,9 @@ export function SettingsPage({ onSignedOut, onBack, onOpenProductMaster }: Props
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-md flex-col gap-8 p-4">
-      <div className="flex items-center justify-between">
-        <Typography variant="h5" component="h1">
-          設定
-        </Typography>
-        <Button onClick={onBack}>ホームへ</Button>
-      </div>
+      <Typography variant="h5" component="h1">
+        設定
+      </Typography>
 
       <section className="flex flex-col gap-2">
         <Typography variant="h6" component="h2">

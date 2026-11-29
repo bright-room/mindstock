@@ -18,12 +18,12 @@ import { ProductMasterPage } from "../features/catalog/ProductMasterPage";
 import { useActiveHousehold, useHouseholds } from "../features/household/activeHousehold";
 import { canEditStock, canManageMaster } from "../features/household/roles";
 import { NeedHouseholdPage } from "../features/household/NeedHouseholdPage";
-import { HomePlaceholder } from "../features/home/HomePlaceholder";
 import { OnboardingPage as OnboardingScreen } from "../features/onboarding/OnboardingPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { sessionView, useSession, type StartRoute } from "../features/session/useSession";
 import { WelcomePage } from "../features/welcome/WelcomePage";
 import { useApp } from "./AppProviders";
+import { AppShell } from "./AppShell";
 import { NoticeHost } from "./NoticeHost";
 
 function Loading() {
@@ -68,15 +68,36 @@ function SessionGate({ route, children }: { route: StartRoute; children: ReactNo
   }
 }
 
+// Task 7 で在庫ホームに置き換わるまでの仮のホーム。
 function IndexPage() {
   const navigate = useNavigate();
+  const { active } = useActiveHousehold();
+  return (
+    <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-4">
+      <Typography variant="h4" component="h1">
+        {active?.name}
+      </Typography>
+      {active !== null && canEditStock(active.myRole) && (
+        <Button variant="contained" onClick={() => void navigate({ to: "/products/new" })}>
+          商品を追加
+        </Button>
+      )}
+      {active !== null && canManageMaster(active.myRole) && (
+        <Button variant="outlined" onClick={() => void navigate({ to: "/products" })}>
+          商品マスタ
+        </Button>
+      )}
+    </main>
+  );
+}
+
+// ナビを出す画面(/ と /settings)の共通レイアウト。セッションが整うまでナビは出さない。
+function ShellLayout() {
   return (
     <SessionGate route="/">
-      <HomePlaceholder
-        onOpenSettings={() => void navigate({ to: "/settings" })}
-        onAddProduct={() => void navigate({ to: "/products/new" })}
-        onOpenProductMaster={() => void navigate({ to: "/products" })}
-      />
+      <AppShell>
+        <Outlet />
+      </AppShell>
     </SessionGate>
   );
 }
@@ -129,17 +150,14 @@ function SettingsRoutePage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   return (
-    <SessionGate route="/">
-      <SettingsPage
-        onBack={() => void navigate({ to: "/" })}
-        onOpenProductMaster={() => void navigate({ to: "/products" })}
-        onSignedOut={() => {
-          // 別のユーザが同じタブでサインインしても前のユーザのデータが見えないよう、全て破棄する
-          queryClient.clear();
-          void navigate({ to: "/welcome", replace: true });
-        }}
-      />
-    </SessionGate>
+    <SettingsPage
+      onOpenProductMaster={() => void navigate({ to: "/products" })}
+      onSignedOut={() => {
+        // 別のユーザが同じタブでサインインしても前のユーザのデータが見えないよう、全て破棄する
+        queryClient.clear();
+        void navigate({ to: "/welcome", replace: true });
+      }}
+    />
   );
 }
 
@@ -198,8 +216,13 @@ function RootLayout() {
 }
 
 const rootRoute = createRootRoute({ component: RootLayout });
-const indexRoute = createRoute({
+const shellRoute = createRoute({
   getParentRoute: () => rootRoute,
+  id: "shell",
+  component: ShellLayout,
+});
+const indexRoute = createRoute({
+  getParentRoute: () => shellRoute,
   path: "/",
   component: IndexPage,
 });
@@ -225,7 +248,7 @@ const needHouseholdRoute = createRoute({
   component: NeedHouseholdRoutePage,
 });
 const settingsRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => shellRoute,
   path: "/settings",
   component: SettingsRoutePage,
 });
@@ -243,12 +266,11 @@ const productMasterRoute = createRoute({
 });
 
 const routeTree = rootRoute.addChildren([
-  indexRoute,
+  shellRoute.addChildren([indexRoute, settingsRoute]),
   welcomeRoute,
   callbackRoute,
   onboardingRoute,
   needHouseholdRoute,
-  settingsRoute,
   addProductRoute,
   productMasterRoute,
 ]);

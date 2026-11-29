@@ -57,7 +57,6 @@ function setup(options: { myRole: string; me?: string; patch?: Mock; post?: Mock
     getToken: vi.fn().mockResolvedValue("t"),
   } as unknown as Auth;
   const onSignedOut = vi.fn();
-  const onBack = vi.fn();
   const onOpenProductMaster = vi.fn();
   const queryClient = new QueryClient();
   const invalidate = vi.spyOn(queryClient, "invalidateQueries");
@@ -66,13 +65,12 @@ function setup(options: { myRole: string; me?: string; patch?: Mock; post?: Mock
       <AppContextProvider api={api} auth={auth}>
         <SettingsPage
           onSignedOut={onSignedOut}
-          onBack={onBack}
           onOpenProductMaster={onOpenProductMaster}
         />
       </AppContextProvider>
     </QueryClientProvider>,
   );
-  return { patch, post, auth, onSignedOut, onBack, onOpenProductMaster, invalidate };
+  return { patch, post, auth, onSignedOut, onOpenProductMaster, invalidate };
 }
 
 describe("SettingsPage", () => {
@@ -199,11 +197,6 @@ describe("SettingsPage", () => {
     await waitFor(() => expect(showNotice).toHaveBeenCalledWith("退出できませんでした"));
   });
 
-  it("「ホームへ」で onBack を呼ぶ", async () => {
-    const { onBack } = setup({ myRole: "owner" });
-    await userEvent.click(await screen.findByRole("button", { name: "ホームへ" }));
-    expect(onBack).toHaveBeenCalled();
-  });
 
   it("切り替えで別の世帯を選ぶと保存 ID が変わる", async () => {
     setup({ myRole: "owner" });
