@@ -86,6 +86,41 @@ func TestLoad_MissingRequired(t *testing.T) {
 	}
 }
 
+func TestLoadStorageDefaults(t *testing.T) {
+	cfg, err := Load(envOf(requiredEnv()))
+	if err != nil {
+		t.Fatalf("Load returned error: %v", err)
+	}
+	want := StorageConfig{
+		Endpoint:  "http://localhost:3900",
+		Region:    "garage",
+		Bucket:    "mindstock-images",
+		AccessKey: "GKdeadbeefdeadbeefdeadbeef",
+		SecretKey: "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+	}
+	if cfg.Storage != want {
+		t.Errorf("Storage = %+v, want %+v", cfg.Storage, want)
+	}
+}
+
+func TestLoadStorageOverrides(t *testing.T) {
+	values := requiredEnv()
+	values["STORAGE_ENDPOINT"] = "http://s3.example.test"
+	values["STORAGE_REGION"] = "ap-northeast-1"
+	values["STORAGE_BUCKET"] = "bucket"
+	values["STORAGE_ACCESS_KEY"] = "ak"
+	values["STORAGE_SECRET_KEY"] = "sk"
+
+	cfg, err := Load(envOf(values))
+	if err != nil {
+		t.Fatalf("Load returned error: %v", err)
+	}
+	want := StorageConfig{Endpoint: "http://s3.example.test", Region: "ap-northeast-1", Bucket: "bucket", AccessKey: "ak", SecretKey: "sk"}
+	if cfg.Storage != want {
+		t.Errorf("Storage = %+v, want %+v", cfg.Storage, want)
+	}
+}
+
 func TestScope(t *testing.T) {
 	tests := []struct {
 		name      string

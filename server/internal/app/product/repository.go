@@ -2,10 +2,18 @@ package product
 
 import (
 	"context"
+	"io"
 
 	dhousehold "github.com/bright-room/mindstock/server/internal/domain/household"
 	dproduct "github.com/bright-room/mindstock/server/internal/domain/product"
 )
+
+type ImageStorage interface {
+	// Store は原画像を加工して保存し、保存キーを返す。デコードできない・大きすぎる画像は domain.ErrValidation。
+	Store(ctx context.Context, raw io.Reader) (dproduct.ImageKey, error)
+	// URL は有効期限 1 時間の presigned GET URL を返す(通信しない)。
+	URL(ctx context.Context, key dproduct.ImageKey) (dproduct.ImageURL, error)
+}
 
 type Repository interface {
 	// FindByID は無ければ domain.ErrNotFound をラップしたエラーを返す。
