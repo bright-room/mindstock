@@ -10,7 +10,6 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
-	"strings"
 	"testing"
 
 	"github.com/bright-room/mindstock/server/internal/domain"
@@ -102,7 +101,7 @@ func TestProcessRejects(t *testing.T) {
 	tests := map[string][]byte{
 		"empty":           {},
 		"not an image":    []byte("not an image"),
-		"too large":       []byte(strings.Repeat("a", MaxUploadBytes+1)),
+		"too large":       padTo(encodePNG(t, solid(8, 8, color.RGBA{1, 2, 3, 255})), MaxUploadBytes+1),
 		"too many pixels": encodePNG(t, image.NewGray(image.Rect(0, 0, 8000, 8000))),
 	}
 	for name, in := range tests {
@@ -112,6 +111,18 @@ func TestProcessRejects(t *testing.T) {
 				t.Errorf("err = %v, want ErrValidation", err)
 			}
 		})
+	}
+}
+
+// padTo は正しい画像の後ろにゴミを足して全体を n バイトにする(PNG デコーダは IEND 以降を無視する)。
+func padTo(b []byte, n int) []byte {
+	return append(b, bytes.Repeat([]byte{0}, n-len(b))...)
+}
+
+func TestProcessAcceptsExactlyMaxUploadBytes(t *testing.T) {
+	in := padTo(encodePNG(t, solid(8, 8, color.RGBA{1, 2, 3, 255})), MaxUploadBytes)
+	if _, _, err := process(bytes.NewReader(in)); err != nil {
+		t.Errorf("err = %v, want nil at exactly MaxUploadBytes", err)
 	}
 }
 
