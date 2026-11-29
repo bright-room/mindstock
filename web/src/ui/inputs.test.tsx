@@ -64,6 +64,22 @@ describe("入力部品", () => {
     expect(onCheckedChange).toHaveBeenCalledWith(true);
   });
 
+  it("ラベル付きと hideLabel のチェックボックスは、チェック後に枠(子の span)がチェック色の対象になる", async () => {
+    function Demo({ hideLabel }: { hideLabel?: boolean }) {
+      const [checked, setChecked] = useState(false);
+      return <Checkbox checked={checked} onCheckedChange={setChecked} label="牛乳" hideLabel={hideLabel} />;
+    }
+    for (const hideLabel of [false, true]) {
+      render(<Demo hideLabel={hideLabel} />);
+      const root = screen.getByRole("checkbox", { name: "牛乳" });
+      await userEvent.click(root);
+      expect(root.getAttribute("data-state")).toBe("checked");
+      expect(root.className).toContain("group");
+      expect(root.querySelector("span")?.className).toContain("group-data-[state=checked]:bg-primary");
+      cleanup();
+    }
+  });
+
   it("ViewToggle は aria-pressed を持ち、クリックで onChange", () => {
     const onChange = vi.fn();
     render(<ViewToggle value="list" onChange={onChange} />);

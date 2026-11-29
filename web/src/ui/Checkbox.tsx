@@ -47,9 +47,9 @@ export function Checkbox({ checked, onCheckedChange, label, hideLabel = false, c
         id={id}
         checked={checked}
         onCheckedChange={(v) => onCheckedChange(v === true)}
-        className={`group ${boxClass} ${checkedClass} ${focus}`}
+        className={`group flex shrink-0 rounded-[8px] ${focus}`}
       >
-        {indicator}
+        <span className={`${boxClass} ${checkedClass}`}>{indicator}</span>
       </Radix.Root>
       {label}
     </label>
