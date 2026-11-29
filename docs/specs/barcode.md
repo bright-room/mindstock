@@ -2,147 +2,136 @@
 
 ## 機能概要
 
-barcode は、商品パッケージの JAN コード(EAN-13)を扱うための最小のドメインである。`:domain` に含まれる型は次の 2 つだけで、集約やリポジトリは持たない。
+barcode は、商品パッケージの JAN コード(EAN-13)を扱うための最小のドメインである。`server/internal/domain/barcode` に含まれる型は次の 2 つだけで、集約もリポジトリも持たない。
 
 | 型 | 役割 |
-| --- | --- |
-| `Jan` | 13 桁の JAN コードを表す値オブジェクト。桁数・数字のみ・チェックディジットを検証する |
-| `Barcode` | 商品が JAN と紐付いているかを表す sealed interface(`Unlinked` / `Linked(jan)`) |
+|---|---|
+| `barcode.JAN` | 13 桁の JAN コードを表す値オブジェクト。桁数・数字のみ・チェックディジットを検証する |
+| `barcode.Barcode` | 商品が JAN と紐づいているかを表す値。`Unlinked()`(JAN 無し)/ `LinkedTo(jan)`(JAN 有り) |
 
 この 2 型は 2 つの用途で使われる。
 
-1. **カタログ品目の一意キー**: `CatalogItem` が `jan` を保持し、JAN を手掛かりに自前マスタ → 外部商品 API の順で商品情報を引き当てる(`CatalogRpcService.lookupByJan`)。
-2. **世帯内商品への紐付け**: `Product` が `barcode` を保持し、同一世帯における JAN の二重登録を防ぐ判定キーになる(`ProductRepository.existsByJan`)。
+1. **カタログ商品の一意キー**: `catalog.Item` が `JAN` を持ち、JAN でカタログ商品を引く(`GET /api/catalog/items/by-jan/{jan}`)。詳細は [catalog.md](catalog.md)。
+2. **世帯内の商品への紐づけ**: `product.Product` が `Barcode` を持ち、同じ世帯での JAN の二重登録を防ぐ判定キーになる。詳細は [inventory.md](inventory.md)。
 
-JAN の入力経路は **商品追加画面のテキスト入力のみ** である。カメラによるバーコードスキャンは実装されていない(`docs/superpowers/fidelity/add-product.md` の D-AP-cam に「P6-2 決定・Wasm getUserMedia 重い」として記録)。
+JAN の入力経路は**商品追加画面のテキスト入力だけ**である。カメラによるバーコードの読み取りは現行に無い。外部の商品 API で JAN から商品名を引く機能も現行に無い(以前の実装にあった外部 API 連携は作り直していない)。
 
 ## ユースケース
 
 ### UC-1: JAN コードで商品を探す
 
-- **アクター**: 世帯メンバー(登録済み Resident)
-- **基本フロー**
-  1. 利用者が商品追加画面の検索欄に数字を入力する。
-  2. フロントエンドが入力から数字のみを抽出し、`Jan` の生成を試みる。生成に成功し、かつ抽出結果が入力文字列(trim 後)と完全一致する場合のみ「JAN 入力」と判定する。JAN と判定された入力では商品名検索の RPC を送信しない。
-  3. JAN と判定されると「JANコード『…』で商品を探す」の照会行が表示される。
-  4. 利用者が照会行をタップすると `CatalogRpcService.lookupByJan(jan)` を呼ぶ。画面は全画面ローディング(`BrowsePhase.JanLookingUp`)になる。
-  5. バックエンドが自前マスタ(`catalog_items`)を JAN で照合する。
-  6. ヒットすれば `CatalogItem` を返し、フロントは商品名が確定した採用フォーム(`AdoptForm`)へ遷移する。
-- **代替フロー(マスタ未ヒット → 外部照会)**
-  - 5 でマスタに無い場合、`CatalogService.lookupByJan` が `ResourceNotFoundException` を catch し、`ExternalProductRepository.findByJan(jan)` で外部商品 API へ照会する。
-  - 外部でヒットした場合は `CatalogRegisterRepository.register` で `catalog_items` に保存(キャッシュ)し、その `CatalogItem` を返す。
-  - 現行配線では外部プロバイダが未設定(`UnconfiguredProductReceive`)のため、この経路は常に不在で終わる。
-- **例外フロー(どこにも無い)**
-  - マスタ・外部のいずれにも無ければ `ResourceNotFoundException` が presentation 境界で `RpcError.NotFound` に翻訳される。
-  - フロントは `NotFound` をエラー扱いせず、手入力フォーム(`CustomForm`)へ遷移し、照会に使った JAN を読み取り専用項目として引き継ぐ。
-- **例外フロー(その他の失敗)**
-  - `NotFound` 以外の `RpcError` は `FailureHandler.onMutationFailure` でトースト表示し、検索画面(`Browsing`)へ戻る。`Unauthorized` の場合は再認証導線へ流れる。
+- **アクター**: 登録済みの居住者
+- **基本フロー**:
+  1. 利用者が商品追加画面(`AddProductPage`)の検索欄に数字を入力する。
+  2. フロントエンドが入力を trim し、`parseJan` で JAN として解釈する。13 桁の数字で EAN-13 のチェックディジットが合っていれば JAN と判定する。JAN と判定された入力では、名前検索の API を呼ばない。
+  3. JAN と判定されると「JANコード『…』で商品を探す」の行が出る。
+  4. 利用者がその行を押すと、フロントエンドが `GET /api/catalog/items/by-jan/{jan}` を呼ぶ。画面は「JANコードから商品情報を取得中…」の表示になる。
+  5. サーバが `barcode.NewJAN` で検証し、`catalog_items` を JAN で引く。ヒットすれば `CatalogItem` を返し、画面は商品名を編集不可で示した採用フォームへ進む。
+- **代替・例外フロー**:
+  - カタログに無い → `domain.ErrNotFound` → `404`。フロントエンドはこれをエラー扱いにせず、その JAN を読み取り専用で引き継いだ独自追加フォーム(商品名は空で編集可)へ進む。
+  - 外部の商品 API へのフォールバックは**無い**。
+  - `404` 以外の失敗 → 画面は「エラーが発生しました」と通知し、検索画面へ戻る。
+  - JAN の形式が不正 → `400`(`code: validation`)。画面は事前に `parseJan` で弾くので、画面からは届かない。
+  - 未登録 → `403`(`code: not_registered`)。
+  - **現行はカタログが空のため、常に `404` から独自追加フォームへ進む**。
 
 ### UC-2: JAN 付きで商品を世帯に登録する
 
-- **アクター**: 世帯メンバー(登録済み Resident)
-- **基本フロー(カタログからの採用)**
+- **アクター**: 対象世帯で在庫を編集できる居住者(`owner` / `member`。`viewer` は不可)
+- **基本フロー(カタログからの採用)**:
   1. 利用者が採用フォームで単位と最低在庫を決めて確定する。
-  2. `ProductRegisterRpcService.adopt(householdId, catalogItemId, unit, minimumStock)` を呼ぶ。
-  3. `AdoptProductScenario` が `CatalogService.findById` でカタログ品目を解決し、`ProductRegisterService.adopt` に渡す。
-  4. `ProductRegisterService.adopt` が世帯メンバーであることを確認し、`existsByJan(householdId, catalogItem.jan)` で重複を確認する。
-  5. `Product.adopt` がカタログ品目の名前と JAN を複写し、`Barcode.Linked(catalogItem.jan)` を持つ採用中商品を生成する。
-  6. `ProductRegisterDataSource` が `products` / `product_barcodes` / `product_revisions` を同一トランザクションで挿入する。
-- **基本フロー(手入力での追加)**
-  1. 利用者が手入力フォームで商品名・単位・最低在庫を入力して確定する。JAN 照会からフォールバックしてきた場合は JAN が引き継がれている。
-  2. フロントが `jan == null` なら `Barcode.Unlinked`、そうでなければ `Barcode.Linked(jan)` を組み立て、`AddCustomProductRequest` として `ProductRegisterRpcService.addCustom` を呼ぶ。
-  3. `ProductRegisterService.addCustom` が世帯メンバーであることを確認する。`Barcode.Linked` の場合のみ `existsByJan` による重複確認を行う。
-  4. `Product.custom` が商品を生成し、`registerCustom` で永続化する。`Barcode.Unlinked` の場合、`product_barcodes` には行が作られない。
-- **例外フロー(JAN 重複)**
-  - 4(採用)/ 3(手入力)で世帯内に同一 JAN の商品が存在する場合、`DuplicateJanException` を送出して登録を行わない。判定対象には採用中商品とアーカイブ済商品の両方を含む。
-  - presentation 境界で `RpcError.Conflict` に翻訳される。フロントはフォーム状態を保持したままトーストを表示し、再試行できる状態を維持する。
-- **例外フロー(権限・不正値)**
-  - 世帯の非メンバーによる操作は `MembershipRequiredException` → `RpcError.Unauthorized`。
-  - 不正な JAN 文字列を wire に載せた場合、`Jan` のデシリアライズ時に `IllegalArgumentException` が発生し `RpcError.BadRequest` に翻訳される。
+  2. フロントエンドが `POST /api/households/{householdId}/products/adoptions` に `{catalogItemId, unit, minimumStock}` を送る。
+  3. 商品の `Service.Adopt` が在庫編集の権限を確かめ、カタログ商品を引き、`product.Adopt` で名前と JAN を複写し、`barcode.LinkedTo(item.JAN)` を持つ商品を作る。
+  4. `ProductRepository.Create` が `products` に登録する。
+- **基本フロー(独自追加)**:
+  1. 利用者が独自追加フォームで商品名・単位・最低在庫を入力して確定する。JAN 照会から進んできた場合は JAN が引き継がれている。
+  2. フロントエンドが `POST /api/households/{householdId}/products` に `{name, unit, minimumStock}` を送る。JAN があるときだけ `jan` を加える。
+  3. ハンドラが `jan` があれば `barcode.NewJAN` で検証して `barcode.LinkedTo`、無ければ `barcode.Unlinked()` を組み立て、`Service.AddCustom` に渡す。
+  4. `ProductRepository.Create` が登録する。JAN 無しの商品は `products.jan` が NULL になる。
+- **代替・例外フロー**:
+  - 同じ世帯に同一 JAN の商品が既にある(アーカイブ済みを含む) → `domain.ErrConflict` → `409`。登録は行われない。画面は入力を保ったまま「このJANコードの商品はすでに在庫にあります。」と通知する。
+  - 世帯が存在しない、または操作者がメンバーでない → `404`。メンバーだが `viewer` → `403`(`code: forbidden`)。
+  - `jan` の形式が不正 → `400`。
+  - JAN 無しの商品には重複の判定が無い。同じ名前の商品を何件でも追加できる。
+- 商品側の振る舞いの詳細は [inventory.md](inventory.md) を参照。
 
-## RPC インターフェース
+## API
 
-barcode 専用の RPC service は存在しない。`Jan` / `Barcode` は catalog と product の RPC の引数・戻り値に現れる。
+barcode 専用のエンドポイントは無い。`JAN` / `Barcode` は catalog と product の API の引数・戻り値に現れる。いずれも Bearer JWT 認証で、登録済みの居住者だけが呼べる(`RequireRegistered`。未登録は `403 not_registered`)。
 
-| RPC service | メソッド | barcode の関わり |
-| --- | --- | --- |
-| `CatalogRpcService` | `lookupByJan(jan: Jan): RpcResult<CatalogItem, RpcError>` | `Jan` を引数に取る唯一の RPC。戻り値の `CatalogItem` も `jan` を含む |
-| `CatalogRpcService` | `search(name, limit): RpcResult<CatalogItems, RpcError>` | 戻り値の各 `CatalogItem` が `jan` を含む(引数には現れない) |
-| `ProductRegisterRpcService` | `addCustom(householdId, request: AddCustomProductRequest)` | `AddCustomProductRequest.barcode: Barcode` で JAN の有無を受ける |
-| `ProductRegisterRpcService` | `adopt(householdId, catalogItemId, unit, minimumStock)` | 戻り値 `Product` が `barcode` を含む。JAN はサーバ側でカタログ品目から複写される |
-| `ProductRpcService` / `StockRpcService` 系 | `Product` / `Stock` を返す各メソッド | 戻り値に含まれる `Product.barcode` として伝搬する |
-
-いずれも `requireRegistered` ガード配下(登録済み Resident のみ呼び出し可)で、全 RPC は単一エンドポイント `/api/rpc` に相乗りしている。
+| API | operationId | barcode の関わり | JAN 関連のエラー |
+|---|---|---|---|
+| `GET /api/catalog/items/by-jan/{jan}` | `lookupCatalogByJan` | パスの `jan` を `barcode.NewJAN` で検証する。戻り値の `CatalogItem.jan` も JAN | `400 validation`(形式不正)/ `404 not_found`(カタログに無い) |
+| `GET /api/catalog/items` | `searchCatalog` | 戻り値の各 `CatalogItem.jan`(引数には現れない) | — |
+| `POST /api/households/{householdId}/products` | `addCustomProduct` | 任意のリクエスト項目 `jan`。あれば `LinkedTo`、無ければ `Unlinked` | `400 validation`(形式不正)/ `409 conflict`(世帯内で重複) |
+| `POST /api/households/{householdId}/products/adoptions` | `adoptProduct` | リクエストに JAN は無い。サーバがカタログ商品から複写する | `409 conflict`(世帯内で重複) |
+| 商品を返す API 全般 | — | `Product.jan`(JAN 無しの商品では項目ごと省く) | — |
 
 ## データモデル
 
-### `Jan`(値オブジェクト)
+### `barcode.JAN`(値オブジェクト)
 
-`domain/src/commonMain/kotlin/net/brightroom/mindstock/domain/model/barcode/Jan.kt`
+`server/internal/domain/barcode/barcode.go`
 
-- `@Serializable @JvmInline value class Jan(private val value: String)`
-- `LENGTH = 13`(公開定数)
-- バリデーション(すべて `init { require(...) }` → `IllegalArgumentException`)
-  1. 文字列長がちょうど 13 であること
-  2. 全文字が数字であること
+- `JAN` は `string` を非公開フィールドに持つ struct。`NewJAN(raw)` でだけ作れ、`String()` で取り出す。
+- `NewJAN` は trim しない。前後に空白があれば不正。
+- 検証(違反は `domain.ErrValidation`):
+  1. 文字列長がちょうど 13(`janLength`)であること
+  2. 全文字が `0`〜`9` の数字であること
   3. EAN-13 のチェックディジットが一致すること
-- チェックディジット計算: 先頭 12 桁を左から 0 起点で数え、偶数位置(0,2,4,…,10)を 1 倍、奇数位置(1,3,5,…,11)を 3 倍して合計 `sum` を求め、`(10 - sum % 10) % 10` が 13 桁目と一致するかを見る。
-- 受理例 `4901234567894` / 拒否例 `4901234567890`(チェックディジット不一致)、`490123456789`(12 桁)、`49012345678AB`(非数字)
-- アクセサは `operator fun invoke(): String` と `toString()`
+- チェックディジット: 先頭 12 桁を左から 0 起点で数え、偶数位置(0,2,…,10)を 1 倍、奇数位置(1,3,…,11)を 3 倍して合計 `sum` を求め、`(10 - sum % 10) % 10` が 13 桁目と一致するかを見る。
+- 受理例 `4901234567894` / 拒否例 `4901234567890`(チェックディジット不一致)、`490123456789`(12 桁)、`49012345678AB`(非数字)、` 4901234567894`(前に空白)
 
-### `Barcode`(sealed interface)
+### `barcode.Barcode`(値)
 
-`domain/src/commonMain/kotlin/net/brightroom/mindstock/domain/model/barcode/Barcode.kt`
-
-- `@Serializable sealed interface Barcode`
-  - `data object Unlinked` — JAN 無し
-  - `data class Linked(val jan: Jan)` — JAN 1 件と紐付け済み
-- variant に value class を使わないのは、polymorphic serialization で type discriminator を載せられなくなるため(`.claude/rules/domain-guideline.md`)。
+- `Barcode` は `jan` と `linked` を非公開フィールドに持つ struct。
+- ファクトリ: `Unlinked()`(JAN 無し)/ `LinkedTo(j)`(JAN 有り)。
+- 参照: `IsLinked()` / `JAN()`(紐づいているときだけ 2 つ目の戻り値 `ok` が `true`)。
+- 「JAN が無い」を `*JAN` や空文字で表さず、型で区別する。
 
 ### 対応規格
 
-対応するのは **EAN-13(JAN 標準タイプ)のみ**。JAN 短縮タイプ(8 桁)、UPC-A、ITF、CODE128 などを表す型は存在しない。
+対応するのは **EAN-13(JAN 標準タイプ)だけ**。8 桁の短縮タイプ、UPC-A、ITF、CODE128 などを表す型は無い。
 
-### 永続化
+### 永続化(GORM モデル)
 
-| テーブル | 列 | 内容 |
-| --- | --- | --- |
-| `catalog_items` | `jan VARCHAR(13) NOT NULL` | マスタ品目の JAN。`catalog_items_jan_unique UNIQUE (jan)` によりマスタ全体で一意 |
-| `product_barcodes` | `product_id uuid PRIMARY KEY`, `jan VARCHAR(13) NOT NULL` | 世帯内商品と JAN の紐付け。行の有無が `Linked` / `Unlinked` を表す。`products(id)` への FK は `ON DELETE RESTRICT` |
+| テーブル | カラム | 内容 |
+|---|---|---|
+| `catalog_items`(`catalogItemRow`) | `jan varchar(13) NOT NULL` | カタログ商品の JAN。一意インデックスでカタログ全体で一意 |
+| `products`(`productRow`) | `jan varchar(13)`(NULL 可) | 商品の JAN。NULL なら `Unlinked`。`(household_id, jan)` の部分一意インデックス `products_household_jan`(`jan IS NOT NULL` の行だけ)で、世帯内で一意 |
 
-- ハイドレーション: `ProductHydration` が `products LEFT JOIN product_barcodes` の結果から、`jan` が null なら `Barcode.Unlinked`、非 null なら `Barcode.Linked(Jan(...))` を組み立てる。
-- 書き込み: `Barcode.toJanColumn()` が `Linked` → JAN 文字列、`Unlinked` → null に潰し、null でない場合のみ `product_barcodes` に挿入する(`ProductRegisterDataSource.insertProductAndRevision`)。
-- 商品の変更履歴を積む `product_revisions` に JAN 列は無く、`appendRevision` は `product_barcodes` を更新しない。
+- 復元: `productRow.jan` が NULL でなければ `barcode.NewJAN` を通して `LinkedTo`、NULL なら `Unlinked()`。DB の値が不正なら復元エラー(`500`)。
+- 書き込み: `Barcode.JAN()` が `ok` のときだけ `jan` に値を入れる。
+- 商品の更新(`ProductRepository.Save`)は単位・最低在庫・画像・状態だけを書き換え、`jan` は変えない。
 
 ### 世帯内の重複判定
 
-`ProductDataSource.existsByJan` は `products INNER JOIN product_barcodes` に対して `products.household_id = ? AND product_barcodes.jan = ?` で存在確認する。商品ステータス(採用中 / アーカイブ済)による絞り込みは行わないため、アーカイブ済商品も重複判定の対象になる。
+重複は、アプリケーションが事前に調べるのではなく、`products` の部分一意インデックスで判定する。`ProductRepository.Create` は `ON CONFLICT DO NOTHING` で登録し、影響行数が 0 なら `domain.ErrConflict` を返す(一意制約違反を起こすと PostgreSQL がトランザクションを中断させるため)。インデックスは商品の状態で絞らないので、アーカイブ済みの商品も重複の対象になる。JAN が NULL の行は対象外。
 
 ## エラー・例外
 
-| 発生源 | 例外 | RpcError | 契機 |
-| --- | --- | --- | --- |
-| `Jan.init` | `IllegalArgumentException` | `BadRequest` | 桁数不一致 / 非数字混在 / チェックディジット不一致 |
-| `CatalogDataSource.findByJan` | `ResourceNotFoundException` | `NotFound`(ただし `CatalogService` が catch して外部照会へ) | マスタに当該 JAN が無い |
-| `UnconfiguredProductReceive.findByJan` | `ResourceNotFoundException` | `NotFound` | 外部プロバイダ未設定(現行は常にこれ)。実プロバイダ導入後も、不在・レート制限・障害・パース失敗はすべてこの例外に倒す契約 |
-| `ProductRegisterService.adopt` / `addCustom` | `DuplicateJanException` | `Conflict` | 世帯内に同一 JAN の商品が既存 |
+| 発生源 | エラー | HTTP | 契機 |
+|---|---|---|---|
+| `barcode.NewJAN` | `domain.ErrValidation` | `400`(`code: validation`) | 桁数不一致 / 非数字混在 / チェックディジット不一致 / 前後の空白 |
+| `CatalogRepository.FindByJAN` | `domain.ErrNotFound` | `404`(`code: not_found`) | カタログに当該 JAN が無い(現行は常に) |
+| `ProductRepository.Create` | `domain.ErrConflict` | `409`(`code: conflict`) | 同じ世帯に同一 JAN の商品が既にある |
+| 登録済みの確認(`RequireRegistered`) | 未登録 | `403`(`code: not_registered`) | 居住者として登録されていない |
 
-例外から `RpcError` への翻訳は `configuration/guard/SessionGuard.kt` の `runGuarded` が一括で行う。フロントエンド側では `lookupByJan` の `NotFound` のみ特別扱いされ、手入力フォームへのフォールバックとして解釈される(エラー表示はしない)。それ以外は `errorText(error)` でトースト文言に変換される。
+エラーからレスポンスへの変換は `httpapi.WriteError`(`classify`)が一括で行う(詳細は [catalog.md](catalog.md) と `server/internal/http/errors.go`)。フロントエンドでは、JAN 照会の `404` だけが独自追加フォームへの切り替えとして扱われ、エラー表示はしない。
 
 ## 制約事項・要確認
 
 ### 制約事項
 
-- **カメラによるバーコードスキャンは未実装**。JAN は商品追加画面のテキスト入力でのみ受け付ける(`docs/superpowers/fidelity/add-product.md` D-AP-cam)。フロントエンドに `getUserMedia` / `BarcodeDetector` 等の呼び出しは存在しない。
-- **外部商品 API のプロバイダが未確定**。`UnconfiguredProductReceive` が常に不在を返すため、マスタに無い JAN の照会は必ず手入力フォールバックになる。実装追加時は `<Provider>ProductReceive` を `infrastructure/receive/catalog/` に置く方針(`UnconfiguredProductReceive` の KDoc)。
-- **`catalog_items` への初期データ投入経路がリポジトリ内に存在しない**。マイグレーション `V1__init.sql` はテーブル定義のみで、seed データは含まれない。したがって現状、マスタに行が入るのは外部照会がヒットした場合のキャッシュ経由に限られるが、その外部照会が未設定である。
-- **1 商品につき JAN は最大 1 件**。複数バーコード(型番違い・リニューアル後の JAN など)の紐付けは表現できない。
-- **EAN-13 以外の規格は非対応**。8 桁の JAN 短縮タイプを入力しても `Jan` の生成に失敗し、単なる商品名検索として扱われる。
+- **カメラによるバーコードの読み取りは無い**。JAN は商品追加画面のテキスト入力でだけ受け付ける。
+- **外部の商品 API は使っていない**。JAN からカタログ以外の情報源を引く手段は無い。
+- **カタログの初期データは無い**。投入する経路も無いので、JAN の照会は常に `404` になる(詳細は [catalog.md](catalog.md))。
+- **1 つの商品に JAN は最大 1 件**。複数のバーコード(型番違い・リニューアル後の JAN など)の紐づけは表現できない。
+- **EAN-13 以外の規格は対応しない**。8 桁の JAN を入力しても `barcode.NewJAN` が拒み、画面では単なる商品名の検索として扱われる。
+- **登録後に JAN を変更・追加・削除する手段は無い**。`Product` を更新する操作は JAN に触れない。JAN を付け忘れた商品に後から JAN を付けるには、商品を作り直す。
 
 ### 要確認
 
-- **JAN の変更経路が無いのは意図的か**: `Product` に barcode を差し替えるメソッドは無く、`appendRevision` も `product_barcodes` を書き換えない。「登録時に確定して以後不変」という設計判断がどこにも明示されていない。
-- **`CustomForm.nameLocked` が常に false**: `AddProductViewModel` は `CustomForm` を生成する 2 箇所(JAN 照会の `NotFound` 時、商品名からのカスタム追加時)のいずれでも `nameLocked = false` を渡している。一方 `AddProductScreen.CustomFormContent` には `nameLocked = true` のときに商品名を読み取り専用で表示する分岐と「JANコードから取得した商品名を使用します。」という文言が実装されており、現状この分岐には到達しない。設計意図(将来の外部照会ヒット時に使う想定か、デッドコードか)を確認したい。
-- **重複 JAN 用の文言が未使用**: `strings.xml` の `add_product_already_jan`(「このJANコードの商品はすでに在庫にあります。」)と `add_product_jan_hint` はコードから参照されていない。`AddProductViewModel.submit` は `conflictText` を渡さずに `failure.onMutationFailure(outcome.error)` を呼ぶため、`DuplicateJanException` → `Conflict` は汎用のエラー文言でトースト表示される。専用文言を出す意図があったのか確認したい。
-- **`ProductRepository.existsByJan` の Boolean 戻り値**: `Boolean` を返すのは述語メソッドとして規約上許容されているが(`.claude/rules/domain-guideline.md`)、この判定は application 層の Repository interface にあり、domain の述語ではない。設計上の位置付けとして意図どおりか確認したい。
-- **`Jan` の妥当性検査がクライアント側にもあることの扱い**: フロントエンドは `runCatching { Jan(digits) }.getOrNull()` で JAN 判定を行っており、無効な JAN はそもそもサーバへ送られない。サーバ側の `IllegalArgumentException` → `BadRequest` 経路が実際に到達するのは、フロント以外のクライアントや不正なペイロードの場合に限られる。
+- **(要確認: JAN を後から変えられない設計か)** 「登録時に確定して以後不変」という判断がどこにも明記されていない。誤入力した JAN を直す手段が無いが、意図かどうか。
+- **(要確認: アーカイブ済みの商品の JAN が再利用できない)** アーカイブした商品の JAN も世帯内の重複判定に含まれるので、同じ JAN の商品を新しく作るには、復元するしかない。意図かどうか。
+- **(要確認: 8 桁の短縮 JAN)** 小さな商品に付く 8 桁の JAN を扱う要件があるか。
