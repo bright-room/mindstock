@@ -56,6 +56,10 @@ func (f *Wanted) Set(_ context.Context, pid dproduct.ID, w dstock.Wanted) error 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if _, ok := f.household[pid]; !ok {
+		// 希望を外すだけなら冪等な no-op(補充・アーカイブのたびに Add しなくて済む)。
+		if !w.IsWanted() {
+			return nil
+		}
 		return fmt.Errorf("%w: product", domain.ErrNotFound)
 	}
 	f.wanted[pid] = w.IsWanted()

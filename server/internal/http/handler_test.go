@@ -139,7 +139,7 @@ func newEngineWith(repo *fakeRepo, s services) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	svc := appresident.NewService(repo, passTx{})
 	return NewRouter(RouterDeps{
-		API:  NewHandler(svc, s.households, s.catalog, s.products, appstock.NewService(s.prepo, s.movements, s.hrepo, repo, producttest.NewImages(), passTx{}, time.Now)),
+		API:  NewHandler(svc, s.households, s.catalog, s.products, appstock.NewService(s.prepo, s.movements, stocktest.NewWanted(), s.hrepo, repo, producttest.NewImages(), passTx{}, time.Now)),
 		Auth: Authenticate(fakeVerifier{}, svc),
 		SPA:  fstest.MapFS{},
 		// 本番(main.go)と同じ storage.MaxUploadBytes + 64 KiB。

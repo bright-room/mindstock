@@ -33,6 +33,7 @@ type env struct {
 	svc        *appstock.Service
 	products   *producttest.Products
 	movements  *stocktest.Movements
+	wanted     *stocktest.Wanted
 	households *householdtest.Households
 	residents  *stocktest.Residents
 
@@ -58,6 +59,7 @@ func newEnv(t *testing.T) env {
 	e := env{
 		products:   producttest.NewProducts(),
 		movements:  stocktest.NewMovements(),
+		wanted:     stocktest.NewWanted(),
 		households: householdtest.NewHouseholds(),
 		owner:      newResident(t, "owner"),
 		member:     newResident(t, "member"),
@@ -81,7 +83,7 @@ func newEnv(t *testing.T) env {
 		}
 	}
 	e.hid, e.otherHID = h.ID, other.ID
-	e.svc = appstock.NewService(e.products, e.movements, e.households, e.residents, producttest.NewImages(), passTxRunner{}, func() time.Time { return now })
+	e.svc = appstock.NewService(e.products, e.movements, e.wanted, e.households, e.residents, producttest.NewImages(), passTxRunner{}, func() time.Time { return now })
 	return e
 }
 
@@ -122,6 +124,7 @@ func (e env) addProduct(t *testing.T, hid dhousehold.ID, name string) dproduct.P
 	if err := e.products.Create(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
+	e.wanted.Add(hid, p.ID)
 	return p
 }
 
@@ -431,5 +434,163 @@ func TestHistoryOrder(t *testing.T) {
 	}
 	if !rows[2].Kind.IsConsumption() {
 		t.Errorf("rows[2] = %+v, want the backdated consumption", rows[2])
+	}
+}
+
+func (e env) setWanted(t *testing.T, actor dresident.ID, pid dproduct.ID, on bool) {
+	t.Helper()
+	if err := e.svc.SetWanted(context.Background(), actor, pid, dstock.WantedOf(on)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestListWantedAndNeed(t *testing.T) {
+	e := newEnv(t)
+	short := e.addProduct(t, e.hid, "不足")
+	enough := e.addProduct(t, e.hid, "十分")
+	none := e.addProduct(t, e.hid, "なし")
+	e.replenish(t, e.owner.ID, enough.ID, 5, daysAgo(1))
+	e.replenish(t, e.owner.ID, none.ID, 5, daysAgo(1))
+	e.setWanted(t, e.member.ID, short.ID, true)
+	e.setWanted(t, e.member.ID, enough.ID, true)
+
+	v, _ := e.viewOf(t, short.ID)
+	if !v.Need.IsShortage() || !v.Wanted.IsWanted() {
+		t.Errorf("short: need = %s, wanted = %v", v.Need, v.Wanted.IsWanted())
+	}
+	v, _ = e.viewOf(t, enough.ID)
+	if !v.Need.IsWanted() || !v.Wanted.IsWanted() {
+		t.Errorf("enough: need = %s, wanted = %v", v.Need, v.Wanted.IsWanted())
+	}
+	v, _ = e.viewOf(t, none.ID)
+	if !v.Need.IsNone() || v.Wanted.IsWanted() {
+		t.Errorf("none: need = %s, wanted = %v", v.Need, v.Wanted.IsWanted())
+	}
+}
+
+func TestSetWanted(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	p := e.addProduct(t, e.hid, "牛乳")
+	e.replenish(t, e.owner.ID, p.ID, 5, daysAgo(1))
+
+	e.setWanted(t, e.member.ID, p.ID, true)
+	if v, _ := e.viewOf(t, p.ID); !v.Wanted.IsWanted() {
+		t.Error("wanted not set")
+	}
+	if err := e.svc.SetWanted(ctx, e.viewer.ID, p.ID, dstock.WantedOf(true)); !errors.Is(err, domain.ErrForbidden) {
+		t.Errorf("viewer err = %v, want ErrForbidden", err)
+	}
+	if err := e.svc.SetWanted(ctx, e.stranger.ID, p.ID, dstock.WantedOf(true)); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("stranger err = %v, want ErrNotFound", err)
+	}
+	if err := e.svc.SetWanted(ctx, e.owner.ID, dproduct.NewID(), dstock.WantedOf(true)); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("unknown product err = %v, want ErrNotFound", err)
+	}
+
+	e.consume(t, e.owner.ID, p.ID, 5, now)
+	if err := e.svc.Archive(ctx, e.owner.ID, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.SetWanted(ctx, e.owner.ID, p.ID, dstock.WantedOf(true)); !errors.Is(err, domain.ErrConflict) {
+		t.Errorf("archived true err = %v, want ErrConflict", err)
+	}
+	if err := e.svc.SetWanted(ctx, e.owner.ID, p.ID, dstock.NotWanted); err != nil {
+		t.Errorf("archived false err = %v, want nil", err)
+	}
+}
+
+func TestReplenishClearsWanted(t *testing.T) {
+	e := newEnv(t)
+	p := e.addProduct(t, e.hid, "牛乳")
+	e.replenish(t, e.owner.ID, p.ID, 5, daysAgo(2))
+	e.setWanted(t, e.owner.ID, p.ID, true)
+	e.replenish(t, e.owner.ID, p.ID, 1, daysAgo(1))
+	if v, _ := e.viewOf(t, p.ID); v.Wanted.IsWanted() {
+		t.Error("replenish should clear wanted")
+	}
+}
+
+func TestConsumeKeepsWanted(t *testing.T) {
+	e := newEnv(t)
+	p := e.addProduct(t, e.hid, "牛乳")
+	e.replenish(t, e.owner.ID, p.ID, 5, daysAgo(2))
+	e.setWanted(t, e.owner.ID, p.ID, true)
+	e.consume(t, e.owner.ID, p.ID, 1, daysAgo(1))
+	if v, _ := e.viewOf(t, p.ID); !v.Wanted.IsWanted() {
+		t.Error("consume should keep wanted")
+	}
+}
+
+func TestArchiveClearsWanted(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	p := e.addProduct(t, e.hid, "牛乳")
+	e.setWanted(t, e.owner.ID, p.ID, true)
+	if err := e.svc.Archive(ctx, e.owner.ID, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.Unarchive(ctx, e.owner.ID, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := e.viewOf(t, p.ID); v.Wanted.IsWanted() {
+		t.Error("wanted revived after unarchive")
+	}
+}
+
+func TestActivity(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	milk := e.addProduct(t, e.hid, "牛乳")
+	egg := e.addProduct(t, e.hid, "卵")
+	old := e.addProduct(t, e.hid, "旧")
+
+	e.replenish(t, e.owner.ID, milk.ID, 5, daysAgo(3))
+	e.consume(t, e.member.ID, milk.ID, 3, daysAgo(1))
+	e.replenish(t, e.owner.ID, egg.ID, 10, now)
+	e.replenish(t, e.owner.ID, egg.ID, 2, now) // 同時刻は ID 降順
+	e.replenish(t, e.owner.ID, old.ID, 1, daysAgo(2))
+	e.consume(t, e.owner.ID, old.ID, 1, daysAgo(2))
+	if err := e.svc.Archive(ctx, e.owner.ID, old.ID); err != nil {
+		t.Fatal(err)
+	}
+	cons := e.history(t, milk.ID)[0]
+	if err := e.svc.Correct(ctx, e.member.ID, cons.ID, qty(t, 2), reason(t, "数え間違い")); err != nil {
+		t.Fatal(err)
+	}
+
+	rows, err := e.svc.Activity(ctx, e.member.ID, e.hid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 卵(2)・卵(10)・牛乳の消費(訂正後 2)・牛乳の補充(5)。訂正行・アーカイブ済みは含まない。
+	if len(rows) != 4 {
+		t.Fatalf("rows = %+v, want 4", rows)
+	}
+	wantEffective := []int32{2, 10, 2, 5}
+	wantName := []string{"卵", "卵", "牛乳", "牛乳"}
+	for i, r := range rows {
+		if r.Effective.Int32() != wantEffective[i] {
+			t.Errorf("rows[%d].Effective = %d, want %d", i, r.Effective.Int32(), wantEffective[i])
+		}
+		if r.Product.Name.String() != wantName[i] {
+			t.Errorf("rows[%d] product = %s, want %s", i, r.Product.Name, wantName[i])
+		}
+	}
+	c := rows[2]
+	cq, _, ok := c.Corrected()
+	if !c.Kind.IsConsumption() || !ok || cq.Int32() != 2 || c.Quantity.Int32() != 3 {
+		t.Errorf("corrected row = %+v", c)
+	}
+	if c.Actor.ID != e.member.ID {
+		t.Errorf("actor = %v, want member", c.Actor.ID)
+	}
+
+	if _, err := e.svc.Activity(ctx, e.stranger.ID, e.hid); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("stranger err = %v, want ErrNotFound", err)
+	}
+	empty, err := e.svc.Activity(ctx, e.stranger.ID, e.otherHID)
+	if err != nil || empty == nil || len(empty) != 0 {
+		t.Errorf("empty = %#v, %v, want non-nil empty", empty, err)
 	}
 }
