@@ -5,8 +5,8 @@
 # - **固定 dev アクセスキー**を import(read/write/owner を bucket に付与)
 # 冪等(再実行で既存を再利用)。dev 用の固定資格情報なので postgres の mindstock/mindstock や
 # garage.toml の rpc_secret/admin_token と同じく平文で OK。本番は環境変数 STORAGE_ACCESS_KEY /
-# STORAGE_SECRET_KEY が application.yaml のデフォルトを上書きする。
-# 固定キーにしたことで `.env.garage` の生成・sourcing は不要(app/test は application.yaml の
+# STORAGE_SECRET_KEY が config.go の既定値を上書きする。
+# 固定キーにしたことで `.env.garage` の生成・sourcing は不要(server は config.go の
 # デフォルトとして同じ値を持つ)。
 #
 # dxflrs/garage は scratch イメージで shell を持たないため、本スクリプトは alpine で
@@ -17,7 +17,7 @@ ADMIN="http://garage:3903"
 TOKEN="localadmintoken"
 BUCKET="mindstock-images"
 KEY="mindstock-key"
-# 固定 dev キー(application.yaml の external.storage デフォルトと一致させること)。
+# 固定 dev キー(server/internal/config/config.go の STORAGE_* 既定値と一致させること)。
 # Garage の形式: access key = "GK"+24hex、secret = 64hex。
 FIXED_AK="GKdeadbeefdeadbeefdeadbeef"
 FIXED_SK="deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
@@ -81,5 +81,5 @@ fi
 api POST /v2/AllowBucketKey \
   "{\"bucketId\":\"$BID\",\"accessKeyId\":\"$FIXED_AK\",\"permissions\":{\"read\":true,\"write\":true,\"owner\":true}}" >/dev/null
 
-echo "[garage-init] bucket=$BUCKET key=$FIXED_AK ready (creds は application.yaml デフォルトと一致)"
+echo "[garage-init] bucket=$BUCKET key=$FIXED_AK ready (creds は config.go の既定値と一致)"
 echo "[garage-init] done."
