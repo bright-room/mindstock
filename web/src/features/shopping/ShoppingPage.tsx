@@ -2,10 +2,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError } from "../../api/client";
 import { showNotice } from "../../app/notice";
+import { Badge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
 import { EmptyState } from "../../ui/EmptyState";
 import { ErrorState } from "../../ui/ErrorState";
+import { ListGroup } from "../../ui/ListGroup";
 import { PageHeader } from "../../ui/PageHeader";
 import { Spinner } from "../../ui/Spinner";
 import { useHouseholds } from "../household/activeHousehold";
@@ -76,9 +78,7 @@ export function ShoppingPage({ householdId, onOpenProduct }: Props) {
           <div className="flex flex-wrap items-center gap-x-2 text-[13px] text-ink-sub">
             {isManual ? (
               <>
-                <span className="whitespace-nowrap rounded-full bg-tint px-2 py-0.5 text-[11px] font-bold text-ink">
-                  自分で追加
-                </span>
+                <Badge>自分で追加</Badge>
                 <span>{`在庫 ${stock.quantity}${stock.product.unit}`}</span>
               </>
             ) : (
@@ -143,22 +143,18 @@ export function ShoppingPage({ householdId, onOpenProduct }: Props) {
               <span className="text-[13px] text-ink-sub">{`${done}/${total}`}</span>
             </div>
             {auto.length > 0 && (
-              <section className="flex flex-col gap-2">
-                {manual.length > 0 && (
-                  <h2 className="m-0 px-1 text-[13px] font-bold text-ink-sub">在庫が少ない</h2>
-                )}
+              <ListGroup title={manual.length > 0 ? "在庫が少ない" : undefined}>
                 <ul className="m-0 flex list-none flex-col gap-2 p-0">
                   {auto.map((s) => row(s, false))}
                 </ul>
-              </section>
+              </ListGroup>
             )}
             {manual.length > 0 && (
-              <section className="flex flex-col gap-2">
-                <h2 className="m-0 px-1 text-[13px] font-bold text-ink-sub">自分で追加</h2>
+              <ListGroup title="自分で追加">
                 <ul className="m-0 flex list-none flex-col gap-2 p-0">
                   {manual.map((s) => row(s, true))}
                 </ul>
-              </section>
+              </ListGroup>
             )}
           </>
         )}

@@ -5,6 +5,7 @@ import { ApiError } from "../../api/client";
 import { useApp } from "../../app/AppProviders";
 import { showNotice } from "../../app/notice";
 import { Avatar } from "../../ui/Avatar";
+import { Badge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { ListGroup, ListRow } from "../../ui/ListGroup";
@@ -152,9 +153,7 @@ export function SettingsPage({ onSignedOut, onOpenProductMaster, onOpenArchived 
                 <>
                   {member.displayName}
                   {member.residentId === resident.id && (
-                    <span className="ml-2 rounded-full bg-tint px-2 py-0.5 text-[11px] font-bold text-ink">
-                      あなた
-                    </span>
+                    <Badge className="ml-2">あなた</Badge>
                   )}
                 </>
               }

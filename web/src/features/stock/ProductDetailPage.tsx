@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError } from "../../api/client";
 import { showNotice } from "../../app/notice";
+import { Badge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
 import { ErrorState } from "../../ui/ErrorState";
 import { EmptyState } from "../../ui/EmptyState";
@@ -42,9 +43,7 @@ function MovementRow({
         {movement.correction !== undefined && (
           <>
             <s className="text-sm text-ink-sub">{`${movement.quantity}${unit}`}</s>
-            <span className="rounded-full bg-tint px-2 py-0.5 text-[11px] font-extrabold text-primary-ink">
-              訂正済
-            </span>
+            <Badge>訂正済</Badge>
           </>
         )}
         {canCorrect && (
