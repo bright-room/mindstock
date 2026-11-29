@@ -47,6 +47,15 @@ func (s *Service) List(ctx context.Context, actor dresident.ID) ([]dhousehold.Ho
 	return s.households.ListByMember(ctx, actor)
 }
 
+// RequireMember は actor が世帯 hid のメンバーであることを確かめる。非メンバー・世帯なしは ErrNotFound。
+func (s *Service) RequireMember(ctx context.Context, actor dresident.ID, hid dhousehold.ID) error {
+	h, err := s.households.FindByID(ctx, hid)
+	if err != nil {
+		return err
+	}
+	return h.RequireMember(actor)
+}
+
 // update は世帯をロックして読み、fn で更新した結果を保存して返す。
 func (s *Service) update(ctx context.Context, hid dhousehold.ID, fn func(dhousehold.Household) (dhousehold.Household, error)) (dhousehold.Household, error) {
 	var updated dhousehold.Household

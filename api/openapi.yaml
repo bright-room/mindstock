@@ -1105,6 +1105,17 @@ components:
     StockStatus:
       type: string
       enum: [out, low, ok]
+    ProductEventData:
+      description: SSE の stock.changed / product.changed の data。
+      type: object
+      required: [productId]
+      properties:
+        productId:
+          type: string
+          format: uuid
+    EmptyEventData:
+      description: SSE の household.changed / membership.revoked の data(空オブジェクト)。
+      type: object
     ShoppingNeed:
       type: string
       enum: [shortage, wanted, none]

@@ -77,6 +77,8 @@ func run() error {
 		SPA:  web.FS(),
 		// multipart の境界やヘッダの分だけ余裕を持たせる。画像そのものの上限はストレージ側で判定する。
 		ImageUploadLimit: storage.MaxUploadBytes + 64<<10,
+		// 接続維持のコメント行を 25 秒ごとに送る。
+		Events: httpapi.NewEventsHandler(households, broker, 25*time.Second),
 		PublicConfig: httpapi.PublicConfig{
 			Issuer:                cfg.Auth.Issuer,
 			ClientID:              cfg.Auth.ClientID,
@@ -87,6 +89,8 @@ func run() error {
 	})
 
 	srv := &http.Server{Addr: ":" + cfg.Port, Handler: router, ReadHeaderTimeout: 10 * time.Second}
+	// Shutdown は接続が終わるのを待つので、ブローカーを閉じて SSE のストリームを終わらせる。
+	srv.RegisterOnShutdown(broker.Shutdown)
 	errCh := make(chan error, 1)
 	go func() {
 		slog.Info("listening", "addr", srv.Addr)

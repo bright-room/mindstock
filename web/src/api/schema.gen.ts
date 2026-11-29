@@ -558,6 +558,13 @@ export interface components {
         };
         /** @enum {string} */
         StockStatus: "out" | "low" | "ok";
+        /** @description SSE の stock.changed / product.changed の data。 */
+        ProductEventData: {
+            /** Format: uuid */
+            productId: string;
+        };
+        /** @description SSE の household.changed / membership.revoked の data(空オブジェクト)。 */
+        EmptyEventData: Record<string, never>;
         /** @enum {string} */
         ShoppingNeed: "shortage" | "wanted" | "none";
         Stock: {

@@ -17,6 +17,7 @@ import (
 type RouterDeps struct {
 	API          api.ServerInterface
 	Auth         gin.HandlerFunc
+	Events       gin.HandlerFunc
 	SPA          fs.FS // dist のルート
 	PublicConfig PublicConfig
 	// ImageUploadLimit は画像アップロードの経路だけに掛ける本文の上限(バイト)。超過は 400。
@@ -46,12 +47,15 @@ func NewRouter(d RouterDeps) *gin.Engine {
 		c.JSON(http.StatusOK, d.PublicConfig)
 	})
 
-	api.RegisterHandlersWithOptions(r.Group("", limitImageUpload(d.ImageUploadLimit), d.Auth), d.API, api.GinServerOptions{
+	authed := r.Group("", limitImageUpload(d.ImageUploadLimit), d.Auth)
+	api.RegisterHandlersWithOptions(authed, d.API, api.GinServerOptions{
 		// パスパラメータの形式不正などをエラーレスポンスの形式に揃える。
 		ErrorHandler: func(c *gin.Context, err error, _ int) {
 			WriteError(c, fmt.Errorf("%w: %v", domain.ErrValidation, err))
 		},
 	})
+	// SSE は 1 イベントごとに flush するため、生成コードを通さず gin の生ルートで登録する。
+	authed.GET(eventsRoute, d.Events)
 
 	r.NoRoute(func(c *gin.Context) {
 		if strings.HasPrefix(c.Request.URL.Path, "/api/") || c.Request.URL.Path == "/api" {

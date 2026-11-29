@@ -109,6 +109,23 @@ func TestRename_NonMemberNotFound_MemberForbidden(t *testing.T) {
 	}
 }
 
+func TestRequireMember(t *testing.T) {
+	e := newEnv()
+	ctx := context.Background()
+	owner, stranger := newResident(t, "owner"), newResident(t, "stranger")
+	h := e.create(t, owner)
+
+	if err := e.svc.RequireMember(ctx, owner.ID, h.ID); err != nil {
+		t.Errorf("member err = %v", err)
+	}
+	if err := e.svc.RequireMember(ctx, stranger.ID, h.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("non-member err = %v, want ErrNotFound", err)
+	}
+	if err := e.svc.RequireMember(ctx, owner.ID, dhousehold.NewID()); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("missing household err = %v, want ErrNotFound", err)
+	}
+}
+
 func TestLeave_OwnerConflict(t *testing.T) {
 	e := newEnv()
 	ctx := context.Background()

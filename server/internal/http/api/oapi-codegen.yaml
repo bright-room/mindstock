@@ -5,3 +5,6 @@ generate:
   strict-server: true
   models: true
   embedded-spec: true
+output-options:
+  # パスから参照されない SSE の data スキーマ(ProductEventData など)も生成する。
+  skip-prune: true
