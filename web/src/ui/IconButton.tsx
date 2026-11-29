@@ -27,7 +27,8 @@ export function IconButton({
       type={type}
       aria-label={label}
       className={cx(
-        "inline-flex size-11 items-center justify-center rounded-full disabled:opacity-[0.45] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink",
+        "inline-flex size-11 items-center justify-center rounded-full disabled:opacity-[0.45] focus-visible:outline-2 focus-visible:outline-offset-2",
+        tone === "onBand" ? "focus-visible:outline-white" : "focus-visible:outline-primary-ink",
         tones[tone],
         className,
       )}

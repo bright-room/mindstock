@@ -1,16 +1,11 @@
-import BottomNavigation from "@mui/material/BottomNavigation";
-import BottomNavigationAction from "@mui/material/BottomNavigationAction";
-import Drawer from "@mui/material/Drawer";
-import List from "@mui/material/List";
-import ListItemButton from "@mui/material/ListItemButton";
-import ListItemText from "@mui/material/ListItemText";
-import Paper from "@mui/material/Paper";
-import useMediaQuery from "@mui/material/useMediaQuery";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useActiveHousehold } from "../features/household/activeHousehold";
 import { HouseholdSwitcherDialog } from "../features/household/HouseholdSwitcherDialog";
 import { NotificationSheet } from "../features/notification/NotificationSheet";
+import { BottomNav } from "../ui/BottomNav";
+import { Sidebar } from "../ui/Sidebar";
+import { useWide } from "../ui/useWide";
 
 const NAV_ITEMS = [
   { to: "/", label: "在庫" },
@@ -18,8 +13,6 @@ const NAV_ITEMS = [
   { to: "/activity", label: "履歴" },
   { to: "/settings", label: "設定" },
 ] as const;
-
-const SIDEBAR_WIDTH = 240;
 
 // 既定値は何もしない関数。AppShell の外(単体テスト等)でも画面を描ける。
 const OpenNotificationsContext = createContext<() => void>(() => {});
@@ -29,7 +22,7 @@ export function useOpenNotifications(): () => void {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const wide = useMediaQuery("(min-width:840px)");
+  const wide = useWide();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { active } = useActiveHousehold();
@@ -57,31 +50,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (wide) {
     return (
       <OpenNotificationsContext.Provider value={openNotifications}>
-        <Drawer
-          variant="permanent"
-          sx={{ width: SIDEBAR_WIDTH, "& .MuiDrawer-paper": { width: SIDEBAR_WIDTH } }}
-        >
-          <nav aria-label="メイン">
-            <List>
-              <ListItemButton onClick={() => setSwitcherOpen(true)}>
-                <ListItemText primary={active?.name} />
-              </ListItemButton>
-              {NAV_ITEMS.map((item) => (
-                <ListItemButton
-                  key={item.to}
-                  selected={pathname === item.to}
-                  aria-current={pathname === item.to ? "page" : undefined}
-                  onClick={() => void navigate({ to: item.to })}
-                >
-                  <ListItemText primary={item.label} />
-                </ListItemButton>
-              ))}
-              <ListItemButton onClick={openNotifications}>
-                <ListItemText primary="お知らせ" />
-              </ListItemButton>
-            </List>
-          </nav>
-        </Drawer>
+        <Sidebar
+          householdName={active?.name}
+          onSwitchHousehold={() => setSwitcherOpen(true)}
+          items={NAV_ITEMS}
+          current={pathname}
+          onSelect={(to) => void navigate({ to })}
+          onOpenNotifications={openNotifications}
+        />
         <div className="ml-60">{children}</div>
         <HouseholdSwitcherDialog open={switcherOpen} onClose={() => setSwitcherOpen(false)} />
         {sheet}
@@ -91,20 +67,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <OpenNotificationsContext.Provider value={openNotifications}>
-      <div className="pb-16">{children}</div>
-      <Paper className="fixed inset-x-0 bottom-0" elevation={3}>
-        <BottomNavigation component="nav" aria-label="メイン" showLabels value={pathname}>
-          {NAV_ITEMS.map((item) => (
-            <BottomNavigationAction
-              key={item.to}
-              label={item.label}
-              value={item.to}
-              aria-current={pathname === item.to ? "page" : undefined}
-              onClick={() => void navigate({ to: item.to })}
-            />
-          ))}
-        </BottomNavigation>
-      </Paper>
+      <div className="pb-28">{children}</div>
+      <BottomNav
+        items={NAV_ITEMS}
+        current={pathname}
+        onSelect={(to) => void navigate({ to })}
+      />
       {sheet}
     </OpenNotificationsContext.Provider>
   );
