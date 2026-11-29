@@ -1,0 +1,220 @@
+package product
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/bright-room/mindstock/server/internal/domain"
+	"github.com/bright-room/mindstock/server/internal/domain/barcode"
+	"github.com/bright-room/mindstock/server/internal/domain/catalog"
+	"github.com/bright-room/mindstock/server/internal/domain/household"
+)
+
+func mustUnit(t *testing.T, raw string) Unit {
+	t.Helper()
+	u, err := NewUnit(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+func mustMin(t *testing.T, n int32) MinimumStock {
+	t.Helper()
+	m, err := NewMinimumStock(n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func mustKey(t *testing.T, raw string) ImageKey {
+	t.Helper()
+	k, err := NewImageKey(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+func TestParseID(t *testing.T) {
+	id := NewID()
+	got, err := ParseID(id.String())
+	if err != nil || got != id {
+		t.Errorf("roundtrip: %v", err)
+	}
+	if _, err := ParseID("x"); !errors.Is(err, domain.ErrValidation) {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestNewName(t *testing.T) {
+	n, err := NewName("  牛乳  ")
+	if err != nil || n.String() != "牛乳" {
+		t.Fatalf("got %q, %v", n.String(), err)
+	}
+	if _, err := NewName(strings.Repeat("あ", 60)); err != nil {
+		t.Errorf("60 chars: %v", err)
+	}
+	for _, raw := range []string{strings.Repeat("a", 61), "　 ", ""} {
+		if _, err := NewName(raw); !errors.Is(err, domain.ErrValidation) {
+			t.Errorf("%q: got %v", raw, err)
+		}
+	}
+}
+
+func TestNewUnit(t *testing.T) {
+	u, err := NewUnit(" 個 ")
+	if err != nil || u.String() != "個" {
+		t.Fatalf("got %q, %v", u.String(), err)
+	}
+	for _, raw := range []string{"  ", "", strings.Repeat("a", 11)} {
+		if _, err := NewUnit(raw); !errors.Is(err, domain.ErrValidation) {
+			t.Errorf("%q: got %v", raw, err)
+		}
+	}
+}
+
+func TestNewMinimumStock(t *testing.T) {
+	m, err := NewMinimumStock(0)
+	if err != nil || m.Int32() != 0 {
+		t.Fatalf("got %d, %v", m.Int32(), err)
+	}
+	if _, err := NewMinimumStock(-1); !errors.Is(err, domain.ErrValidation) {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestNewImageKey(t *testing.T) {
+	valid := strings.Repeat("a1", 32)
+	k, err := NewImageKey(valid)
+	if err != nil || k.String() != valid {
+		t.Fatalf("got %q, %v", k.String(), err)
+	}
+	for _, raw := range []string{valid[:63], strings.ToUpper(valid), strings.Repeat("g", 64), ""} {
+		if _, err := NewImageKey(raw); !errors.Is(err, domain.ErrValidation) {
+			t.Errorf("%q: got %v", raw, err)
+		}
+	}
+}
+
+func TestNewImageURL(t *testing.T) {
+	u, err := NewImageURL("https://example.com/a.jpg")
+	if err != nil || u.String() != "https://example.com/a.jpg" {
+		t.Fatalf("got %q, %v", u.String(), err)
+	}
+	if _, err := NewImageURL(""); !errors.Is(err, domain.ErrValidation) {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestAdopt(t *testing.T) {
+	jan, err := barcode.NewJAN("4901234567894")
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, err := catalog.NewItemName("牛乳")
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := catalog.Item{ID: catalog.NewItemID(), JAN: jan, Name: name}
+	hid := household.NewID()
+
+	p := Adopt(hid, item, mustUnit(t, "本"), mustMin(t, 2))
+
+	if p.ID == (ID{}) {
+		t.Error("ID is zero")
+	}
+	if p.HouseholdID != hid {
+		t.Error("household id mismatch")
+	}
+	if p.Name.String() != "牛乳" {
+		t.Errorf("name = %q", p.Name.String())
+	}
+	if got, ok := p.Barcode.JAN(); !ok || got != jan {
+		t.Errorf("jan = %v, %v", got, ok)
+	}
+	if got, ok := p.Origin.CatalogItemID(); !ok || got != item.ID {
+		t.Errorf("origin = %v, %v", got, ok)
+	}
+	if _, ok := p.Image.Key(); ok {
+		t.Error("image should be absent")
+	}
+	if p.Unit.String() != "本" || p.MinimumStock.Int32() != 2 {
+		t.Error("settings mismatch")
+	}
+}
+
+func TestAddCustom(t *testing.T) {
+	name, _ := NewName("手作りジャム")
+	p := AddCustom(household.NewID(), name, barcode.Unlinked(), mustUnit(t, "個"), mustMin(t, 1))
+
+	if p.ID == (ID{}) {
+		t.Error("ID is zero")
+	}
+	if _, ok := p.Origin.CatalogItemID(); ok {
+		t.Error("custom should have no catalog origin")
+	}
+	if p.Barcode.IsLinked() {
+		t.Error("barcode should be unlinked")
+	}
+	if _, ok := p.Image.Key(); ok {
+		t.Error("image should be absent")
+	}
+
+	jan, _ := barcode.NewJAN("4901234567894")
+	q := AddCustom(household.NewID(), name, barcode.LinkedTo(jan), mustUnit(t, "個"), mustMin(t, 1))
+	if !q.Barcode.IsLinked() {
+		t.Error("barcode should be linked")
+	}
+}
+
+func TestChangeSettings(t *testing.T) {
+	name, _ := NewName("牛乳")
+	p := AddCustom(household.NewID(), name, barcode.Unlinked(), mustUnit(t, "個"), mustMin(t, 1))
+
+	q := p.ChangeSettings(mustUnit(t, "本"), mustMin(t, 5))
+
+	if p.Unit.String() != "個" || p.MinimumStock.Int32() != 1 {
+		t.Error("original mutated")
+	}
+	if q.Unit.String() != "本" || q.MinimumStock.Int32() != 5 {
+		t.Error("new settings not applied")
+	}
+	if q.ID != p.ID || q.Name != p.Name {
+		t.Error("identity changed")
+	}
+}
+
+func TestChangeImageAndRemove(t *testing.T) {
+	name, _ := NewName("牛乳")
+	p := AddCustom(household.NewID(), name, barcode.Unlinked(), mustUnit(t, "個"), mustMin(t, 1))
+	k := mustKey(t, strings.Repeat("ab", 32))
+
+	q := p.ChangeImage(k)
+	if _, ok := p.Image.Key(); ok {
+		t.Error("original mutated")
+	}
+	if got, ok := q.Image.Key(); !ok || got != k {
+		t.Errorf("image = %v, %v", got, ok)
+	}
+
+	r := q.RemoveImage()
+	if _, ok := r.Image.Key(); ok {
+		t.Error("image should be removed")
+	}
+	if _, ok := q.Image.Key(); !ok {
+		t.Error("q mutated by RemoveImage")
+	}
+}
+
+func TestOriginRestore(t *testing.T) {
+	id := catalog.NewItemID()
+	if got, ok := FromCatalog(id).CatalogItemID(); !ok || got != id {
+		t.Errorf("got %v, %v", got, ok)
+	}
+	if _, ok := Custom().CatalogItemID(); ok {
+		t.Error("custom should be absent")
+	}
+}

@@ -19,6 +19,8 @@ type RouterDeps struct {
 	Auth         gin.HandlerFunc
 	SPA          fs.FS // dist のルート
 	PublicConfig PublicConfig
+	// ImageUploadLimit は画像アップロードの経路だけに掛ける本文の上限(バイト)。超過は 400。
+	ImageUploadLimit int64
 }
 
 // PublicConfig は SPA が起動時に取得する公開設定(/config.json)。
@@ -44,7 +46,7 @@ func NewRouter(d RouterDeps) *gin.Engine {
 		c.JSON(http.StatusOK, d.PublicConfig)
 	})
 
-	api.RegisterHandlersWithOptions(r.Group("", d.Auth), d.API, api.GinServerOptions{
+	api.RegisterHandlersWithOptions(r.Group("", limitImageUpload(d.ImageUploadLimit), d.Auth), d.API, api.GinServerOptions{
 		// パスパラメータの形式不正などをエラーレスポンスの形式に揃える。
 		ErrorHandler: func(c *gin.Context, err error, _ int) {
 			WriteError(c, fmt.Errorf("%w: %v", domain.ErrValidation, err))
@@ -63,6 +65,20 @@ func NewRouter(d RouterDeps) *gin.Engine {
 		serveSPA(c, d.SPA)
 	})
 	return r
+}
+
+// imageUploadRoute は画像アップロードの経路(gin のパターン)。
+const imageUploadRoute = "/api/products/:productId/image"
+
+// limitImageUpload は画像アップロードの本文を limit バイトまでに制限する。
+// 生成コードが handler より前に multipart を読み始めるので、gin のミドルウェアで掛ける。
+func limitImageUpload(limit int64) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.Request.Method == http.MethodPut && c.FullPath() == imageUploadRoute {
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
+		}
+		c.Next()
+	}
 }
 
 const (

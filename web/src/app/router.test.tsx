@@ -178,3 +178,43 @@ describe("認可コールバック", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/welcome"));
   });
 });
+
+function householdsWithRole(myRole: string) {
+  return { households: [{ id: "h1", name: "わたしの家", myRole, members: [] }] };
+}
+
+describe("商品の画面の権限", () => {
+  const registered = { status: "registered", resident: { id: "r1", displayName: "たろう" } };
+
+  it("閲覧者はホームに「商品を追加」「商品マスタ」が出ず、/products/new と /products は / へ戻される", async () => {
+    const get = routedGet(registered, householdsWithRole("viewer"));
+    const { router } = setup("/", get);
+    expect(await screen.findByRole("heading", { name: "わたしの家" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "商品を追加" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "商品マスタ" })).toBeNull();
+
+    await act(() => router.navigate({ to: "/products/new" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+
+    await act(() => router.navigate({ to: "/products" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  });
+
+  it("編集者(member)は「商品を追加」は出るが「商品マスタ」は出ず、/products は / へ戻される", async () => {
+    const get = routedGet(registered, householdsWithRole("member"));
+    const { router } = setup("/", get);
+    expect(await screen.findByRole("button", { name: "商品を追加" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "商品マスタ" })).toBeNull();
+
+    await act(() => router.navigate({ to: "/products" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  });
+
+  it("オーナーはホームの「商品マスタ」から /products を開ける", async () => {
+    const get = routedGet(registered, householdsWithRole("owner"));
+    const { router } = setup("/", get);
+    await userEvent.click(await screen.findByRole("button", { name: "商品マスタ" }));
+    expect(await screen.findByRole("heading", { name: "商品マスタ" })).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/products");
+  });
+});

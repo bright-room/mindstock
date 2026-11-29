@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"path"
@@ -111,6 +112,33 @@ func (e SessionStatusStatus) Valid() bool {
 	}
 }
 
+// AddCustomProductRequest defines model for AddCustomProductRequest.
+type AddCustomProductRequest struct {
+	Jan          *string `json:"jan,omitempty"`
+	MinimumStock int32   `json:"minimumStock"`
+	Name         string  `json:"name"`
+	Unit         string  `json:"unit"`
+}
+
+// AdoptProductRequest defines model for AdoptProductRequest.
+type AdoptProductRequest struct {
+	CatalogItemId openapi_types.UUID `json:"catalogItemId"`
+	MinimumStock  int32              `json:"minimumStock"`
+	Unit          string             `json:"unit"`
+}
+
+// CatalogItem defines model for CatalogItem.
+type CatalogItem struct {
+	Id   openapi_types.UUID `json:"id"`
+	Jan  string             `json:"jan"`
+	Name string             `json:"name"`
+}
+
+// CatalogItemList defines model for CatalogItemList.
+type CatalogItemList struct {
+	Items []CatalogItem `json:"items"`
+}
+
 // DisplayNameRequest defines model for DisplayNameRequest.
 type DisplayNameRequest struct {
 	DisplayName string `json:"displayName"`
@@ -170,6 +198,28 @@ type Member struct {
 	Role        Role               `json:"role"`
 }
 
+// Product defines model for Product.
+type Product struct {
+	HouseholdId  openapi_types.UUID `json:"householdId"`
+	Id           openapi_types.UUID `json:"id"`
+	ImageUrl     *string            `json:"imageUrl,omitempty"`
+	Jan          *string            `json:"jan,omitempty"`
+	MinimumStock int32              `json:"minimumStock"`
+	Name         string             `json:"name"`
+	Unit         string             `json:"unit"`
+}
+
+// ProductList defines model for ProductList.
+type ProductList struct {
+	Products []Product `json:"products"`
+}
+
+// ProductSettingsRequest defines model for ProductSettingsRequest.
+type ProductSettingsRequest struct {
+	MinimumStock int32  `json:"minimumStock"`
+	Unit         string `json:"unit"`
+}
+
 // Resident defines model for Resident.
 type Resident struct {
 	DisplayName string             `json:"displayName"`
@@ -199,6 +249,9 @@ type HouseholdId = openapi_types.UUID
 // InvitationCode defines model for InvitationCode.
 type InvitationCode = string
 
+// ProductId defines model for ProductId.
+type ProductId = openapi_types.UUID
+
 // ResidentId defines model for ResidentId.
 type ResidentId = openapi_types.UUID
 
@@ -220,6 +273,17 @@ type Unauthorized = Error
 // ValidationError defines model for ValidationError.
 type ValidationError = Error
 
+// SearchCatalogParams defines parameters for SearchCatalog.
+type SearchCatalogParams struct {
+	Q     string `form:"q" json:"q"`
+	Limit *int32 `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// UploadProductImageMultipartBody defines body for UploadProductImage for multipart/form-data ContentType.
+type UploadProductImageMultipartBody struct {
+	Image openapi_types.File `json:"image"`
+}
+
 // CreateHouseholdJSONRequestBody defines body for CreateHousehold for application/json ContentType.
 type CreateHouseholdJSONRequestBody = HouseholdNameRequest
 
@@ -232,6 +296,18 @@ type IssueInvitationJSONRequestBody = RoleRequest
 // ChangeMemberRoleJSONRequestBody defines body for ChangeMemberRole for application/json ContentType.
 type ChangeMemberRoleJSONRequestBody = RoleRequest
 
+// AddCustomProductJSONRequestBody defines body for AddCustomProduct for application/json ContentType.
+type AddCustomProductJSONRequestBody = AddCustomProductRequest
+
+// AdoptProductJSONRequestBody defines body for AdoptProduct for application/json ContentType.
+type AdoptProductJSONRequestBody = AdoptProductRequest
+
+// UploadProductImageMultipartRequestBody defines body for UploadProductImage for multipart/form-data ContentType.
+type UploadProductImageMultipartRequestBody UploadProductImageMultipartBody
+
+// ChangeProductSettingsJSONRequestBody defines body for ChangeProductSettings for application/json ContentType.
+type ChangeProductSettingsJSONRequestBody = ProductSettingsRequest
+
 // RegisterResidentJSONRequestBody defines body for RegisterResident for application/json ContentType.
 type RegisterResidentJSONRequestBody = DisplayNameRequest
 
@@ -240,6 +316,12 @@ type RenameMeJSONRequestBody = DisplayNameRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// SearchCatalog カタログ商品を名前の部分一致で検索する
+	// (GET /api/catalog/items)
+	SearchCatalog(c *gin.Context, params SearchCatalogParams)
+	// LookupCatalogByJan JAN でカタログ商品を照会する
+	// (GET /api/catalog/items/by-jan/{jan})
+	LookupCatalogByJan(c *gin.Context, jan string)
 	// ListHouseholds 所属する世帯の一覧を返す
 	// (GET /api/households)
 	ListHouseholds(c *gin.Context)
@@ -267,12 +349,30 @@ type ServerInterface interface {
 	// ChangeMemberRole メンバーの役割を変更する
 	// (PATCH /api/households/{householdId}/members/{residentId})
 	ChangeMemberRole(c *gin.Context, householdId HouseholdId, residentId ResidentId)
+	// ListProducts 世帯の商品一覧を返す
+	// (GET /api/households/{householdId}/products)
+	ListProducts(c *gin.Context, householdId HouseholdId)
+	// AddCustomProduct カタログに依らず独自の商品を追加する
+	// (POST /api/households/{householdId}/products)
+	AddCustomProduct(c *gin.Context, householdId HouseholdId)
+	// AdoptProduct カタログ商品を世帯の商品として採用する
+	// (POST /api/households/{householdId}/products/adoptions)
+	AdoptProduct(c *gin.Context, householdId HouseholdId)
 	// PreviewInvitation 招待コードから世帯名と役割を返す
 	// (GET /api/invitations/{code})
 	PreviewInvitation(c *gin.Context, code InvitationCode)
 	// JoinHousehold 招待コードで世帯に参加する
 	// (POST /api/invitations/{code}/join)
 	JoinHousehold(c *gin.Context, code InvitationCode)
+	// RemoveProductImage 商品画像を取り外す
+	// (DELETE /api/products/{productId}/image)
+	RemoveProductImage(c *gin.Context, productId ProductId)
+	// UploadProductImage 商品画像をアップロードする(最大辺 512px の JPEG に作り直して保存する)
+	// (PUT /api/products/{productId}/image)
+	UploadProductImage(c *gin.Context, productId ProductId)
+	// ChangeProductSettings 商品の単位と最低在庫を変更する
+	// (PUT /api/products/{productId}/settings)
+	ChangeProductSettings(c *gin.Context, productId ProductId)
 	// RegisterResident 居住者を登録する
 	// (POST /api/residents)
 	RegisterResident(c *gin.Context)
@@ -292,6 +392,66 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(c *gin.Context)
+
+// SearchCatalog operation middleware
+func (siw *ServerInterfaceWrapper) SearchCatalog(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SearchCatalogParams
+
+	// ------------- Required query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "q", c.Request.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter q: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", c.Request.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.SearchCatalog(c, params)
+}
+
+// LookupCatalogByJan operation middleware
+func (siw *ServerInterfaceWrapper) LookupCatalogByJan(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "jan" -------------
+	var jan string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "jan", c.Param("jan"), &jan, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter jan: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.LookupCatalogByJan(c, jan)
+}
 
 // ListHouseholds operation middleware
 func (siw *ServerInterfaceWrapper) ListHouseholds(c *gin.Context) {
@@ -521,6 +681,81 @@ func (siw *ServerInterfaceWrapper) ChangeMemberRole(c *gin.Context) {
 	siw.Handler.ChangeMemberRole(c, householdId, residentId)
 }
 
+// ListProducts operation middleware
+func (siw *ServerInterfaceWrapper) ListProducts(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId HouseholdId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", c.Param("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter householdId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListProducts(c, householdId)
+}
+
+// AddCustomProduct operation middleware
+func (siw *ServerInterfaceWrapper) AddCustomProduct(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId HouseholdId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", c.Param("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter householdId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.AddCustomProduct(c, householdId)
+}
+
+// AdoptProduct operation middleware
+func (siw *ServerInterfaceWrapper) AdoptProduct(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId HouseholdId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", c.Param("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter householdId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.AdoptProduct(c, householdId)
+}
+
 // PreviewInvitation operation middleware
 func (siw *ServerInterfaceWrapper) PreviewInvitation(c *gin.Context) {
 
@@ -569,6 +804,81 @@ func (siw *ServerInterfaceWrapper) JoinHousehold(c *gin.Context) {
 	}
 
 	siw.Handler.JoinHousehold(c, code)
+}
+
+// RemoveProductImage operation middleware
+func (siw *ServerInterfaceWrapper) RemoveProductImage(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "productId" -------------
+	var productId ProductId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "productId", c.Param("productId"), &productId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter productId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.RemoveProductImage(c, productId)
+}
+
+// UploadProductImage operation middleware
+func (siw *ServerInterfaceWrapper) UploadProductImage(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "productId" -------------
+	var productId ProductId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "productId", c.Param("productId"), &productId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter productId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.UploadProductImage(c, productId)
+}
+
+// ChangeProductSettings operation middleware
+func (siw *ServerInterfaceWrapper) ChangeProductSettings(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "productId" -------------
+	var productId ProductId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "productId", c.Param("productId"), &productId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter productId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ChangeProductSettings(c, productId)
 }
 
 // RegisterResident operation middleware
@@ -651,6 +961,14 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.DELETE(options.BaseURL+"/api/households/:householdId/invitations/:code", wrapper.RevokeInvitation)
 	router.GET(options.BaseURL+"/api/invitations/:code", wrapper.PreviewInvitation)
 	router.POST(options.BaseURL+"/api/invitations/:code/join", wrapper.JoinHousehold)
+	router.GET(options.BaseURL+"/api/catalog/items", wrapper.SearchCatalog)
+	router.GET(options.BaseURL+"/api/catalog/items/by-jan/:jan", wrapper.LookupCatalogByJan)
+	router.GET(options.BaseURL+"/api/households/:householdId/products", wrapper.ListProducts)
+	router.POST(options.BaseURL+"/api/households/:householdId/products", wrapper.AddCustomProduct)
+	router.POST(options.BaseURL+"/api/households/:householdId/products/adoptions", wrapper.AdoptProduct)
+	router.PUT(options.BaseURL+"/api/products/:productId/settings", wrapper.ChangeProductSettings)
+	router.DELETE(options.BaseURL+"/api/products/:productId/image", wrapper.RemoveProductImage)
+	router.PUT(options.BaseURL+"/api/products/:productId/image", wrapper.UploadProductImage)
 }
 
 type ConflictJSONResponse Error
@@ -664,6 +982,176 @@ type NotFoundJSONResponse Error
 type UnauthorizedJSONResponse Error
 
 type ValidationErrorJSONResponse Error
+
+type SearchCatalogRequestObject struct {
+	Params SearchCatalogParams
+}
+
+type SearchCatalogResponseObject interface {
+	VisitSearchCatalogResponse(w http.ResponseWriter) error
+}
+
+type SearchCatalog200JSONResponse CatalogItemList
+
+func (response SearchCatalog200JSONResponse) VisitSearchCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchCatalog400JSONResponse struct{ ValidationErrorJSONResponse }
+
+func (response SearchCatalog400JSONResponse) VisitSearchCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchCatalog401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SearchCatalog401JSONResponse) VisitSearchCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchCatalog403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SearchCatalog403JSONResponse) VisitSearchCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchCatalog500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SearchCatalog500JSONResponse) VisitSearchCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupCatalogByJanRequestObject struct {
+	Jan string `json:"jan"`
+}
+
+type LookupCatalogByJanResponseObject interface {
+	VisitLookupCatalogByJanResponse(w http.ResponseWriter) error
+}
+
+type LookupCatalogByJan200JSONResponse CatalogItem
+
+func (response LookupCatalogByJan200JSONResponse) VisitLookupCatalogByJanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupCatalogByJan400JSONResponse struct{ ValidationErrorJSONResponse }
+
+func (response LookupCatalogByJan400JSONResponse) VisitLookupCatalogByJanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupCatalogByJan401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response LookupCatalogByJan401JSONResponse) VisitLookupCatalogByJanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupCatalogByJan403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response LookupCatalogByJan403JSONResponse) VisitLookupCatalogByJanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupCatalogByJan404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response LookupCatalogByJan404JSONResponse) VisitLookupCatalogByJanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupCatalogByJan500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response LookupCatalogByJan500JSONResponse) VisitLookupCatalogByJanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type ListHouseholdsRequestObject struct {
 }
@@ -1480,6 +1968,312 @@ func (response ChangeMemberRole500JSONResponse) VisitChangeMemberRoleResponse(w 
 	return err
 }
 
+type ListProductsRequestObject struct {
+	HouseholdId HouseholdId `json:"householdId"`
+}
+
+type ListProductsResponseObject interface {
+	VisitListProductsResponse(w http.ResponseWriter) error
+}
+
+type ListProducts200JSONResponse ProductList
+
+func (response ListProducts200JSONResponse) VisitListProductsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProducts400JSONResponse struct{ ValidationErrorJSONResponse }
+
+func (response ListProducts400JSONResponse) VisitListProductsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProducts401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListProducts401JSONResponse) VisitListProductsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProducts403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListProducts403JSONResponse) VisitListProductsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProducts404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListProducts404JSONResponse) VisitListProductsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProducts500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ListProducts500JSONResponse) VisitListProductsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddCustomProductRequestObject struct {
+	HouseholdId HouseholdId `json:"householdId"`
+	Body        *AddCustomProductJSONRequestBody
+}
+
+type AddCustomProductResponseObject interface {
+	VisitAddCustomProductResponse(w http.ResponseWriter) error
+}
+
+type AddCustomProduct201JSONResponse Product
+
+func (response AddCustomProduct201JSONResponse) VisitAddCustomProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddCustomProduct400JSONResponse struct{ ValidationErrorJSONResponse }
+
+func (response AddCustomProduct400JSONResponse) VisitAddCustomProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddCustomProduct401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response AddCustomProduct401JSONResponse) VisitAddCustomProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddCustomProduct403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response AddCustomProduct403JSONResponse) VisitAddCustomProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddCustomProduct404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response AddCustomProduct404JSONResponse) VisitAddCustomProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddCustomProduct409JSONResponse struct{ ConflictJSONResponse }
+
+func (response AddCustomProduct409JSONResponse) VisitAddCustomProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddCustomProduct500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response AddCustomProduct500JSONResponse) VisitAddCustomProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptProductRequestObject struct {
+	HouseholdId HouseholdId `json:"householdId"`
+	Body        *AdoptProductJSONRequestBody
+}
+
+type AdoptProductResponseObject interface {
+	VisitAdoptProductResponse(w http.ResponseWriter) error
+}
+
+type AdoptProduct201JSONResponse Product
+
+func (response AdoptProduct201JSONResponse) VisitAdoptProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptProduct400JSONResponse struct{ ValidationErrorJSONResponse }
+
+func (response AdoptProduct400JSONResponse) VisitAdoptProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptProduct401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response AdoptProduct401JSONResponse) VisitAdoptProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptProduct403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response AdoptProduct403JSONResponse) VisitAdoptProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptProduct404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response AdoptProduct404JSONResponse) VisitAdoptProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptProduct409JSONResponse struct{ ConflictJSONResponse }
+
+func (response AdoptProduct409JSONResponse) VisitAdoptProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptProduct500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response AdoptProduct500JSONResponse) VisitAdoptProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PreviewInvitationRequestObject struct {
 	Code InvitationCode `json:"code"`
 }
@@ -1681,6 +2475,284 @@ func (response JoinHousehold409JSONResponse) VisitJoinHouseholdResponse(w http.R
 type JoinHousehold500JSONResponse struct{ InternalErrorJSONResponse }
 
 func (response JoinHousehold500JSONResponse) VisitJoinHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveProductImageRequestObject struct {
+	ProductId ProductId `json:"productId"`
+}
+
+type RemoveProductImageResponseObject interface {
+	VisitRemoveProductImageResponse(w http.ResponseWriter) error
+}
+
+type RemoveProductImage200JSONResponse Product
+
+func (response RemoveProductImage200JSONResponse) VisitRemoveProductImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveProductImage400JSONResponse struct{ ValidationErrorJSONResponse }
+
+func (response RemoveProductImage400JSONResponse) VisitRemoveProductImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveProductImage401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RemoveProductImage401JSONResponse) VisitRemoveProductImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveProductImage403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RemoveProductImage403JSONResponse) VisitRemoveProductImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveProductImage404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RemoveProductImage404JSONResponse) VisitRemoveProductImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveProductImage500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response RemoveProductImage500JSONResponse) VisitRemoveProductImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadProductImageRequestObject struct {
+	ProductId ProductId `json:"productId"`
+	Body      *multipart.Reader
+}
+
+type UploadProductImageResponseObject interface {
+	VisitUploadProductImageResponse(w http.ResponseWriter) error
+}
+
+type UploadProductImage200JSONResponse Product
+
+func (response UploadProductImage200JSONResponse) VisitUploadProductImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadProductImage400JSONResponse struct{ ValidationErrorJSONResponse }
+
+func (response UploadProductImage400JSONResponse) VisitUploadProductImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadProductImage401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UploadProductImage401JSONResponse) VisitUploadProductImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadProductImage403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UploadProductImage403JSONResponse) VisitUploadProductImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadProductImage404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UploadProductImage404JSONResponse) VisitUploadProductImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadProductImage500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response UploadProductImage500JSONResponse) VisitUploadProductImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeProductSettingsRequestObject struct {
+	ProductId ProductId `json:"productId"`
+	Body      *ChangeProductSettingsJSONRequestBody
+}
+
+type ChangeProductSettingsResponseObject interface {
+	VisitChangeProductSettingsResponse(w http.ResponseWriter) error
+}
+
+type ChangeProductSettings200JSONResponse Product
+
+func (response ChangeProductSettings200JSONResponse) VisitChangeProductSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeProductSettings400JSONResponse struct{ ValidationErrorJSONResponse }
+
+func (response ChangeProductSettings400JSONResponse) VisitChangeProductSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeProductSettings401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ChangeProductSettings401JSONResponse) VisitChangeProductSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeProductSettings403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ChangeProductSettings403JSONResponse) VisitChangeProductSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeProductSettings404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ChangeProductSettings404JSONResponse) VisitChangeProductSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeProductSettings500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ChangeProductSettings500JSONResponse) VisitChangeProductSettingsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
@@ -1899,6 +2971,12 @@ func (response GetSession500JSONResponse) VisitGetSessionResponse(w http.Respons
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// SearchCatalog カタログ商品を名前の部分一致で検索する
+	// (GET /api/catalog/items)
+	SearchCatalog(ctx context.Context, request SearchCatalogRequestObject) (SearchCatalogResponseObject, error)
+	// LookupCatalogByJan JAN でカタログ商品を照会する
+	// (GET /api/catalog/items/by-jan/{jan})
+	LookupCatalogByJan(ctx context.Context, request LookupCatalogByJanRequestObject) (LookupCatalogByJanResponseObject, error)
 	// ListHouseholds 所属する世帯の一覧を返す
 	// (GET /api/households)
 	ListHouseholds(ctx context.Context, request ListHouseholdsRequestObject) (ListHouseholdsResponseObject, error)
@@ -1926,12 +3004,30 @@ type StrictServerInterface interface {
 	// ChangeMemberRole メンバーの役割を変更する
 	// (PATCH /api/households/{householdId}/members/{residentId})
 	ChangeMemberRole(ctx context.Context, request ChangeMemberRoleRequestObject) (ChangeMemberRoleResponseObject, error)
+	// ListProducts 世帯の商品一覧を返す
+	// (GET /api/households/{householdId}/products)
+	ListProducts(ctx context.Context, request ListProductsRequestObject) (ListProductsResponseObject, error)
+	// AddCustomProduct カタログに依らず独自の商品を追加する
+	// (POST /api/households/{householdId}/products)
+	AddCustomProduct(ctx context.Context, request AddCustomProductRequestObject) (AddCustomProductResponseObject, error)
+	// AdoptProduct カタログ商品を世帯の商品として採用する
+	// (POST /api/households/{householdId}/products/adoptions)
+	AdoptProduct(ctx context.Context, request AdoptProductRequestObject) (AdoptProductResponseObject, error)
 	// PreviewInvitation 招待コードから世帯名と役割を返す
 	// (GET /api/invitations/{code})
 	PreviewInvitation(ctx context.Context, request PreviewInvitationRequestObject) (PreviewInvitationResponseObject, error)
 	// JoinHousehold 招待コードで世帯に参加する
 	// (POST /api/invitations/{code}/join)
 	JoinHousehold(ctx context.Context, request JoinHouseholdRequestObject) (JoinHouseholdResponseObject, error)
+	// RemoveProductImage 商品画像を取り外す
+	// (DELETE /api/products/{productId}/image)
+	RemoveProductImage(ctx context.Context, request RemoveProductImageRequestObject) (RemoveProductImageResponseObject, error)
+	// UploadProductImage 商品画像をアップロードする(最大辺 512px の JPEG に作り直して保存する)
+	// (PUT /api/products/{productId}/image)
+	UploadProductImage(ctx context.Context, request UploadProductImageRequestObject) (UploadProductImageResponseObject, error)
+	// ChangeProductSettings 商品の単位と最低在庫を変更する
+	// (PUT /api/products/{productId}/settings)
+	ChangeProductSettings(ctx context.Context, request ChangeProductSettingsRequestObject) (ChangeProductSettingsResponseObject, error)
 	// RegisterResident 居住者を登録する
 	// (POST /api/residents)
 	RegisterResident(ctx context.Context, request RegisterResidentRequestObject) (RegisterResidentResponseObject, error)
@@ -2001,6 +3097,58 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictGinServerOptions
+}
+
+// SearchCatalog operation middleware
+func (sh *strictHandler) SearchCatalog(ctx *gin.Context, params SearchCatalogParams) {
+	var request SearchCatalogRequestObject
+
+	request.Params = params
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.SearchCatalog(ctx, request.(SearchCatalogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchCatalog")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(SearchCatalogResponseObject); ok {
+		if err := validResponse.VisitSearchCatalogResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LookupCatalogByJan operation middleware
+func (sh *strictHandler) LookupCatalogByJan(ctx *gin.Context, jan string) {
+	var request LookupCatalogByJanRequestObject
+
+	request.Jan = jan
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.LookupCatalogByJan(ctx, request.(LookupCatalogByJanRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LookupCatalogByJan")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(LookupCatalogByJanResponseObject); ok {
+		if err := validResponse.VisitLookupCatalogByJanResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // ListHouseholds operation middleware
@@ -2308,6 +3456,120 @@ func (sh *strictHandler) ChangeMemberRole(ctx *gin.Context, householdId Househol
 	}
 }
 
+// ListProducts operation middleware
+func (sh *strictHandler) ListProducts(ctx *gin.Context, householdId HouseholdId) {
+	var request ListProductsRequestObject
+
+	request.HouseholdId = householdId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ListProducts(ctx, request.(ListProductsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListProducts")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ListProductsResponseObject); ok {
+		if err := validResponse.VisitListProductsResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddCustomProduct operation middleware
+func (sh *strictHandler) AddCustomProduct(ctx *gin.Context, householdId HouseholdId) {
+	var request AddCustomProductRequestObject
+
+	request.HouseholdId = householdId
+
+	var body AddCustomProductJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.AddCustomProduct(ctx, request.(AddCustomProductRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddCustomProduct")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(AddCustomProductResponseObject); ok {
+		if err := validResponse.VisitAddCustomProductResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdoptProduct operation middleware
+func (sh *strictHandler) AdoptProduct(ctx *gin.Context, householdId HouseholdId) {
+	var request AdoptProductRequestObject
+
+	request.HouseholdId = householdId
+
+	var body AdoptProductJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.AdoptProduct(ctx, request.(AdoptProductRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdoptProduct")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(AdoptProductResponseObject); ok {
+		if err := validResponse.VisitAdoptProductResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PreviewInvitation operation middleware
 func (sh *strictHandler) PreviewInvitation(ctx *gin.Context, code InvitationCode) {
 	var request PreviewInvitationRequestObject
@@ -2353,6 +3615,109 @@ func (sh *strictHandler) JoinHousehold(ctx *gin.Context, code InvitationCode) {
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(JoinHouseholdResponseObject); ok {
 		if err := validResponse.VisitJoinHouseholdResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveProductImage operation middleware
+func (sh *strictHandler) RemoveProductImage(ctx *gin.Context, productId ProductId) {
+	var request RemoveProductImageRequestObject
+
+	request.ProductId = productId
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.RemoveProductImage(ctx, request.(RemoveProductImageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveProductImage")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(RemoveProductImageResponseObject); ok {
+		if err := validResponse.VisitRemoveProductImageResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UploadProductImage operation middleware
+func (sh *strictHandler) UploadProductImage(ctx *gin.Context, productId ProductId) {
+	var request UploadProductImageRequestObject
+
+	request.ProductId = productId
+
+	if reader, err := ctx.Request.MultipartReader(); err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	} else {
+		request.Body = reader
+	}
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.UploadProductImage(ctx, request.(UploadProductImageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UploadProductImage")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(UploadProductImageResponseObject); ok {
+		if err := validResponse.VisitUploadProductImageResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeProductSettings operation middleware
+func (sh *strictHandler) ChangeProductSettings(ctx *gin.Context, productId ProductId) {
+	var request ChangeProductSettingsRequestObject
+
+	request.ProductId = productId
+
+	var body ChangeProductSettingsJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request any) (any, error) {
+		return sh.ssi.ChangeProductSettings(ctx, request.(ChangeProductSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeProductSettings")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ChangeProductSettingsResponseObject); ok {
+		if err := validResponse.VisitChangeProductSettingsResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {
@@ -2473,37 +3838,50 @@ func (sh *strictHandler) GetSession(ctx *gin.Context) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"wOgz/hgA",
+	"7FzdcxNHEv9XXHP3EKoUJAN5OL0RX0JMAUXh4+6Boq7G2rG9RvvB7KwTn0tVXukMtrGDi/Dl2Akh52Bj",
+	"ggmB5Ahg+48ZryT/F1cz+6Hd1ay0/pAQnN60nq+e7l/3dPf0eALkNEXXVKQSA2QngA4xVBBBmH99oZkG",
+	"GtHyUr/EPmUVZIEOyQhIARUqCGTBSKBHCmB01ZQxkkCWYBOlgJEbQQpkQ4c0rEACssA0ZdaTjOtsuEGw",
+	"rA6DQiEF+tUxmUAia2qfJqGY5XKsqdE69fOex5pk5kjsDnS//WD0X0CGLCE1fiFc63CQlQpssKFrqoG4",
+	"jPo0dSgv5wj7ndNUglT+E+p6Xs5xfqZHDU1lf6st8meMhkAW/Cldk37aaTXSn2GsYWchCRk5LOtsEpAF",
+	"lSe/2wvTH1UW3+zO/Vp+NU2tbWqtU+vxEVBIgc81PChLElJbT0h57fHu4gK15vjy//6ovLzuEBUgp18l",
+	"CKsw70zScpJo8TdaektLC/a1qd3SGi2u0dJjWnrLSDmnkc81U5VaT4X9bKv6/CG15uyn9+3lNWrdczhE",
+	"Jy1qbVHrAbWelWcm7eff86ZHrIl3YGReVKFJRjQs/wu1gdTq+nx17S0jdXuq+sgKUkhL04yXxWe09IJa",
+	"czuv5stP/8Mo/DvMyxKnok1Stad+smeXAjQUPE3lqndSkvpMg2iKa2MuoKsmMjgxOtZ0hIns6OgoVAXG",
+	"KQUUWZUVUxkgWu5KSPdllRw/BvwOIJvxDYGsEjSMMCh4hkUwr6nKRGwNa3bnkjPc7Ryh5bK/nDY4inKE",
+	"TXpS0nTSbKc5SGBeG+4nSOmXQlsSm7MD8yDZVsNkJd9zX21c/V7lZBuME36M9CKU8znZFO6AJlSekUVS",
+	"kQlSwj8aqUNw0wV/OYgxHK8nj08oIuqvsqHn4fg5qKBYtEi1Ps05EewsWtC3CRFEut4EUhmGLoEx34hw",
+	"HARsXgqoGvknRsOyQRDmfxjyDzWncYjb8RTIeYduCsjuQROgKQBuZBhwOMHmXMfG6y/a3ykMVQIH8+iC",
+	"lg/tSEHKIMIgBcZk9CXCQkJ8T27fMHZWSY6isw5VdQBKAWXc20Gj8bzP3tTENWju/DWSRdz0GSLWGN+v",
+	"Tb7hGoubKU1g8oakNdSdZHyJtRk1dzteZeowgBPILQzTGJzziRqTFWPJ/Pbkgglstak5C0zfmLzzGDF1",
+	"a4Ccc3Gn88G5GF6jATtdJdyj4U0FY5UktgEn1ufIRkIxUZCoBntyXZAGnE9IdULDJytwGF3EeSGj9u3Z",
+	"Hbo3x4kPh+N7dPBcxooVzw2Tk2udJ6ZmKudP3ICkAUSIrA4bscawLU5kUj56mYC9q10iRIrk3sw3iroM",
+	"2pcqwv4J2dh1YGNjGX9wWxar5wPIMGRNHSCQmIZg5QCXG9odrx+L3fy5PEaEvD1TDXxebsZ4d7J60tlC",
+	"KGdimYwPMCIcegcRxAifNMlI7etzT9Kn//E34IaWbCantSb6EUJ0Jz6V1SGNQ0cmjPEMjJLBkNhz8nw/",
+	"kyPChhO7Zo72Hs2wTWs6UqEugyw4fjRz9DhI8bwUpykNdTntxkZpX6uHEWcqYzY/6pg5BQMI4tyIGxqA",
+	"VChReMnNd101ER6vJbyu7i1TJ54kLytc62oDJTQEzTwB2WOZlEDR4VeOovdmMgG1761X+8LlSCbtWCZz",
+	"aCmFaEgmymKtLFde/lj5baH8/TKT04lMJm5Wn8x0NAXCx/U2HxdK7vBBx5sPqqX0CinwSRLywlm3oCZw",
+	"lAR14NJlJgDDVBSIx3kG7QktbtPSU1r8xb5zzf7GosVb9sK8PTNPrY3d0po9fW3n1WT1+ktqrTq8o9Yi",
+	"Ld7gy9QjOT04/vEoVNMTo1AtxML6jKZdMXVXWp+On4ZqDLbDuVwnIE8O7jZBTZyZjPL1PQDbicyJ5iP8",
+	"vGob0Hn65Lkeaq0KQVqZWt15+20UjOEIUgw+2SBf1Lq1ECPhaFdkjHhWeOfVXfvVM2ptMEV7tPoBWRcv",
+	"681kFNklLd6qbt+m1iKjQ9cMgaD6MIIE+Ux0VR8Z5FNNGj98IQXj/kKhEDU0hTqg9B4+DSKQ7Gwul6cX",
+	"qHWHFueo9cDhY/foAi6girc8BjGUfeR8VCen2EVVcZ1fD83S0tsjIhuRngiEbgXnJpbkRuqheAGxIygI",
+	"xchpJdplrUs6eKXrHEudBORMe4BcXnpZvvuLvTXHjcB7guKOOxMdztkL88xRW5kpL72MPwPD+E5H0nix",
+	"p2N/oN/Bkd4iqEVyliK8Lc/Ys39Qa718Y8nemoocsF3U7ekkj+FlgmO83zBMVJNWR9rOYLalzWd/ME8u",
+	"qP5YfF19OOcf/g73uwDeB4Ad3BZveRzdu81MT7B7lIKTDckjgkR+wph25dDAnmraPVK+JTC4JxxyQ/UV",
+	"K8+5Lt+j1oMulA4AJY+Rd6i1lAxNeQTHOGzEpvIMaz5ML7MZFHYnJ+3rrz9cKJzI/KX5AL+Wr31Bi3WD",
+	"Fmc85ie0RO69enqidn3XxBYp2hg66901tNQOBcowEwJvccVeudsFXtuAR0sPWWFfaYEX+d0K4dCVhYPD",
+	"VFwM3DcC1WEXT26pR3sx1QFuXzdS/r/REWvD3vzDnvl172F28NI+NsY+73Xq2AA7WJggqtJ1EvFeIOgm",
+	"3nZ/uHak61Pu3y/YcNiaOLiOFkN3ZHQdV7Hd5kjbY5GoLn570579wQ+zP9wbu86zuYG7PWo92dn6jhZn",
+	"qPVt5cbP1evrvkJwVXBktEcrnIaSpvs5zzgtqhXZd6gG1b8C6BztKX/9sHJ7ras971Z7fEWJnCXUcp4k",
+	"PfLEFFYgcYJL6Le41bcHSG81z1e14oLApVsIXS+dTUv3aOlnWvqGln5yX5B10dumRNoLfks740Sjtfst",
+	"a833wD03KB606VFNVuMt/GlNVvefWGsnbBsGhvbNIj8D771PhQAfIFBXPRv7xJNI2Kj6zseE/9C5kOYl",
+	"7c0zdt7Tad57r0itvbtuR2zYLHfRrXzbL+IczlVuv7FLN1kG4uZdWpx1snRsed0U2LiLel6D0qHCJ86T",
+	"Vcw8kXWISZqVAn8sQQLD4Im8H/KQ7xcOD8oq5AXHTcrsFfG7vPbm6rpoby/aafFHWipxj+ypZ3F5cVd5",
+	"edJeWa1uve75pPeY/lUPtTZ6Tp//7FQPixw3l2lxtrL00nF2d7a/s5/ed8YdaWKYDfehCweuSeJS35Fn",
+	"MS1TrgMDNfpwp6suH6K6MBbO39/ZZI5yeXlyZ/Nre3nNfv0kNmHt3Rs2SIRccF/i+M93WoNTwSv1Nmcz",
+	"/A0Ka26c/2ripTOeT+1s3qxOvouymw7zg31W8Doah0sxGEs7j+0a1tOeRR2Gr0xb8BUygu8QXJ1W0F29",
+	"vm5PX6PWRvXhWmXldaMSV8N5pRibqTqFiPuQsZXvO8JvJYWvgN4wR6b4X1papaUXldnfy1M39i2xVvO/",
+	"cnOL//uiDSHZwSxMglkRHvPcIhPnQRakQeFy4X8DAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

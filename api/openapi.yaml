@@ -365,6 +365,252 @@ paths:
           $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/catalog/items:
+    get:
+      operationId: searchCatalog
+      summary: カタログ商品を名前の部分一致で検索する
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: 検索結果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogItemList'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/catalog/items/by-jan/{jan}:
+    get:
+      operationId: lookupCatalogByJan
+      summary: JAN でカタログ商品を照会する
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: jan
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: カタログ商品
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogItem'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/households/{householdId}/products:
+    get:
+      operationId: listProducts
+      summary: 世帯の商品一覧を返す
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/HouseholdId'
+      responses:
+        '200':
+          description: 商品の一覧(作成順)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductList'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: addCustomProduct
+      summary: カタログに依らず独自の商品を追加する
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/HouseholdId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddCustomProductRequest'
+      responses:
+        '201':
+          description: 追加された商品
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/households/{householdId}/products/adoptions:
+    post:
+      operationId: adoptProduct
+      summary: カタログ商品を世帯の商品として採用する
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/HouseholdId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdoptProductRequest'
+      responses:
+        '201':
+          description: 採用された商品
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/products/{productId}/settings:
+    put:
+      operationId: changeProductSettings
+      summary: 商品の単位と最低在庫を変更する
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductSettingsRequest'
+      responses:
+        '200':
+          description: 更新後の商品
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/products/{productId}/image:
+    put:
+      operationId: uploadProductImage
+      summary: 商品画像をアップロードする(最大辺 512px の JPEG に作り直して保存する)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: 更新後の商品
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: removeProductImage
+      summary: 商品画像を取り外す
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      responses:
+        '200':
+          description: 更新後の商品
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
   parameters:
     HouseholdId:
@@ -387,6 +633,13 @@ components:
       required: true
       schema:
         type: string
+    ProductId:
+      name: productId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
   securitySchemes:
     bearerAuth:
       type: http
@@ -493,6 +746,91 @@ components:
           type: string
         role:
           $ref: '#/components/schemas/GrantableRole'
+    CatalogItem:
+      type: object
+      required: [id, jan, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        jan:
+          type: string
+        name:
+          type: string
+    CatalogItemList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogItem'
+    Product:
+      type: object
+      required: [id, householdId, name, unit, minimumStock]
+      properties:
+        id:
+          type: string
+          format: uuid
+        householdId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        unit:
+          type: string
+        minimumStock:
+          type: integer
+          format: int32
+        jan:
+          type: string
+        imageUrl:
+          type: string
+    ProductList:
+      type: object
+      required: [products]
+      properties:
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/Product'
+    AdoptProductRequest:
+      type: object
+      required: [catalogItemId, unit, minimumStock]
+      properties:
+        catalogItemId:
+          type: string
+          format: uuid
+        unit:
+          type: string
+        minimumStock:
+          type: integer
+          format: int32
+          minimum: 0
+    AddCustomProductRequest:
+      type: object
+      required: [name, unit, minimumStock]
+      properties:
+        name:
+          type: string
+        unit:
+          type: string
+        minimumStock:
+          type: integer
+          format: int32
+          minimum: 0
+        jan:
+          type: string
+    ProductSettingsRequest:
+      type: object
+      required: [unit, minimumStock]
+      properties:
+        unit:
+          type: string
+        minimumStock:
+          type: integer
+          format: int32
+          minimum: 0
     Error:
       type: object
       required: [code, message]

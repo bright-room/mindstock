@@ -6,12 +6,28 @@ const (
 	defaultPort        = "8090"
 	defaultDatabaseURL = "postgres://mindstock:mindstock@localhost:5432/mindstock?sslmode=disable"
 	baseScope          = "openid profile offline_access"
+
+	defaultStorageEndpoint  = "http://localhost:3900"
+	defaultStorageRegion    = "garage"
+	defaultStorageBucket    = "mindstock-images"
+	defaultStorageAccessKey = "GKdeadbeefdeadbeefdeadbeef"
+	defaultStorageSecretKey = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
 )
 
 type Config struct {
 	Port        string
 	DatabaseURL string
 	Auth        AuthConfig
+	Storage     StorageConfig
+}
+
+// StorageConfig は S3 互換ストレージ(Garage 等)への接続設定。
+type StorageConfig struct {
+	Endpoint  string
+	Region    string
+	Bucket    string
+	AccessKey string
+	SecretKey string
 }
 
 type AuthConfig struct {
@@ -57,6 +73,13 @@ func Load(getenv func(string) string) (Config, error) {
 		Port:        valueOrDefault(getenv("PORT"), defaultPort),
 		DatabaseURL: valueOrDefault(getenv("DATABASE_URL"), defaultDatabaseURL),
 		Auth:        auth,
+		Storage: StorageConfig{
+			Endpoint:  valueOrDefault(getenv("STORAGE_ENDPOINT"), defaultStorageEndpoint),
+			Region:    valueOrDefault(getenv("STORAGE_REGION"), defaultStorageRegion),
+			Bucket:    valueOrDefault(getenv("STORAGE_BUCKET"), defaultStorageBucket),
+			AccessKey: valueOrDefault(getenv("STORAGE_ACCESS_KEY"), defaultStorageAccessKey),
+			SecretKey: valueOrDefault(getenv("STORAGE_SECRET_KEY"), defaultStorageSecretKey),
+		},
 	}
 	return cfg, nil
 }
