@@ -28,8 +28,8 @@ export function SummaryCard({ needCount, outCount, lowCount, wantCount, onClick 
   }
   const breakdown =
     wantCount > 0
-      ? `在庫ぎれ ${outCount} ・ 在庫わずか ${lowCount} ・ 自分で追加 ${wantCount}`
-      : `在庫ぎれ ${outCount} ・ 在庫わずか ${lowCount}`;
+      ? `在庫切れ ${outCount} ・ 在庫わずか ${lowCount} ・ 自分で追加 ${wantCount}`
+      : `在庫切れ ${outCount} ・ 在庫わずか ${lowCount}`;
   return (
     <button
       type="button"

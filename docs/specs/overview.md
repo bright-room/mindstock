@@ -40,7 +40,7 @@ server/
   web/                  ビルド済み SPA の embed 先
 web/
   src/api/              生成された型と API クライアント
-  src/app/              シェル(下部ナビ / サイドバー)・ルーティング・認証
+  src/app/              シェル(下部ナビ)・ルーティング・認証
   src/features/         機能ごとの画面と hooks
   src/ui/               自前の UI 部品(Radix UI + Tailwind)
   src/theme/            デザイントークン
@@ -102,7 +102,7 @@ domain(集約・値オブジェクト・ドメインエラー)← どの層か�
 | barcode | JAN の検証・JAN による商品の紐づけ(UC-1・2) | `catalog` |
 | inventory | 採用・独自追加・設定変更・画像・補充・消費・訂正・在庫一覧・履歴・活動・買い物リスト・手動希望・アーカイブ・消費予測・お知らせ(UC-INV-1〜16) | `stock` / `shopping` / `activity` / `catalog` / `notification` |
 
-画面は、狭い幅では下部ナビ(在庫・買い物・履歴・設定)、840px 以上では左サイドバーで切り替える。
+画面は、画面幅によらず下部ナビ(在庫・買い物・履歴・設定)で切り替える。世帯の切り替えとお知らせは、在庫ホームのヘッダから開く。
 
 ## 開発コマンド
 

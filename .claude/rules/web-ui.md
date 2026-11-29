@@ -17,7 +17,7 @@ paths:
 - Radix は `ui/` の中でだけ import する。画面が必要とする振る舞いが無ければ、画面で Radix を使わず `ui/` に部品を足す。
 - 部品は見た目と操作だけを持つ。`useApp` や TanStack Query などのデータ取得に依存させず、値とコールバックを props で受ける。
 - クラス名の結合は `cx`(`ui/cx.ts`)を使う。
-- 広い画面(840px 以上)の判定は `useWide`(`ui/useWide.ts`)か Tailwind の `min-[840px]:` で行う。
+- シェルは画面幅によらず下部ナビ(`BottomNav`)だけにする(サイドバーは持たない)。広い画面(840px 以上)で見た目を変えるときは Tailwind の `min-[840px]:` で行う。
 
 ### デザイントークン
 
