@@ -2,173 +2,142 @@
 
 ## コンテキスト概要
 
-resident は mindstock を利用する「人」を表すコンテキスト。外部 IdP(Zitadel)で認証された主体を、mindstock 内部の恒久的な識別子 `ResidentId` に対応づけ、その人の表示名(`DisplayName`)を管理する。集約 `Resident` は `id + profile` だけを持つ薄い集約で、業務ルールらしいルールは値オブジェクトの値域検証(表示名 1〜100 文字、auth subject 非空白)に集中している。
+resident は mindstock を利用する「人」を表すコンテキスト。外部 IdP(Zitadel)で認証された主体を、mindstock 内部の恒久的な識別子(居住者 ID)に対応づけ、その人の表示名を管理する。居住者は ID・認証主体・表示名だけを持つ薄い概念で、業務ルールらしいルールは表示名の長さと認証主体の非空白という値の検証に集中している。
 
-resident は他コンテキストから常に参照される基点でもある。世帯(household)のメンバーは `Resident` を composition で保持し、在庫変動(stock)の記録者(actor)は `ResidentId` で表される。認証まわりでは、WebSocket 接続確立時に `MindstockAuthPlugin` が JWT の `sub` から `AuthIdentity` を組み立て、`ResidentRepository.findByAuth` で resident を解決する。解決できなければ「JWT は有効だが未登録」という状態(`MindstockSession.Unregistered`)として扱われ、初回登録(`register`)だけが許可される。この「認証済みだが未登録」の橋渡しが resident コンテキストの中心的な役割になっている。
+resident は他コンテキストから常に参照される基点でもある。世帯のメンバーは居住者を役割とともに保持し、在庫変動の記録者も居住者で表される。認証まわりでは、リクエストのたびに、トークンの `sub`(認証主体)から居住者を解決する。解決できなければ「トークンは有効だが未登録」という状態として扱われ、初回登録と自分の状態の照会だけが許可される。この「認証済みだが未登録」の橋渡しが resident コンテキストの中心的な役割になっている。
 
 ## 用語集
 
 ### 居住者(Resident)
 
-- **定義**: mindstock を利用する個人。外部 IdP の認証主体と 1 対 1 で結びつき、システム内では `ResidentId` で恒久的に識別される。表示名を 1 つ持つ。
-- **別名**: Resident、住人
-- **関連用語**: 居住者 ID、居住者プロフィール、表示名、認証アイデンティティ、世帯メンバー(household コンテキスト)
-- **実装**: `Resident`(`domain/src/commonMain/kotlin/net/brightroom/mindstock/domain/model/resident/Resident.kt`)
+- **定義**: mindstock を利用する個人。外部 IdP の認証主体と 1 対 1 で結びつき、システム内では居住者 ID で恒久的に識別される。表示名を 1 つ持つ。
+- **別名**: 住人
+- **関連用語**: 居住者 ID、表示名、認証主体、世帯メンバー(household コンテキスト)
 
-### 居住者 ID(ResidentId)
+### 居住者 ID
 
-- **定義**: 居住者を一意に識別する UUID。発番は登録時にサーバ側で行い、以後変わらない。
-- **別名**: ResidentId
+- **定義**: 居住者を一意に識別する UUID。発番は登録時にサーバ側で行い、以後変わらない。時刻順に並ぶ形式で作る。
+- **別名**: 居住者 ID(resident id)
 - **関連用語**: 居住者
-- **実装**: `ResidentId`(`domain/src/commonMain/kotlin/net/brightroom/mindstock/domain/model/resident/identity/ResidentId.kt`)。`ResidentId.create()` が `Uuid.generateV7()`(時刻順序を持つ UUIDv7)で採番する。値域検証は持たない。
 
-### 居住者プロフィール(ResidentProfile)
+### 表示名
 
-- **定義**: 居住者の表示に関わる属性の集まり。現状は表示名 1 項目のみを保持する。
-- **別名**: ResidentProfile
-- **関連用語**: 表示名、居住者
-- **実装**: `ResidentProfile`(`domain/src/commonMain/kotlin/net/brightroom/mindstock/domain/model/resident/profile/ResidentProfile.kt`)
+- **定義**: 居住者が画面上で識別される名前。世帯のメンバー一覧や在庫変動の記録者表示に使われる。前後の空白を除いたうえで 1〜100 文字。同じ名前の居住者が複数いてもよい。
+- **別名**: display name
+- **関連用語**: 居住者、表示名変更
 
-### 表示名(DisplayName)
+### 認証主体
 
-- **定義**: 居住者が画面上で識別される名前。世帯のメンバー一覧や在庫変動の記録者表示に使われる。
-- **別名**: DisplayName、display_name
-- **関連用語**: 居住者プロフィール、表示名変更
-- **実装**: `DisplayName`(`domain/src/commonMain/kotlin/net/brightroom/mindstock/domain/model/resident/profile/DisplayName.kt`)。生成時に前後空白を trim し、trim 後 1〜100 文字(`MAX_LENGTH = 100`)であることを検証する。
+- **定義**: 外部 IdP が発行する、利用者を一意に識別する文字列。アクセストークンの `sub` クレームがそのまま入る。居住者を外部認証から解決する鍵になる。空白のみは認めない。
+- **別名**: subject、sub
+- **関連用語**: 居住者、アクセストークン
 
-### 認証アイデンティティ(AuthIdentity)
+### 未登録セッション
 
-- **定義**: 外部 IdP における認証主体を表す組。認証プロバイダと、そのプロバイダ内での主体識別子(subject)のペアで構成される。居住者を外部認証から解決する鍵になる。
-- **別名**: AuthIdentity
-- **関連用語**: 認証プロバイダ、認証サブジェクト、居住者
-- **実装**: `AuthIdentity`(`domain/src/commonMain/kotlin/net/brightroom/mindstock/domain/model/resident/identity/auth/AuthIdentity.kt`)
-
-### 認証プロバイダ(AuthProvider)
-
-- **定義**: 認証を提供する外部 IdP の区分。現状 `ZITADEL` の 1 種類のみ。
-- **別名**: AuthProvider
-- **関連用語**: 認証アイデンティティ、認証サブジェクト
-- **実装**: `AuthProvider`(`domain/src/commonMain/kotlin/net/brightroom/mindstock/domain/model/resident/identity/auth/AuthProvider.kt`)
-
-### 認証サブジェクト(AuthSubject)
-
-- **定義**: 認証プロバイダ内で認証主体を一意に識別する文字列。OIDC の JWT `sub` クレームがそのまま入る。
-- **別名**: AuthSubject、subject、sub
-- **関連用語**: 認証アイデンティティ、認証プロバイダ
-- **実装**: `AuthSubject`(`domain/src/commonMain/kotlin/net/brightroom/mindstock/domain/model/resident/identity/auth/AuthSubject.kt`)。空白のみの文字列を拒否する(`isNotBlank`)。
-
-### 未登録セッション(Unregistered)
-
-- **定義**: JWT の検証には成功したが、その認証アイデンティティに対応する居住者がまだ登録されていない接続状態。初回登録の入口となる。
-- **別名**: `MindstockSession.Unregistered`
+- **定義**: トークンの検証には成功したが、その認証主体に対応する居住者がまだ登録されていない状態。初回登録の入口となる。
+- **別名**: unregistered
 - **関連用語**: 登録済みセッション、居住者が登録される
-- **実装**: `MindstockSession.Unregistered`(`backend/api/src/main/kotlin/net/brightroom/mindstock/configuration/auth/MindstockSession.kt`)。関連コンテキスト参照: session(認証)。
+- **補足**: 関連コンテキスト参照: session(認証)。
 
-### 登録済みセッション(Registered)
+### 登録済みセッション
 
-- **定義**: JWT が有効で、かつ認証アイデンティティから居住者が解決できた接続状態。`residentId` を保持する。
-- **別名**: `MindstockSession.Registered`
+- **定義**: トークンが有効で、かつ認証主体から居住者が解決できた状態。その居住者を操作者として、世帯・在庫に関わる操作ができる。
+- **別名**: registered
 - **関連用語**: 未登録セッション、居住者 ID
-- **実装**: `MindstockSession.Registered`(`backend/api/src/main/kotlin/net/brightroom/mindstock/configuration/auth/MindstockSession.kt`)。関連コンテキスト参照: session(認証)。
-
-### 表示名履歴(resident_display_names)
-
-- **定義**: 表示名の変更を追記のみ(append-only)で記録する永続化単位。「現在の表示名」は同一居住者の中で ID が最大の行として求める。
-- **別名**: resident_display_names、display name history
-- **関連用語**: 表示名、居住者の表示名が変更される
-- **実装**: `ResidentDisplayNamesTable`(`backend/core/src/main/kotlin/net/brightroom/mindstock/infrastructure/datasource/schemas/ResidentDisplayNamesTable.kt`)、最新行の抽出は `latestResidentDisplayNames()`(`backend/core/src/main/kotlin/net/brightroom/mindstock/infrastructure/datasource/resident/ResidentHydration.kt`)
+- **補足**: 関連コンテキスト参照: session(認証)。
 
 ## 業務イベント
 
 ### 居住者が登録される
 
-- **概要**: 認証済みだが未登録の利用者が表示名を入力し、mindstock 内に居住者として作られる。同時に `ResidentId` が採番され、認証アイデンティティとの紐付けと初回の表示名が記録される。
-- **アクター**: 未登録セッションの利用者本人(`ResidentRegisterRpcService.register` を呼ぶ)
-- **対象**: 新しく作られる居住者、および認証アイデンティティとの紐付け
-- **事前条件**: 有効な JWT で WebSocket 接続が確立していること(`MindstockAuthPlugin` の検証を通過)。かつセッションが `Unregistered` であること。表示名が trim 後 1〜100 文字であること。
-- **事後条件**: `residents` / `resident_auth_identities` / `resident_display_names` の 3 テーブルに 1 行ずつ挿入され、採番済み `Resident` が返る。以後の接続では `findByAuth` が成功し、セッションが `Registered` になる。
-- **取消・失敗**: 取消(退会・削除)機能は存在しない。失敗ケースは、セッションが既に `Registered` なら `RpcError.Conflict("already registered")`、表示名が値域外なら `IllegalArgumentException` が `RpcError.BadRequest` に翻訳される。(要確認: 同一 `(provider, subject)` に対する同時 register が DB のユニーク制約違反を起こした場合、専用の例外は定義されておらず `RpcError.Internal` に落ちる)
-- **順序・タイミング**: 先行イベントは外部 IdP での認証成功。後続としてフロントエンドはこの直後に WebSocket を再接続し(`AuthFlow.onResidentRegistered`)、続けて世帯の作成へ進むか、世帯なしの状態へ進む。関連コンテキスト参照: household(世帯が作成される)。
+- **概要**: 認証済みだが未登録の利用者が表示名を入力し、mindstock 内に居住者として作られる。同時に居住者 ID が採番され、認証主体と表示名が記録される。
+- **アクター**: 未登録セッションの利用者本人
+- **対象**: 新しく作られる居住者
+- **事前条件**: 有効なトークンが提示されていること。その認証主体の居住者が未登録であること。表示名が前後の空白を除いて 1〜100 文字であること。
+- **事後条件**: 採番済みの居住者が作られ、結果として返る。以後のリクエストでは認証主体から居住者が解決でき、セッションが登録済みになる。
+- **取消・失敗**: 取消(退会・削除)機能は存在しない。既に登録済みの認証主体で再度登録すると競合エラー、表示名が値域外なら入力エラー。同じ認証主体で同時に登録が走った場合も、後から来た側が競合エラーになる(一意性は永続化側でも守られる)。
+- **順序・タイミング**: 先行イベントは外部 IdP での認証成功。後続として、利用者は続けて世帯の作成へ進むか、世帯なしの状態へ進む。世帯の作成は別の操作で、居住者の登録だけが成功して世帯の作成が失敗することもある。関連コンテキスト参照: household(世帯が作成される)。
 
 ### 居住者の表示名が変更される
 
-- **概要**: 登録済みの居住者が自分の表示名を変更する。過去の表示名は上書きされず、新しい行が追記される。
-- **アクター**: 登録済みセッションの居住者本人(`ResidentRegisterRpcService.rename` を呼ぶ)
-- **対象**: 呼び出した本人の表示名(`session` から取り出した `residentId`。他人の表示名は指定できない)
-- **事前条件**: セッションが `Registered` であること。新しい表示名が trim 後 1〜100 文字であること。
-- **事後条件**: `resident_display_names` に 1 行追記され、以後 `findById` / `findByAuth` が返す `Resident` の表示名が新しい値になる。
-- **取消・失敗**: 取消操作はない(元の名前に戻す場合も同じ rename イベントとして追記される)。未登録セッションからの呼び出しは `RpcError.Unauthorized("registration required")`、値域外は `RpcError.BadRequest`。
-- **順序・タイミング**: 先行イベントは「居住者が登録される」。フロントエンドでは設定画面から実行され、成功後に世帯情報を再取得してメンバー一覧の表示名を更新する(`SettingsViewModel.renameDisplayName`)。
+- **概要**: 登録済みの居住者が自分の表示名を変更する。表示名は新しい値で上書きされる。
+- **アクター**: 登録済みセッションの居住者本人
+- **対象**: 操作した本人の表示名(他人の表示名は指定できない)
+- **事前条件**: セッションが登録済みであること。新しい表示名が前後の空白を除いて 1〜100 文字であること。
+- **事後条件**: 以後に解決される居住者の表示名が新しい値になる。本人が所属するすべての世帯に「世帯の情報が変わった」ことが通知され、メンバー一覧に出る名前が各メンバーの画面で更新される。
+- **取消・失敗**: 取消操作はない(元の名前に戻す場合も同じ変更操作になる)。未登録セッションからの操作は「登録が必要」という権限エラー、値域外は入力エラー。
+- **順序・タイミング**: 先行イベントは「居住者が登録される」。設定画面から実行される。
 
-### 認証アイデンティティから居住者が解決される
+### 認証主体から居住者が解決される
 
-- **概要**: WebSocket 接続確立時に、JWT の `sub` から組み立てた認証アイデンティティで既存の居住者を検索し、接続のセッション状態(登録済み / 未登録)を決める。
-- **アクター**: サーバ(`MindstockAuthPlugin`)。利用者の接続操作が契機。
-- **対象**: 確立中の接続に紐づくセッション
-- **事前条件**: `Sec-WebSocket-Protocol` から取り出した JWT が RSA256 / issuer / audience / 有効期限の検証を通り、`sub` が非空白であること。
-- **事後条件**: 居住者が見つかれば `MindstockSession.Registered(identity, residentId, exp, callId)`、見つからなければ `MindstockSession.Unregistered(identity, exp, callId)` が `call.attributes` に格納される。
-- **取消・失敗**: JWT 検証失敗・`sub` 欠落・`exp` 欠落は HTTP 401。`findByAuth` が `ResourceNotFoundException` 以外の例外(インフラ障害等)を投げた場合は握り潰さず伝播させ、未登録へ降格させない。
-- **順序・タイミング**: すべての RPC 呼び出しに先行する。1 接続につき 1 回だけ実行され、以後接続中は不変。関連コンテキスト参照: session(認証)。
+- **概要**: リクエストを受けるたびに、トークンから取り出した認証主体で居住者を検索し、そのリクエストのセッション状態(登録済み / 未登録)を決める。
+- **アクター**: サーバ。利用者の操作(画面の読み込みや API 呼び出し)が契機。
+- **対象**: そのリクエスト
+- **事前条件**: トークンが署名・発行者・受信者・有効期限の検証を通り、認証主体が空白のみでないこと。
+- **事後条件**: 居住者が見つかれば登録済みセッション、見つからなければ未登録セッションとして、そのリクエストの間だけ扱われる。サーバ側にセッションは残らない。
+- **取消・失敗**: トークンの検証失敗・認証主体の欠落・有効期限の欠落は認証エラー。検索が「見つからない」以外の理由(インフラ障害等)で失敗した場合は握り潰さずサーバエラーにし、未登録へ降格させない。
+- **順序・タイミング**: すべての操作に先行する。居住者の登録や改名は次のリクエストから反映される。関連コンテキスト参照: session(認証)。
 
 ### 居住者が自分自身を照会する
 
-- **概要**: 接続の登録状態と、登録済みなら自分の `Resident` を取得する。フロントエンドの起動時分岐(オンボーディング画面かホーム画面か)に使われる。
-- **アクター**: 接続中の利用者(`SessionRpcService.whoami` を呼ぶ)
+- **概要**: 自分のセッション状態と、登録済みなら自分の居住者情報(ID と表示名)を取得する。画面の起動時の分岐(オンボーディング・世帯なし・在庫ホーム)に使われる。
+- **アクター**: 認証済みの利用者(未登録でもよい)
 - **対象**: 自分自身の居住者
-- **事前条件**: 有効な JWT で接続済みであること(未登録でも呼べる)。
-- **事後条件**: `SessionStatus.Registered(resident)` または `SessionStatus.Unregistered` が返る。状態は変化しない(参照のみ)。
-- **取消・失敗**: 登録済みセッションなのに `findById` が居住者を見つけられなければ `RpcError.NotFound`。
-- **順序・タイミング**: フロントエンドの起動直後、認証完了後に 1 回呼ばれる。関連コンテキスト参照: session(認証)。
+- **事前条件**: 有効なトークンを提示していること。
+- **事後条件**: 登録済みなら居住者情報、未登録ならその旨が返る。状態は変化しない(参照のみ)。
+- **取消・失敗**: トークンが無効なら認証エラー。
+- **順序・タイミング**: 起動直後、認証完了後に呼ばれる。関連コンテキスト参照: session(認証)。
 
 ## 業務ルール
 
-- 表示名は前後の空白を取り除いたうえで保存する(根拠: `DisplayName` の `companion object invoke(raw)` が `raw.trim()` を渡す)
-- 表示名は trim 後 1 文字以上 100 文字以下でなければならない。違反時は `IllegalArgumentException`(メッセージ `"DisplayName must be 1..100 chars after trim"`)(根拠: `DisplayName`、`requireTrimmedWithin`)
-- 表示名に一意性の制約はない。同じ表示名の居住者が複数存在してよい(根拠: `ResidentDisplayNamesTable` にユニークインデックスが無い)
-- 認証サブジェクトは空白のみであってはならない(根拠: `AuthSubject` の `require(value.isNotBlank())`)
-- 1 つの認証アイデンティティ(プロバイダ + サブジェクトの組)は高々 1 人の居住者にしか紐づかない(根拠: `ResidentAuthIdentitiesTable` の `uniqueIndex(provider, subject)`)
-- 居住者 ID はサーバ側で採番する。クライアントから ID を指定して登録することはできない(根拠: `ResidentRegisterDataSource.registerResident` が `ResidentId.create()` を呼ぶ。`ResidentRegisterRpcService.register` の引数は表示名のみ)
-- 認証アイデンティティは RPC の引数として受け取らず、接続時のセッションから取る(根拠: `ResidentRegisterRpcService.register` の KDoc「AuthIdentity は session 由来(引数で受けない)」、`ResidentRegisterController` が `session.identity` を渡す)
-- 既に登録済みのセッションから再度 `register` を呼ぶことはできない(根拠: `ResidentRegisterController.register` が `Registered` に対して `RpcError.Conflict("already registered")` を返す)
-- 表示名の変更は本人のみが行える。変更対象の居住者を引数で指定する手段はない(根拠: `ResidentRegisterRpcService.rename` の引数が表示名のみ、`requireRegistered` が渡す `residentId` を使う)
-- 未登録セッションが呼べる RPC は `register`(resident)と `whoami`(session)だけで、他はすべて `RpcError.Unauthorized("registration required")` になる(根拠: `SessionGuard` の `requireRegistered` / `allowUnregistered`、`ResidentRegisterController`)
-- 表示名の変更は上書きではなく追記で記録し、現在値は同一居住者の中で ID が最大の行とする(根拠: `ResidentRegisterRepository.appendDisplayName`、`latestResidentDisplayNames()` の `rowNumber().partitionBy(residentId).orderBy(id DESC)` を `rn = 1` で絞る実装)
-- 居住者を参照する行(表示名履歴・認証アイデンティティ・世帯メンバーイベント・在庫変動)は外部キーが `ON DELETE RESTRICT` であり、参照が残る居住者は削除できない(根拠: `V1__init.sql` の各 FK 定義)
-- 認証アイデンティティで居住者が見つからないことは「エラー」ではなく「未登録」を意味し、`ResourceNotFoundException` のみを未登録へ降格させる。それ以外の例外は降格させない(根拠: `MindstockAuthPlugin` の catch 節が `ResourceNotFoundException` 限定、`MindstockAuthPluginTest` の「`findByAuth` が `ResourceNotFoundException` 以外を投げたら Unregistered に降格しない」)
+- 表示名は前後の空白を取り除いたうえで保存する
+- 表示名は空白を除いて 1 文字以上 100 文字以下でなければならない。文字数は見た目の 1 文字(絵文字も 1 文字)で数える
+- 表示名に一意性の制約はない。同じ表示名の居住者が複数存在してよい
+- 認証主体は空白のみであってはならない
+- 1 つの認証主体は高々 1 人の居住者にしか紐づかない
+- 居住者 ID はサーバ側で採番する。クライアントから ID を指定して登録することはできない
+- 認証主体は操作の引数として受け取らず、検証済みのトークンから取る(他人の認証主体を名乗れない)
+- 既に登録済みの認証主体で再度登録することはできない
+- 表示名の変更は本人のみが行える。変更対象の居住者を指定する手段はない
+- 未登録セッションにできる操作は「初回登録」と「自分の状態の照会」だけで、他の操作はすべて「登録が必要」という権限エラーになる
+- 表示名の変更は上書きで保存する。過去の表示名は残さない
+- 表示名を変更したら、本人が所属するすべての世帯に通知する(メンバー一覧や活動履歴の名前を最新にするため)
+- 認証主体に対応する居住者が見つからないことは「エラー」ではなく「未登録」を意味する。それ以外の失敗は未登録として扱わない
+- 居住者の削除はできない
 
 ## 設計判断
 
-### 居住者を「認証情報を持たない薄い集約」にする
+### 居住者を認証情報の詳細を持たない薄い概念にする
 
-- **判断**: `Resident` は `id` と `profile` のみを持ち、`AuthIdentity` を集約に含めない。認証アイデンティティは登録時の引数と検索キーとしてのみ現れ、永続化は別テーブル(`resident_auth_identities`)で行う。
-- **理由**: 認証は外部 IdP の関心事であり、業務上の「居住者」は表示名で識別されれば足りる。世帯メンバーや在庫変動の記録者として `Resident` を composition で持ち回る際、認証情報が付いてこないことで、それらのコンテキストが認証の詳細に依存せずに済む。(要確認: この意図はコード上のコメントとして明記されておらず、構造からの読み取り)
+- **判断**: 居住者は ID・認証主体・表示名だけを持つ。認証プロバイダの種別や、プロフィールという入れ物は設けない。
+- **理由**: 認証は外部 IdP の関心事であり、業務上の「居住者」は表示名で識別されれば足りる。現状 IdP は Zitadel の 1 種類だけで、プロバイダの区別を持つ必要が無い。世帯メンバーや在庫変動の記録者として居住者を持ち回る際、認証の詳細が付いてこないので、他のコンテキストが認証に依存せずに済む。(要確認: この意図は明記されておらず、構造からの読み取り)
 
-### 「JWT 有効だが未登録」を nullable ではなく sealed 2 状態で表す
+### 「トークンは有効だが未登録」を一級の状態として表す
 
-- **判断**: `MindstockSession` を `Registered` / `Unregistered` の sealed interface とし、`residentId` を `Registered` にだけ持たせる。
-- **理由**: プロジェクトの「nullable 戻り値原則禁止」に沿った表現。`MindstockSession.kt` の KDoc に「『JWT 有効だが Resident 未登録』を nullable で表さず sealed 2 状態で表現する(nullable 戻り値禁止原則。承認済)」と明記されている。呼び出し側は `when` の網羅性で両状態の扱いを強制される。
+- **判断**: セッションを「登録済み」と「未登録」の 2 つの状態として扱い、居住者が無いことを例外的な失敗にしない。
+- **理由**: 初めて使う利用者は必ず認証済みかつ未登録の状態を通る。これを失敗として扱うと初回登録の入口を作れない。一方で、居住者の検索自体の失敗(障害)は未登録とは区別し、利用者を誤ってオンボーディングへ落とさない。
 
-### 登録要件をルート単位ではなくメソッド単位のガードで宣言する
+### 登録要件は操作ごとに宣言し、既定を「登録済み必須」にする
 
-- **判断**: 全 RPC を単一エンドポイント `/api/rpc` に相乗りさせたうえで、登録済みが必要かどうかは各 RPC メソッド内の `requireRegistered` / `allowUnregistered` で宣言する。`register` だけが `allowUnregistered`、既定は `requireRegistered`(フェイルクローズ)。
-- **理由**: `SessionGuard.kt` の KDoc に「登録ガードは route ではなくここ=アプリ境界で行う」とある。JWT が有効なら未登録でも WebSocket 接続自体は張れる設計なので、登録要件はメソッドの契約として表現するほうが実態に合う。また未登録用の RPC interface を分離しないことで interface の数が増えない。
+- **判断**: 「登録済みが必要か」を操作ごとに決め、既定は必須とする。未登録で通すのは初回登録と自分の状態の照会だけ。
+- **理由**: 宣言を忘れた操作が「通ってしまう」方向ではなく「弾かれる」方向に倒れる(フェイルクローズ)。未登録でもトークンは有効なので、登録要件は経路の分割ではなく操作の契約として表すほうが実態に合う。
 
-### 表示名を追記のみの履歴として持つ
+### 表示名を履歴にせず上書きで持つ
 
-- **判断**: `resident_display_names` を append-only とし、UPDATE を行わない。集約 `Resident` は「現在の表示名」だけを持つ。
-- **理由**: プロジェクトのドメイン規約「fact クラスは domain から消える — append-only な履歴行は Repository 内部の永続化単位として残し、ドメインでは『現在状態』を持つ集約ルートに集約」に沿う。世帯名(`household_names`)や商品リビジョン(`product_revisions`)も同じ形をとっており、コンテキスト横断で一貫している。(要確認: 過去の表示名を業務上参照する要件があるかは実装から読み取れない。現状、履歴を読み出す経路は存在しない)
+- **判断**: 表示名の変更は現在値の上書きとし、過去の名前を残さない。
+- **理由**: 履歴を業務上参照する要件が無く、読み出す経路も存在しなかった。以前の実装は追記のみの履歴を持っていたが、使われない構造を抱えるより現在値だけにした。(要確認: 過去の表示名を後から参照したい要件が出れば、履歴を持つ設計に戻す必要がある)
 
-### 登録時の RPC 引数を表示名のみに絞る
+### 登録時の入力を表示名のみに絞る
 
-- **判断**: `register(displayName: DisplayName)` とし、認証アイデンティティも居住者 ID も引数に取らない。
-- **理由**: 認証アイデンティティをクライアントから受け取ると、他人の subject を騙る余地が生まれる。接続時に検証済みのセッションから取ることで、なりすましの入口を塞いでいる。(要確認: この理由はコード上に明記されておらず、`ResidentRegisterRpcService` の KDoc「AuthIdentity は session 由来(引数で受けない)」という事実からの推定)
+- **判断**: 登録で利用者が渡すのは表示名だけとし、認証主体も居住者 ID も受け取らない。
+- **理由**: 認証主体をクライアントから受け取ると、他人の認証主体を名乗る余地が生まれる。検証済みのトークンから取ることで、なりすましの入口を塞いでいる。(要確認: この理由は明記されておらず、構造からの推定)
 
-### 登録直後に WebSocket を張り直す
+### 登録後に接続を取り直さない
 
-- **判断**: フロントエンドは `register` 成功後、直ちに WebSocket を再接続する(`AuthViewModel.onResidentRegistered` → `deps.reconnect(token)`)。
-- **理由**: `MindstockSession` は接続確立時に 1 回だけ組み立てられ、接続中は不変。登録前に張った接続は `Unregistered` のままなので、張り直さないと登録済み専用の RPC が `Unauthorized` になる。
+- **判断**: 登録が成功したら、次のリクエストからそのまま登録済みとして扱う。トークンや接続を取り直す操作は要らない。
+- **理由**: セッションをリクエストごとに組み立てるため、登録の結果が次のリクエストに自然に反映される。以前の実装は接続中にセッションが固定されていて、登録のたびに接続を張り直す必要があった。
 
-### 登録時に INSERT した行を読み戻さない
+### 改名を所属世帯に知らせる
 
-- **判断**: `ResidentRegisterDataSource.registerResident` は 3 テーブルへ INSERT したあと、DB から読み戻さずメモリ上で `Resident(residentId, ResidentProfile(displayName))` を組み立てて返す。
-- **理由**: (要確認)プロジェクト規約は「INSERT 後は RETURNING 相当(`insertAndGetId` + hydration)で読み戻して domain object を返す」としており、この実装はそこから外れている。ID も表示名も呼び出し側が確定させた値なので読み戻す必要がない、という判断とも読めるが、コード上に理由の記述はない。
+- **判断**: 表示名を変えたら、本人が属する全世帯へ「世帯の情報が変わった」と通知する。
+- **理由**: 表示名は世帯のメンバー一覧や活動履歴に出る。他のメンバーや本人の別の画面に古い名前が残らないようにするため。
