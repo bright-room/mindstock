@@ -171,7 +171,7 @@ func TestProductListByHousehold(t *testing.T) {
 	repo := db.NewProductRepository(gdb)
 	hid, other := newHouseholdID(), newHouseholdID()
 
-	empty, err := repo.ListByHousehold(ctx, hid)
+	empty, err := repo.ListByHousehold(ctx, hid, product.StatusActive)
 	if err != nil {
 		t.Fatalf("ListByHousehold: %v", err)
 	}
@@ -188,7 +188,7 @@ func TestProductListByHousehold(t *testing.T) {
 			t.Fatalf("Create: %v", err)
 		}
 	}
-	got, err := repo.ListByHousehold(ctx, hid)
+	got, err := repo.ListByHousehold(ctx, hid, product.StatusActive)
 	if err != nil {
 		t.Fatalf("ListByHousehold: %v", err)
 	}
@@ -243,5 +243,39 @@ func TestProductSave(t *testing.T) {
 	missing := customProduct(t, newHouseholdID(), "無い", barcode.Unlinked())
 	if err := repo.Save(ctx, missing); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("Save missing error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestProductRepository_Status(t *testing.T) {
+	ctx := context.Background()
+	repo := db.NewProductRepository(dbtest.New(t))
+	hid := newHouseholdID()
+	p := customProduct(t, hid, "牛乳", barcode.Unlinked())
+	if err := repo.Create(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Save(ctx, p.Archive()); err != nil {
+		t.Fatal(err)
+	}
+
+	active, err := repo.ListByHousehold(ctx, hid, product.StatusActive)
+	if err != nil || len(active) != 0 {
+		t.Errorf("採用中 = %v, %v, want 0 件", active, err)
+	}
+	archived, err := repo.ListByHousehold(ctx, hid, product.StatusArchived)
+	if err != nil || len(archived) != 1 {
+		t.Fatalf("アーカイブ済み = %v, %v, want 1 件", archived, err)
+	}
+	got, err := repo.FindByID(ctx, p.ID)
+	if err != nil || !got.Status.IsArchived() {
+		t.Errorf("FindByID Status = %v, %v, want archived", got.Status, err)
+	}
+
+	if err := repo.Save(ctx, got.Unarchive()); err != nil {
+		t.Fatal(err)
+	}
+	active, _ = repo.ListByHousehold(ctx, hid, product.StatusActive)
+	if len(active) != 1 {
+		t.Errorf("復元後の採用中 = %d, want 1", len(active))
 	}
 }

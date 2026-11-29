@@ -66,7 +66,7 @@ func (s *Service) List(ctx context.Context, actor dresident.ID, hid dhousehold.I
 	if err != nil {
 		return nil, err
 	}
-	ps, err := s.products.ListByHousehold(ctx, hid)
+	ps, err := s.products.ListByHousehold(ctx, hid, dproduct.StatusActive)
 	if err != nil {
 		return nil, err
 	}

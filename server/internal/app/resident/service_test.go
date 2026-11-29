@@ -40,6 +40,23 @@ func (f *fakeRepo) FindByID(_ context.Context, id dresident.ID) (dresident.Resid
 	return r, nil
 }
 
+func (f *fakeRepo) ListByIDs(_ context.Context, ids []dresident.ID) ([]dresident.Resident, error) {
+	out := []dresident.Resident{}
+	seen := map[dresident.ID]bool{}
+	for _, id := range ids {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		r, ok := f.byID[id]
+		if !ok {
+			return nil, fmt.Errorf("id %s: %w", id, domain.ErrNotFound)
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
 func (f *fakeRepo) Create(_ context.Context, r dresident.Resident) error {
 	for _, existing := range f.byID {
 		if existing.Subject == r.Subject {
