@@ -16,7 +16,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useHouseholds } from "../features/household/activeHousehold";
 import { NeedHouseholdPage } from "../features/household/NeedHouseholdPage";
 import { HomePlaceholder } from "../features/home/HomePlaceholder";
-import { OnboardingNamePage } from "../features/onboarding/OnboardingNamePage";
+import { OnboardingPage as OnboardingScreen } from "../features/onboarding/OnboardingPage";
 import { sessionView, useSession, type StartRoute } from "../features/session/useSession";
 import { WelcomePage } from "../features/welcome/WelcomePage";
 import { useApp } from "./AppProviders";
@@ -84,7 +84,7 @@ function OnboardingPage() {
   const navigate = useNavigate();
   return (
     <SessionGate route="/onboarding">
-      <OnboardingNamePage onRegistered={() => void navigate({ to: "/", replace: true })} />
+      <OnboardingScreen onFinished={(to) => void navigate({ to, replace: true })} />
     </SessionGate>
   );
 }
