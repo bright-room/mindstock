@@ -7,6 +7,7 @@ import {
   createRoute,
   createRouter,
   useNavigate,
+  useRouterState,
   type RouterHistory,
 } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -29,6 +30,7 @@ import { Spinner } from "../ui/Spinner";
 import { useApp } from "./AppProviders";
 import { AppShell } from "./AppShell";
 import { NoticeHost } from "./NoticeHost";
+import { useHouseholdEvents } from "./useHouseholdEvents";
 
 export function Loading() {
   return (
@@ -264,10 +266,33 @@ function CallbackPage() {
   return <Loading />;
 }
 
+// フックを条件付きで呼べないので子コンポーネントにする。
+function HouseholdEvents({ householdId }: { householdId: string }) {
+  useHouseholdEvents(householdId);
+  return null;
+}
+
+// 登録済みでアクティブ世帯があるときだけ、世帯のイベントに接続する。
+// 全ルートを覆う位置に置き、シェルの外(商品詳細など)や画面幅の切り替えでも接続を保つ。
+function HouseholdEventsGate() {
+  const session = useSession();
+  const { active } = useActiveHousehold();
+  if (session.data?.status !== "registered" || active === null) {
+    return null;
+  }
+  return <HouseholdEvents householdId={active.id} />;
+}
+
+// セッションを問い合わせない画面。/welcome では 401 の遷移と問い合わせが繰り返しになりうるし、
+// /auth/callback ではトークンの更新が認可コードの処理と競合しうる。
+const NO_SESSION_PATHS = new Set(["/welcome", "/auth/callback"]);
+
 function RootLayout() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   return (
     <>
       <Outlet />
+      {!NO_SESSION_PATHS.has(pathname) && <HouseholdEventsGate />}
       <NoticeHost />
     </>
   );

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bright-room/mindstock/server/internal/app/apptest"
 	"github.com/bright-room/mindstock/server/internal/app/product/producttest"
 	appstock "github.com/bright-room/mindstock/server/internal/app/stock"
 	"github.com/bright-room/mindstock/server/internal/domain"
@@ -66,7 +67,7 @@ func newPGEnv(t *testing.T) pgEnv {
 	if err := products.Create(ctx, p); err != nil {
 		t.Fatal(err)
 	}
-	svc := appstock.NewService(products, db.NewMovementRepository(gdb), db.NewWantedRepository(gdb), households, residents, producttest.NewImages(), db.Tx{DB: gdb}, func() time.Time { return now })
+	svc := appstock.NewService(products, db.NewMovementRepository(gdb), db.NewWantedRepository(gdb), households, residents, producttest.NewImages(), db.Tx{DB: gdb}, func() time.Time { return now }, &apptest.Recorder{})
 	return pgEnv{svc: svc, gdb: gdb, products: products, owner: owner, hid: h.ID, pid: p.ID}
 }
 

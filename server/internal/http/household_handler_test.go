@@ -13,6 +13,7 @@ import (
 	"github.com/bright-room/mindstock/server/internal/app/stock/stocktest"
 	dhousehold "github.com/bright-room/mindstock/server/internal/domain/household"
 	dresident "github.com/bright-room/mindstock/server/internal/domain/resident"
+	"github.com/bright-room/mindstock/server/internal/events"
 	"github.com/bright-room/mindstock/server/internal/http/api"
 )
 
@@ -29,6 +30,7 @@ type householdEnv struct {
 	repo    *fakeRepo
 	catalog *producttest.Catalog
 	wanted  *stocktest.Wanted
+	broker  *events.Broker
 }
 
 func newHouseholdEnv(t *testing.T) householdEnv {
@@ -42,7 +44,7 @@ func newHouseholdEnv(t *testing.T) householdEnv {
 			t.Fatalf("register %s: %d %s", name, w.Code, w.Body.String())
 		}
 	}
-	return householdEnv{e: e, svc: s.households, repo: repo, catalog: cat, wanted: s.wanted}
+	return householdEnv{e: e, svc: s.households, repo: repo, catalog: cat, wanted: s.wanted, broker: s.broker}
 }
 
 func (h householdEnv) resident(t *testing.T, sub string) dresident.Resident {

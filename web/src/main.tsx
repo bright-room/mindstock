@@ -10,22 +10,27 @@ import { createRoot } from "react-dom/client";
 import { createApi } from "./api/client";
 import { AppProviders } from "./app/AppProviders";
 import { createAuth } from "./app/auth";
+import { createHouseholdEvents } from "./app/householdEvents";
 import { createAppRouter } from "./app/router";
 import { loadConfig } from "./config";
 
 async function bootstrap() {
   const cfg = await loadConfig();
   const auth = createAuth(cfg);
-  const queryClient = new QueryClient();
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { refetchOnWindowFocus: false } },
+  });
   const router = createAppRouter();
-  const api = createApi(auth.getToken, () => {
+  const onUnauthorized = () => {
     queryClient.removeQueries({ queryKey: ["session"] });
     void router.navigate({ to: "/welcome", replace: true });
-  });
+  };
+  const api = createApi(auth.getToken, onUnauthorized);
+  const events = createHouseholdEvents(auth.getToken, onUnauthorized);
 
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
-      <AppProviders api={api} auth={auth} queryClient={queryClient}>
+      <AppProviders api={api} auth={auth} events={events} queryClient={queryClient}>
         <RouterProvider router={router} />
       </AppProviders>
     </StrictMode>,

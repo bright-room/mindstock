@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/bright-room/mindstock/server/internal/app/apptest"
 	appcatalog "github.com/bright-room/mindstock/server/internal/app/catalog"
 	apphousehold "github.com/bright-room/mindstock/server/internal/app/household"
 	"github.com/bright-room/mindstock/server/internal/app/household/householdtest"
@@ -23,6 +24,7 @@ import (
 	"github.com/bright-room/mindstock/server/internal/app/stock/stocktest"
 	"github.com/bright-room/mindstock/server/internal/domain"
 	dresident "github.com/bright-room/mindstock/server/internal/domain/resident"
+	"github.com/bright-room/mindstock/server/internal/events"
 	"github.com/bright-room/mindstock/server/internal/http/api"
 )
 
@@ -119,6 +121,9 @@ type services struct {
 	prepo     *producttest.Products
 	movements *stocktest.Movements
 	wanted    *stocktest.Wanted
+
+	// broker は SSE エンドポイントが購読するブローカー。テストから直接 Publish する。
+	broker *events.Broker
 }
 
 func newServices(cat *producttest.Catalog) services {
@@ -130,22 +135,25 @@ func newServices(cat *producttest.Catalog) services {
 		prepo:      prepo,
 		movements:  stocktest.NewMovements(),
 		wanted:     stocktest.NewWanted(),
-		households: apphousehold.NewService(hrepo, householdtest.NewInvitations(), passTx{}),
+		broker:     events.NewBroker(),
+		households: apphousehold.NewService(hrepo, householdtest.NewInvitations(), passTx{}, &apptest.Recorder{}),
 		catalog:    appcatalog.NewService(cat),
-		products:   appproduct.NewService(prepo, hrepo, cat, images, passTx{}),
+		products:   appproduct.NewService(prepo, hrepo, cat, images, passTx{}, &apptest.Recorder{}),
 	}
 }
 
 // newEngineWith はサービスをテスト側から操作したいとき(メンバーの直接追加など)に使う。
 func newEngineWith(repo *fakeRepo, s services) *gin.Engine {
 	gin.SetMode(gin.TestMode)
-	svc := appresident.NewService(repo, passTx{})
+	svc := appresident.NewService(repo, s.hrepo, passTx{}, &apptest.Recorder{})
 	return NewRouter(RouterDeps{
-		API:  NewHandler(svc, s.households, s.catalog, s.products, appstock.NewService(s.prepo, s.movements, s.wanted, s.hrepo, repo, producttest.NewImages(), passTx{}, time.Now)),
+		API:  NewHandler(svc, s.households, s.catalog, s.products, appstock.NewService(s.prepo, s.movements, s.wanted, s.hrepo, repo, producttest.NewImages(), passTx{}, time.Now, &apptest.Recorder{})),
 		Auth: Authenticate(fakeVerifier{}, svc),
 		SPA:  fstest.MapFS{},
 		// 本番(main.go)と同じ storage.MaxUploadBytes + 64 KiB。
 		ImageUploadLimit: 8<<20 + 64<<10,
+		// ping はテストで待てる短さにする。
+		Events: NewEventsHandler(s.households, s.broker, testPingInterval),
 	})
 }
 

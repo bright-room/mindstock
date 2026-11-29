@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/bright-room/mindstock/server/internal/app"
+	"github.com/bright-room/mindstock/server/internal/app/apptest"
 	"github.com/bright-room/mindstock/server/internal/app/household/householdtest"
 	"github.com/bright-room/mindstock/server/internal/domain"
 	dhousehold "github.com/bright-room/mindstock/server/internal/domain/household"
@@ -21,11 +23,13 @@ type env struct {
 	svc         *Service
 	households  *householdtest.Households
 	invitations *householdtest.Invitations
+	rec         *apptest.Recorder
 }
 
 func newEnv() env {
 	hs, is := householdtest.NewHouseholds(), householdtest.NewInvitations()
-	return env{svc: NewService(hs, is, passTxRunner{}), households: hs, invitations: is}
+	rec := &apptest.Recorder{}
+	return env{svc: NewService(hs, is, passTxRunner{}, rec), households: hs, invitations: is, rec: rec}
 }
 
 func newResident(t *testing.T, sub string) dresident.Resident {
@@ -102,6 +106,23 @@ func TestRename_NonMemberNotFound_MemberForbidden(t *testing.T) {
 	got, err := e.svc.Rename(ctx, owner.ID, h.ID, name(t, "新名"))
 	if err != nil || got.Name.String() != "新名" {
 		t.Errorf("owner rename = %v, %v", got, err)
+	}
+}
+
+func TestRequireMember(t *testing.T) {
+	e := newEnv()
+	ctx := context.Background()
+	owner, stranger := newResident(t, "owner"), newResident(t, "stranger")
+	h := e.create(t, owner)
+
+	if err := e.svc.RequireMember(ctx, owner.ID, h.ID); err != nil {
+		t.Errorf("member err = %v", err)
+	}
+	if err := e.svc.RequireMember(ctx, stranger.ID, h.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("non-member err = %v, want ErrNotFound", err)
+	}
+	if err := e.svc.RequireMember(ctx, owner.ID, dhousehold.NewID()); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("missing household err = %v, want ErrNotFound", err)
 	}
 }
 
@@ -240,4 +261,124 @@ func TestListInvitations_MemberForbidden(t *testing.T) {
 	if err != nil || len(got) != 1 {
 		t.Errorf("owner list = %v, %v", got, err)
 	}
+}
+
+// wantEvents は発行されたイベントが want と(順番も含めて)一致することを確かめ、記録を空に戻す。
+func (e env) wantEvents(t *testing.T, want ...app.Event) {
+	t.Helper()
+	got := e.rec.Events()
+	e.rec.Reset()
+	if len(got) != len(want) {
+		t.Fatalf("events = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("events = %v, want %v", got, want)
+		}
+	}
+}
+
+func TestCreate_PublishesNothing(t *testing.T) {
+	e := newEnv()
+	e.create(t, newResident(t, "owner"))
+	e.wantEvents(t)
+}
+
+func TestRename_PublishesHouseholdChanged(t *testing.T) {
+	e := newEnv()
+	ctx := context.Background()
+	owner, member := newResident(t, "owner"), newResident(t, "member")
+	h := e.create(t, owner)
+	inv := e.issue(t, owner, h, dhousehold.RoleMember)
+	e.wantEvents(t, app.HouseholdChanged{Household: h.ID})
+	if _, err := e.svc.Join(ctx, member, inv.Code); err != nil {
+		t.Fatal(err)
+	}
+	e.wantEvents(t, app.HouseholdChanged{Household: h.ID})
+
+	if _, err := e.svc.Rename(ctx, member.ID, h.ID, name(t, "x")); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("err = %v, want ErrForbidden", err)
+	}
+	e.wantEvents(t)
+	if _, err := e.svc.Rename(ctx, owner.ID, h.ID, name(t, "新名")); err != nil {
+		t.Fatal(err)
+	}
+	e.wantEvents(t, app.HouseholdChanged{Household: h.ID})
+}
+
+func TestChangeRole_PublishesHouseholdChanged(t *testing.T) {
+	e := newEnv()
+	ctx := context.Background()
+	owner, member := newResident(t, "owner"), newResident(t, "member")
+	h := e.create(t, owner)
+	inv := e.issue(t, owner, h, dhousehold.RoleMember)
+	if _, err := e.svc.Join(ctx, member, inv.Code); err != nil {
+		t.Fatal(err)
+	}
+	e.wantEvents(t, app.HouseholdChanged{Household: h.ID}, app.HouseholdChanged{Household: h.ID})
+	if _, err := e.svc.ChangeRole(ctx, owner.ID, h.ID, member.ID, dhousehold.RoleViewer); err != nil {
+		t.Fatal(err)
+	}
+	e.wantEvents(t, app.HouseholdChanged{Household: h.ID})
+}
+
+func TestRevokeInvitation_PublishesHouseholdChanged(t *testing.T) {
+	e := newEnv()
+	ctx := context.Background()
+	owner := newResident(t, "owner")
+	h := e.create(t, owner)
+	inv := e.issue(t, owner, h, dhousehold.RoleMember)
+	e.wantEvents(t, app.HouseholdChanged{Household: h.ID})
+	if err := e.svc.RevokeInvitation(ctx, owner.ID, h.ID, inv.Code); err != nil {
+		t.Fatal(err)
+	}
+	e.wantEvents(t, app.HouseholdChanged{Household: h.ID})
+}
+
+func TestRemoveMember_PublishesChangedThenRevoked(t *testing.T) {
+	e := newEnv()
+	ctx := context.Background()
+	owner, member := newResident(t, "owner"), newResident(t, "member")
+	h := e.create(t, owner)
+	inv := e.issue(t, owner, h, dhousehold.RoleMember)
+	if _, err := e.svc.Join(ctx, member, inv.Code); err != nil {
+		t.Fatal(err)
+	}
+	e.wantEvents(t, app.HouseholdChanged{Household: h.ID}, app.HouseholdChanged{Household: h.ID})
+
+	if _, err := e.svc.RemoveMember(ctx, member.ID, h.ID, owner.ID); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("err = %v, want ErrForbidden", err)
+	}
+	e.wantEvents(t)
+	if _, err := e.svc.RemoveMember(ctx, owner.ID, h.ID, member.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.wantEvents(t,
+		app.HouseholdChanged{Household: h.ID},
+		app.MembershipRevoked{Household: h.ID, Resident: member.ID},
+	)
+}
+
+func TestLeave_PublishesRevokedForActor(t *testing.T) {
+	e := newEnv()
+	ctx := context.Background()
+	owner, member := newResident(t, "owner"), newResident(t, "member")
+	h := e.create(t, owner)
+	inv := e.issue(t, owner, h, dhousehold.RoleMember)
+	if _, err := e.svc.Join(ctx, member, inv.Code); err != nil {
+		t.Fatal(err)
+	}
+	e.wantEvents(t, app.HouseholdChanged{Household: h.ID}, app.HouseholdChanged{Household: h.ID})
+
+	if err := e.svc.Leave(ctx, owner.ID, h.ID); !errors.Is(err, domain.ErrConflict) {
+		t.Fatalf("err = %v, want ErrConflict", err)
+	}
+	e.wantEvents(t)
+	if err := e.svc.Leave(ctx, member.ID, h.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.wantEvents(t,
+		app.HouseholdChanged{Household: h.ID},
+		app.MembershipRevoked{Household: h.ID, Resident: member.ID},
+	)
 }

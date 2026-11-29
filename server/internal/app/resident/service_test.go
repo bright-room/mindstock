@@ -6,7 +6,11 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/bright-room/mindstock/server/internal/app"
+	"github.com/bright-room/mindstock/server/internal/app/apptest"
+	"github.com/bright-room/mindstock/server/internal/app/household/householdtest"
 	"github.com/bright-room/mindstock/server/internal/domain"
+	dhousehold "github.com/bright-room/mindstock/server/internal/domain/household"
 	dresident "github.com/bright-room/mindstock/server/internal/domain/resident"
 )
 
@@ -102,7 +106,7 @@ func mustName(t *testing.T, raw string) dresident.DisplayName {
 
 func TestRegister_New(t *testing.T) {
 	repo := newFakeRepo()
-	svc := NewService(repo, passTxRunner{})
+	svc := NewService(repo, householdtest.NewHouseholds(), passTxRunner{}, &apptest.Recorder{})
 	sub := mustSubject(t, "sub-1")
 	name := mustName(t, "太郎")
 
@@ -124,7 +128,7 @@ func TestRegister_New(t *testing.T) {
 
 func TestRegister_AlreadyRegistered(t *testing.T) {
 	repo := newFakeRepo()
-	svc := NewService(repo, passTxRunner{})
+	svc := NewService(repo, householdtest.NewHouseholds(), passTxRunner{}, &apptest.Recorder{})
 	sub := mustSubject(t, "sub-1")
 
 	if _, err := svc.Register(context.Background(), sub, mustName(t, "太郎")); err != nil {
@@ -143,7 +147,7 @@ func TestRegister_LookupFailureIsNotTreatedAsUnregistered(t *testing.T) {
 	repo := newFakeRepo()
 	dbErr := errors.New("connection refused")
 	repo.findSubErr = dbErr
-	svc := NewService(repo, passTxRunner{})
+	svc := NewService(repo, householdtest.NewHouseholds(), passTxRunner{}, &apptest.Recorder{})
 
 	_, err := svc.Register(context.Background(), mustSubject(t, "sub-1"), mustName(t, "太郎"))
 	if !errors.Is(err, dbErr) {
@@ -158,7 +162,7 @@ func TestRegister_LookupFailureIsNotTreatedAsUnregistered(t *testing.T) {
 }
 
 func TestRename_NotFound(t *testing.T) {
-	svc := NewService(newFakeRepo(), passTxRunner{})
+	svc := NewService(newFakeRepo(), householdtest.NewHouseholds(), passTxRunner{}, &apptest.Recorder{})
 
 	_, err := svc.Rename(context.Background(), dresident.NewID(), mustName(t, "太郎"))
 	if !errors.Is(err, domain.ErrNotFound) {
@@ -168,7 +172,7 @@ func TestRename_NotFound(t *testing.T) {
 
 func TestRename_OK(t *testing.T) {
 	repo := newFakeRepo()
-	svc := NewService(repo, passTxRunner{})
+	svc := NewService(repo, householdtest.NewHouseholds(), passTxRunner{}, &apptest.Recorder{})
 	ctx := context.Background()
 
 	created, err := svc.Register(ctx, mustSubject(t, "sub-1"), mustName(t, "太郎"))
@@ -186,5 +190,65 @@ func TestRename_OK(t *testing.T) {
 	}
 	if stored := repo.byID[created.ID]; stored.DisplayName != newName {
 		t.Errorf("stored name = %v, want %v", stored.DisplayName, newName)
+	}
+}
+
+func TestRename_PublishesHouseholdChangedForEachHousehold(t *testing.T) {
+	repo := newFakeRepo()
+	hs := householdtest.NewHouseholds()
+	rec := &apptest.Recorder{}
+	svc := NewService(repo, hs, passTxRunner{}, rec)
+	ctx := context.Background()
+
+	taro, err := svc.Register(ctx, mustSubject(t, "sub-1"), mustName(t, "太郎"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := svc.Register(ctx, mustSubject(t, "sub-2"), mustName(t, "次郎"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hname, err := dhousehold.NewName("我が家")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h1, h2, h3 := dhousehold.Create(hname, taro), dhousehold.Create(hname, taro), dhousehold.Create(hname, other)
+	for _, h := range []dhousehold.Household{h1, h2, h3} {
+		if err := hs.Create(ctx, h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := rec.Events(); len(got) != 0 {
+		t.Fatalf("events after Register = %v, want none", got)
+	}
+
+	if _, err := svc.Rename(ctx, taro.ID, mustName(t, "花子")); err != nil {
+		t.Fatal(err)
+	}
+	got := rec.Events()
+	if len(got) != 2 {
+		t.Fatalf("events = %v, want 2", got)
+	}
+	ids := map[dhousehold.ID]bool{}
+	for _, e := range got {
+		ev, ok := e.(app.HouseholdChanged)
+		if !ok {
+			t.Fatalf("event = %T, want HouseholdChanged", e)
+		}
+		ids[ev.Household] = true
+	}
+	if !ids[h1.ID] || !ids[h2.ID] {
+		t.Errorf("households = %v, want h1 and h2", ids)
+	}
+}
+
+func TestRename_NotFoundPublishesNothing(t *testing.T) {
+	rec := &apptest.Recorder{}
+	svc := NewService(newFakeRepo(), householdtest.NewHouseholds(), passTxRunner{}, rec)
+	if _, err := svc.Rename(context.Background(), dresident.NewID(), mustName(t, "太郎")); err == nil {
+		t.Fatal("want error")
+	}
+	if got := rec.Events(); len(got) != 0 {
+		t.Fatalf("events = %v, want none", got)
 	}
 }

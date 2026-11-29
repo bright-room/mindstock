@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type Api } from "../api/client";
 import { AppProviders } from "./AppProviders";
 import type { Auth } from "./auth";
+import type { ConnectHouseholdEvents } from "./householdEvents";
 import { createAppRouter } from "./router";
 
 afterEach(cleanup);
@@ -42,12 +43,13 @@ function setup(
   get: ReturnType<typeof vi.fn>,
   auth: Auth = fakeAuth(),
   post: ReturnType<typeof vi.fn> = vi.fn(),
+  events?: ConnectHouseholdEvents,
 ) {
   const api = { GET: get, POST: post } as unknown as Api;
   const queryClient = new QueryClient();
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
   render(
-    <AppProviders api={api} auth={auth} queryClient={queryClient}>
+    <AppProviders api={api} auth={auth} events={events} queryClient={queryClient}>
       <RouterProvider router={router} />
     </AppProviders>,
   );
@@ -175,6 +177,50 @@ describe("シェル(ナビ)", () => {
     const { router } = setup("/settings", routedGet(registered));
     await userEvent.click(await screen.findByRole("button", { name: "在庫" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  });
+});
+
+describe("世帯のイベントの接続", () => {
+  const registered = { status: "registered", resident: { id: "r1", displayName: "たろう" } };
+  const connectSpy = () => vi.fn<ConnectHouseholdEvents>(() => () => {});
+
+  it("シェルの外の商品詳細でもアクティブ世帯に接続する", async () => {
+    const events = connectSpy();
+    setup("/stock/p1", routedGet(registered), fakeAuth(), vi.fn(), events);
+    await waitFor(() => expect(events).toHaveBeenCalledTimes(1));
+    expect(events.mock.calls[0][0]).toBe("h1");
+  });
+
+  it("シェルのルートでも接続する", async () => {
+    const events = connectSpy();
+    setup("/", routedGet(registered), fakeAuth(), vi.fn(), events);
+    await waitFor(() => expect(events).toHaveBeenCalledTimes(1));
+    expect(events.mock.calls[0][0]).toBe("h1");
+  });
+
+  it("世帯が無ければ接続しない", async () => {
+    const events = connectSpy();
+    setup("/", routedGet(registered, { households: [] }), fakeAuth(), vi.fn(), events);
+    expect(await screen.findByText("まだ世帯がありません")).toBeTruthy();
+    expect(events).not.toHaveBeenCalled();
+  });
+
+  it("未登録なら接続しない", async () => {
+    const events = connectSpy();
+    const { router } = setup("/", routedGet({ status: "unregistered" }), fakeAuth(), vi.fn(), events);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/onboarding"));
+    expect(await screen.findByRole("button", { name: "はじめる" })).toBeTruthy();
+    expect(events).not.toHaveBeenCalled();
+  });
+
+  it("/welcome ではセッションを問い合わせず接続もしない", async () => {
+    const events = connectSpy();
+    const get = routedGet(registered);
+    setup("/welcome", get, fakeAuth(), vi.fn(), events);
+    expect(await screen.findByRole("button", { name: "サインイン" })).toBeTruthy();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(get).not.toHaveBeenCalled();
+    expect(events).not.toHaveBeenCalled();
   });
 });
 

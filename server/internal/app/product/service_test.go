@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bright-room/mindstock/server/internal/app"
+	"github.com/bright-room/mindstock/server/internal/app/apptest"
 	appcatalog "github.com/bright-room/mindstock/server/internal/app/catalog"
 	"github.com/bright-room/mindstock/server/internal/app/household/householdtest"
 	appproduct "github.com/bright-room/mindstock/server/internal/app/product"
@@ -31,6 +33,7 @@ type env struct {
 	products *producttest.Products
 	images   *producttest.Images
 	catalog  *producttest.Catalog
+	rec      *apptest.Recorder
 
 	owner, member, viewer, stranger dresident.Resident
 	hid                             dhousehold.ID
@@ -56,6 +59,7 @@ func newEnv(t *testing.T) env {
 		products: producttest.NewProducts(),
 		images:   producttest.NewImages(),
 		catalog:  producttest.NewCatalog(),
+		rec:      &apptest.Recorder{},
 		owner:    newResident(t, "owner"),
 		member:   newResident(t, "member"),
 		viewer:   newResident(t, "viewer"),
@@ -78,7 +82,7 @@ func newEnv(t *testing.T) env {
 		}
 	}
 	e.hid, e.otherHID = h.ID, other.ID
-	e.svc = appproduct.NewService(e.products, hs, e.catalog, e.images, passTxRunner{})
+	e.svc = appproduct.NewService(e.products, hs, e.catalog, e.images, passTxRunner{}, e.rec)
 	return e
 }
 
@@ -325,5 +329,73 @@ func TestRemoveImage(t *testing.T) {
 	saved, _ := e.products.FindByID(ctx, p.Product.ID)
 	if _, ok := saved.Image.Key(); ok {
 		t.Error("image key remains after remove")
+	}
+}
+
+func TestAdopt_PublishesProductChanged(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	milk := e.seedItem(t, "4901234567894", "牛乳")
+	if _, err := e.svc.Adopt(ctx, e.viewer.ID, e.hid, milk.ID, unit(t, "本"), minStock(t, 2)); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("err = %v, want ErrForbidden", err)
+	}
+	if got := e.rec.Events(); len(got) != 0 {
+		t.Fatalf("events = %v, want none", got)
+	}
+	v, err := e.svc.Adopt(ctx, e.member.ID, e.hid, milk.ID, unit(t, "本"), minStock(t, 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wantProductChanged(t, v.Product.ID)
+}
+
+func TestAddCustom_PublishesProductChanged(t *testing.T) {
+	e := newEnv(t)
+	p := e.addCustom(t, "卵")
+	e.wantProductChanged(t, p.Product.ID)
+}
+
+func TestChangeSettings_PublishesProductChanged(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	p := e.addCustom(t, "卵")
+	if _, err := e.svc.ChangeSettings(ctx, e.member.ID, p.Product.ID, unit(t, "個"), minStock(t, 1)); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("err = %v, want ErrForbidden", err)
+	}
+	e.wantProductChanged(t, p.Product.ID)
+	if _, err := e.svc.ChangeSettings(ctx, e.owner.ID, p.Product.ID, unit(t, "パック"), minStock(t, 3)); err != nil {
+		t.Fatal(err)
+	}
+	e.wantProductChanged(t, p.Product.ID, p.Product.ID)
+}
+
+func TestImage_PublishesProductChanged(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	p := e.addCustom(t, "卵")
+	if _, err := e.svc.UploadImage(ctx, e.owner.ID, p.Product.ID, strings.NewReader("img")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.RemoveImage(ctx, e.owner.ID, p.Product.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.wantProductChanged(t, p.Product.ID, p.Product.ID, p.Product.ID)
+}
+
+// wantProductChanged は addCustom などで先に発行された分も含め、世帯 hid の ProductChanged が pids の順で発行されたことを確かめる。
+func (e env) wantProductChanged(t *testing.T, pids ...dproduct.ID) {
+	t.Helper()
+	got := e.rec.Events()
+	want := make([]app.Event, len(pids))
+	for i, pid := range pids {
+		want[i] = app.ProductChanged{Household: e.hid, Product: pid}
+	}
+	if len(got) != len(want) {
+		t.Fatalf("events = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("events = %v, want %v", got, want)
+		}
 	}
 }

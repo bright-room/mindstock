@@ -95,8 +95,10 @@ export function SettingsPage({ onSignedOut, onOpenProductMaster, onOpenArchived 
       }
       return;
     }
-    showNotice("世帯から退出しました");
     await refreshHouseholds();
+    // 自分の接続にも membership.revoked が届くので、そのお知らせに上書きされないよう
+    // 世帯一覧を取り直して接続が切り替わった後に出す
+    showNotice("世帯から退出しました");
   };
 
   const chevron = <ChevronRight size={20} aria-hidden="true" className="shrink-0 text-ink-sub" />;
