@@ -69,7 +69,7 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
   1. 利用者が商品詳細の「商品の設定」(`ProductSettingsDialog`)で単位と最低在庫を変え、保存する。画面は値が有効で、どちらかが変わったときだけ保存できる。
   2. フロントエンドが `PUT /api/products/{productId}/settings` に `{unit, minimumStock}` を送る(2 項目を 1 回で送る)。
   3. `product.Service.ChangeSettings` がトランザクション内で `FindByIDForUpdate`(商品行をロック)→ `RequireCanManageMaster` → `Product.ChangeSettings` → `ProductRepository.Save` を行う。コミット後に `product.changed` を発行する。
-  4. `200` と更新後の `Product` が返る。画面は返った商品で `["stocks", householdId]` の該当行を差し替える(無効化しない)。
+  4. `200` と更新後の `Product` が返る。画面(`useChangeProductSettings`)は返った商品で `["stocks", householdId]` の該当行を差し替えたうえで、在庫状態・要否をサーバで計算し直した値に揃えるため `["stocks", householdId]` と `["activity", householdId]` を無効化して取り直す。
 - **代替・例外フロー**:
   - 商品が無い、または非メンバー → `404`。メンバーだが `owner` でない → `403`。
   - 単位・最低在庫の値域違反 → `400`。
@@ -268,7 +268,7 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
   2. 正味数量を 1 日あたりの消費量(消費ペースの算出規則を参照)で割り、`math.Round` で整数に丸めた日数を `forecastDays` として返す。
   3. 画面は在庫の行・商品詳細・買い物リストの自動の行に「あと約N日」を出す。在庫ホームは予測日数が最小の 1 件を「〜はあと約 N 日で切れる予測です」と出す。お知らせは予測 5 日以内を対象にする(UC-INV-16)。
 - **代替・例外フロー**:
-  - 正味数量が 0 以下、または消費ペースが 0(消費の記録が無い、実効数量の合計が 0) → 予測しない(`forecastDays` を省く)。
+  - 正味数量が 0 以下、または消費ペースが 0(消費の記録が無い) → 予測しない(`forecastDays` を省く)。
   - 予測が 0 日になることがある(数量が 1 日の消費量の半分未満のとき)。
   - 予測は保存しない。在庫一覧を取るたびに計算する。
 
@@ -505,7 +505,7 @@ Stock
 | `id` | `bigint` | PRIMARY KEY、自動採番。`MovementID` に対応 |
 | `product_id` | `uuid` | NOT NULL。`(product_id, id)` に INDEX `movements_product_id` |
 | `kind` | `varchar(16)` | NOT NULL。`replenishment` / `consumption` / `correction` |
-| `quantity` | `integer` | NOT NULL。1 以上 |
+| `quantity` | `integer` | NOT NULL。1 以上(domain の値オブジェクトで保証。DB 制約なし) |
 | `occurred_at` | `timestamptz` | NOT NULL。発生時刻 |
 | `actor_resident_id` | `uuid` | NOT NULL。実行者 |
 | `note` | `varchar(255)` | NOT NULL、既定 `''`。補充・消費のメモ |
