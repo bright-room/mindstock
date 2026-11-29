@@ -107,14 +107,19 @@ describe("MoveSheet", () => {
     expect(screen.getByLabelText("日付").getAttribute("max")).toBe(today);
   });
 
-  it("在庫が足りない消費はマイナス在庫を警告するが送信できる", async () => {
+  it("在庫が足りない消費はマイナス在庫を警告し、確定できない", async () => {
     const user = userEvent.setup();
     const { post } = setup({ mode: "consume", quantity: 1 });
     expect(screen.queryByText(/マイナス在庫/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "増やす" }));
     expect(screen.getByText(/マイナス在庫/)).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "2個 消費" }));
-    await waitFor(() => expect(post).toHaveBeenCalled());
+    const submit = screen.getByRole("button", { name: "2個 消費" }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    await user.click(screen.getByRole("button", { name: "減らす" }));
+    expect((screen.getByRole("button", { name: "1個 消費" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+    expect(post).not.toHaveBeenCalled();
   });
 
   it("未来日を手入力しても今日に丸める", async () => {

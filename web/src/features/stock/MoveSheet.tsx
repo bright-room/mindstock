@@ -118,7 +118,7 @@ export function MoveSheet({ open, mode, stock, householdId, onClose }: Props) {
           placeholder={isConsume ? "メモ（任意）" : "メモ（任意・まとめ買い 等）"}
           slotProps={{ htmlInput: { maxLength: 255 } }}
         />
-        <Button variant="contained" disabled={pending} onClick={() => void submit()}>
+        <Button variant="contained" disabled={pending || negative} onClick={() => void submit()}>
           {`${quantity}${product.unit} ${verb}`}
         </Button>
       </div>
