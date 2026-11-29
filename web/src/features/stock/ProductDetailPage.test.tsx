@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "../../api/client";
@@ -112,6 +112,24 @@ describe("ProductDetailPage", () => {
     expect(await screen.findByRole("button", { name: "補充" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "消費" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "訂正" })).toHaveLength(2);
+  });
+
+  it("補充・消費ボタンでシートが開き、訂正ボタンで対象の行の訂正ダイアログが開く", async () => {
+    const user = userEvent.setup();
+    setup({ role: "member" });
+    await user.click(await screen.findByRole("button", { name: "補充" }));
+    expect(await screen.findByText("補充する")).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByText("補充する")).toBeNull());
+    await user.click(screen.getByRole("button", { name: "消費" }));
+    expect(await screen.findByText("消費する")).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByText("消費する")).toBeNull());
+    // 2 行目(id 1)は訂正済みで実効数量 4
+    await user.click(screen.getAllByRole("button", { name: "訂正" })[1]);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("数量を訂正")).toBeTruthy();
+    expect(within(dialog).getByText("4")).toBeTruthy();
   });
 
   it("viewer は補充・消費・訂正ボタンが無い", async () => {

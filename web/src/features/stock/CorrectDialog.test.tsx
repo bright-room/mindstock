@@ -61,7 +61,7 @@ describe("CorrectDialog", () => {
     setup();
     const submit = screen.getByRole("button", { name: "訂正を記録する" });
     expect((submit as HTMLButtonElement).disabled).toBe(true);
-    await user.type(screen.getByPlaceholderText("理由(必須)"), "   ");
+    await user.type(screen.getByPlaceholderText("訂正の理由（入力推奨）"), "   ");
     expect((submit as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -69,7 +69,7 @@ describe("CorrectDialog", () => {
     const user = userEvent.setup();
     const { post, onClose, invalidate } = setup();
     await user.click(screen.getByRole("button", { name: "減らす" }));
-    await user.type(screen.getByPlaceholderText("理由(必須)"), " 数え間違い ");
+    await user.type(screen.getByPlaceholderText("訂正の理由（入力推奨）"), " 数え間違い ");
     await user.click(screen.getByRole("button", { name: "訂正を記録する" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     const [path, init] = post.mock.calls[0];
@@ -84,7 +84,7 @@ describe("CorrectDialog", () => {
   it("409 は通知して閉じない", async () => {
     const user = userEvent.setup();
     const { onClose } = setup(new ApiError(409, "conflict", "x"));
-    await user.type(screen.getByPlaceholderText("理由(必須)"), "理由");
+    await user.type(screen.getByPlaceholderText("訂正の理由（入力推奨）"), "理由");
     await user.click(screen.getByRole("button", { name: "訂正を記録する" }));
     await waitFor(() =>
       expect(showNotice).toHaveBeenCalledWith("訂正すると在庫がマイナスになります"),
@@ -95,7 +95,7 @@ describe("CorrectDialog", () => {
   it("404 は通知して閉じ、取り直す", async () => {
     const user = userEvent.setup();
     const { onClose, invalidate } = setup(new ApiError(404, "not_found", "x"));
-    await user.type(screen.getByPlaceholderText("理由(必須)"), "理由");
+    await user.type(screen.getByPlaceholderText("訂正の理由（入力推奨）"), "理由");
     await user.click(screen.getByRole("button", { name: "訂正を記録する" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(showNotice).toHaveBeenCalledWith("この記録は見つかりませんでした");

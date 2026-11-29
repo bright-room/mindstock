@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type Api } from "../../api/client";
@@ -7,6 +7,7 @@ import { AppContextProvider } from "../../app/AppProviders";
 import type { Auth } from "../../app/auth";
 import { showNotice } from "../../app/notice";
 import { MoveSheet } from "./MoveSheet";
+import { localDateOf, toInputValue } from "./occurredAt";
 import type { Stock } from "./stockLabels";
 
 vi.mock("../../app/notice", () => ({ showNotice: vi.fn() }));
@@ -63,7 +64,7 @@ describe("MoveSheet", () => {
   it("+ を 2 回押して補充を送信する", async () => {
     const user = userEvent.setup();
     const { post, onClose, invalidate } = setup({ mode: "replenish" });
-    expect(screen.getByText("緑茶(現在 5個)")).toBeTruthy();
+    expect(screen.getByText("緑茶（現在 5個）")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "増やす" }));
     await user.click(screen.getByRole("button", { name: "増やす" }));
     await user.click(screen.getByRole("button", { name: "3個 補充" }));
@@ -84,7 +85,7 @@ describe("MoveSheet", () => {
     const user = userEvent.setup();
     const { post } = setup({ mode: "consume" });
     await user.click(screen.getByRole("button", { name: "昨日" }));
-    await user.type(screen.getByPlaceholderText("メモ(任意)"), "朝食");
+    await user.type(screen.getByPlaceholderText("メモ（任意）"), "朝食");
     await user.click(screen.getByRole("button", { name: "1個 消費" }));
     await waitFor(() => expect(post).toHaveBeenCalled());
     const [path, init] = post.mock.calls[0];
@@ -114,6 +115,19 @@ describe("MoveSheet", () => {
     expect(screen.getByText(/マイナス在庫/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "2個 消費" }));
     await waitFor(() => expect(post).toHaveBeenCalled());
+  });
+
+  it("未来日を手入力しても今日に丸める", async () => {
+    const user = userEvent.setup();
+    const { post } = setup({ mode: "consume" });
+    const input = screen.getByLabelText("日付") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "2999-01-01" } });
+    expect(input.value).toBe(toInputValue(localDateOf(new Date())));
+    await user.click(screen.getByRole("button", { name: "1個 消費" }));
+    await waitFor(() => expect(post).toHaveBeenCalled());
+    expect(new Date(post.mock.calls[0][1].body.occurredAt).getFullYear()).toBe(
+      new Date().getFullYear(),
+    );
   });
 
   it("最小は 1 で、それ以上は減らせない", () => {

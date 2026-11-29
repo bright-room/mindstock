@@ -76,11 +76,11 @@ export function MoveSheet({ open, mode, stock, householdId, onClose }: Props) {
         <Typography variant="h6" component="h2">
           {isConsume ? "消費する" : "補充する"}
         </Typography>
-        <Typography variant="body2">{`${product.name}(現在 ${stock.quantity}${product.unit})`}</Typography>
+        <Typography variant="body2">{`${product.name}（現在 ${stock.quantity}${product.unit}）`}</Typography>
         <QuantityStepper value={quantity} min={1} onChange={setQuantity} />
         {negative && (
           <Typography role="alert" color="warning" variant="body2">
-            {`確定後は ${stock.quantity - quantity}${product.unit}(マイナス在庫)になります`}
+            マイナス在庫
           </Typography>
         )}
         <Typography variant="subtitle2">いつの出来事？</Typography>
@@ -101,14 +101,21 @@ export function MoveSheet({ open, mode, stock, householdId, onClose }: Props) {
             type="date"
             size="small"
             value={toInputValue(date)}
-            onChange={(event) => setDate(fromInputValue(event.target.value) ?? date)}
+            onChange={(event) => {
+              const picked = fromInputValue(event.target.value);
+              if (picked === null) {
+                return;
+              }
+              // max は手入力を止めないので、未来日は今日に丸める
+              setDate(toInputValue(picked) > todayValue ? localDateOf(today) : picked);
+            }}
             slotProps={{ htmlInput: { max: todayValue, "aria-label": "日付" } }}
           />
         </div>
         <TextField
           value={note}
           onChange={(event) => setNote(event.target.value)}
-          placeholder="メモ(任意)"
+          placeholder={isConsume ? "メモ（任意）" : "メモ（任意・まとめ買い 等）"}
           slotProps={{ htmlInput: { maxLength: 255 } }}
         />
         <Button variant="contained" disabled={pending} onClick={() => void submit()}>

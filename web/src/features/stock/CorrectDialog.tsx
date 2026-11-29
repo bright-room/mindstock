@@ -19,7 +19,7 @@ type Props = {
   onClose: () => void;
 };
 
-export function CorrectDialog({ open, movement, unit, householdId, productId, onClose }: Props) {
+export function CorrectDialog({ open, movement, householdId, productId, onClose }: Props) {
   const correct = useCorrect(householdId, productId);
   const invalidate = useInvalidateStock(householdId, productId);
   const [quantity, setQuantity] = useState(movement.effectiveQuantity);
@@ -54,17 +54,15 @@ export function CorrectDialog({ open, movement, unit, householdId, productId, on
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
       <DialogTitle>数量を訂正</DialogTitle>
       <DialogContent className="flex flex-col gap-4">
-        <QuantityStepper value={quantity} min={0} onChange={setQuantity} />
+        <QuantityStepper value={quantity} min={1} onChange={setQuantity} />
         <TextField
           value={reason}
           onChange={(event) => setReason(event.target.value)}
-          placeholder="理由(必須)"
-          helperText={`単位: ${unit}`}
+          placeholder="訂正の理由（入力推奨）"
           slotProps={{ htmlInput: { maxLength: 255 } }}
         />
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>閉じる</Button>
         <Button
           variant="contained"
           disabled={!valid || correct.isPending}
