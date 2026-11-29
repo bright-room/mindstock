@@ -36,11 +36,7 @@ type Props = {
   onAddProduct: () => void;
 };
 
-export function StockHomePage({
-  householdId,
-  onOpenProduct,
-  onAddProduct,
-}: Props) {
+export function StockHomePage({ householdId, onOpenProduct, onAddProduct }: Props) {
   const households = useHouseholds();
   const household = households.data?.find((h) => h.id === householdId);
   const stocks = useStocks(householdId);
@@ -100,9 +96,7 @@ export function StockHomePage({
             ) : (
               <>
                 <Typography>在庫はぜんぶ足りています</Typography>
-                <Typography variant="body2">
-                  いまのところ補充は不要です
-                </Typography>
+                <Typography variant="body2">いまのところ補充は不要です</Typography>
               </>
             )}
           </div>
@@ -113,9 +107,7 @@ export function StockHomePage({
           )}
           <div className="flex items-center justify-between">
             <Typography variant="body2">
-              {searching
-                ? `${shown.length}件 見つかりました`
-                : `すべて · ${items.length}点`}
+              {searching ? `${shown.length}件 見つかりました` : `すべて · ${items.length}点`}
             </Typography>
             <ToggleButtonGroup
               size="small"
@@ -128,19 +120,11 @@ export function StockHomePage({
             </ToggleButtonGroup>
           </div>
           {items.length === 0 ? (
-            <Typography className="py-8 text-center">
-              在庫がまだありません
-            </Typography>
+            <Typography className="py-8 text-center">在庫がまだありません</Typography>
           ) : shown.length === 0 ? (
             <Typography className="py-8 text-center">{`「${query.trim()}」に一致する在庫はありません`}</Typography>
           ) : (
-            <div
-              className={
-                view === "grid"
-                  ? "grid grid-cols-2 gap-3"
-                  : "flex flex-col gap-2"
-              }
-            >
+            <div className={view === "grid" ? "grid grid-cols-2 gap-3" : "flex flex-col gap-2"}>
               {shown.map((stock) => (
                 <StockCard
                   key={stock.product.id}

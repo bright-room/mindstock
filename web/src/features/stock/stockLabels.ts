@@ -31,10 +31,7 @@ export function soonestForecast(stocks: Stock[]): Stock | undefined {
     if (stock.forecastDays === undefined) {
       continue;
     }
-    if (
-      soonest === undefined ||
-      stock.forecastDays < (soonest.forecastDays ?? Infinity)
-    ) {
+    if (soonest === undefined || stock.forecastDays < (soonest.forecastDays ?? Infinity)) {
       soonest = stock;
     }
   }

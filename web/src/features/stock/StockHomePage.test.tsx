@@ -56,26 +56,24 @@ const rice = {
 type GetInit = { params?: { path?: { householdId?: string } } };
 
 function setup(householdId = "h1", opts: { fail?: boolean } = {}) {
-  const get = vi
-    .fn()
-    .mockImplementation(async (path: string, init?: GetInit) => {
-      if (path === "/api/households") {
-        return { data: { households } };
+  const get = vi.fn().mockImplementation(async (path: string, init?: GetInit) => {
+    if (path === "/api/households") {
+      return { data: { households } };
+    }
+    if (path === "/api/households/{householdId}/stocks") {
+      if (opts.fail) {
+        throw new Error("network");
       }
-      if (path === "/api/households/{householdId}/stocks") {
-        if (opts.fail) {
-          throw new Error("network");
-        }
-        const id = init?.params?.path?.householdId;
-        return { data: { stocks: id === "h2" ? [rice] : [tea, tissue] } };
-      }
-      return {
-        data: {
-          status: "registered",
-          resident: { id: "r1", displayName: "たろう" },
-        },
-      };
-    });
+      const id = init?.params?.path?.householdId;
+      return { data: { stocks: id === "h2" ? [rice] : [tea, tissue] } };
+    }
+    return {
+      data: {
+        status: "registered",
+        resident: { id: "r1", displayName: "たろう" },
+      },
+    };
+  });
   const onOpenProduct = vi.fn();
   const onAddProduct = vi.fn();
   const api = { GET: get } as unknown as Api;
@@ -86,11 +84,7 @@ function setup(householdId = "h1", opts: { fail?: boolean } = {}) {
   const tree = (id: string) => (
     <QueryClientProvider client={client}>
       <AppContextProvider api={api} auth={auth}>
-        <StockHomePage
-          householdId={id}
-          onOpenProduct={onOpenProduct}
-          onAddProduct={onAddProduct}
-        />
+        <StockHomePage householdId={id} onOpenProduct={onOpenProduct} onAddProduct={onAddProduct} />
       </AppContextProvider>
     </QueryClientProvider>
   );
@@ -112,18 +106,13 @@ describe("StockHomePage", () => {
   it("サマリ帯と予測バナーを出す", async () => {
     setup();
     expect(await screen.findByText("切らし 1 ・ そろそろ 0")).toBeTruthy();
-    expect(
-      screen.getByText("ティッシュ はあと約 15 日で切れる予測です"),
-    ).toBeTruthy();
+    expect(screen.getByText("ティッシュ はあと約 15 日で切れる予測です")).toBeTruthy();
   });
 
   it("検索で絞り込む", async () => {
     setup();
     await screen.findByText("緑茶 500ml");
-    await userEvent.type(
-      screen.getByPlaceholderText("在庫を検索"),
-      "ティッシュ",
-    );
+    await userEvent.type(screen.getByPlaceholderText("在庫を検索"), "ティッシュ");
     expect(screen.queryByText("緑茶 500ml")).toBeNull();
     expect(screen.getByText("1件 見つかりました")).toBeTruthy();
   });
@@ -139,19 +128,15 @@ describe("StockHomePage", () => {
     const { view, tree } = setup();
     await screen.findByText("緑茶 500ml");
     await userEvent.click(screen.getByRole("button", { name: "グリッド" }));
-    expect(
-      screen
-        .getByRole("button", { name: "グリッド" })
-        .getAttribute("aria-pressed"),
-    ).toBe("true");
+    expect(screen.getByRole("button", { name: "グリッド" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
     view.unmount();
     render(tree("h1"));
     await screen.findByText("緑茶 500ml");
-    expect(
-      screen
-        .getByRole("button", { name: "グリッド" })
-        .getAttribute("aria-pressed"),
-    ).toBe("true");
+    expect(screen.getByRole("button", { name: "グリッド" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
   });
 
   it("viewer には商品を追加が出ない / owner には出る", async () => {
@@ -161,9 +146,7 @@ describe("StockHomePage", () => {
     cleanup();
     const { onAddProduct } = setup("h1");
     await screen.findByText("緑茶 500ml");
-    await userEvent.click(
-      await screen.findByRole("button", { name: "商品を追加" }),
-    );
+    await userEvent.click(await screen.findByRole("button", { name: "商品を追加" }));
     expect(onAddProduct).toHaveBeenCalled();
   });
 
