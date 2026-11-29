@@ -79,7 +79,10 @@ func (u Unit) String() string {
 	return u.v
 }
 
-// MinimumStock は最低在庫数。0 以上。
+// MaxMinimumStock は最低在庫数の上限。在庫数の上限(stock.MaxQuantity)と揃える。
+const MaxMinimumStock int32 = 999_999
+
+// MinimumStock は最低在庫数。0 以上 MaxMinimumStock 以下。
 type MinimumStock struct {
 	v int32
 }
@@ -87,6 +90,9 @@ type MinimumStock struct {
 func NewMinimumStock(n int32) (MinimumStock, error) {
 	if n < 0 {
 		return MinimumStock{}, fmt.Errorf("%w: minimum stock must be 0 or more", domain.ErrValidation)
+	}
+	if n > MaxMinimumStock {
+		return MinimumStock{}, fmt.Errorf("%w: minimum stock must be %d or less", domain.ErrValidation, MaxMinimumStock)
 	}
 	return MinimumStock{v: n}, nil
 }

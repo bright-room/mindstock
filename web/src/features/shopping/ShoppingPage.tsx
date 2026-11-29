@@ -16,7 +16,7 @@ import { MoveSheet } from "../stock/MoveSheet";
 import { forecastLabel, statusLabel, type Stock } from "../stock/stockLabels";
 import { useSetWanted, useStocks } from "../stock/useStocks";
 import { AddToListSheet } from "./AddToListSheet";
-import { shortageOf, splitShopping } from "./shopping";
+import { splitShopping } from "./shopping";
 
 type Props = {
   householdId: string;
@@ -83,7 +83,7 @@ export function ShoppingPage({ householdId, onOpenProduct }: Props) {
               </>
             ) : (
               <>
-                <span>{`${statusLabel(stock.status)} · 目安 ${shortageOf(stock)}${stock.product.unit}`}</span>
+                <span>{`${statusLabel(stock.status)} · 目安 ${stock.shortage}${stock.product.unit}`}</span>
                 {stock.forecastDays !== undefined && <span>{forecastLabel(stock.forecastDays)}</span>}
               </>
             )}

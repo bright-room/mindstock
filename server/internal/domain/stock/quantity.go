@@ -6,7 +6,10 @@ import (
 	"github.com/bright-room/mindstock/server/internal/domain"
 )
 
-// Quantity は補充・消費・訂正で扱う数量。1 以上。
+// MaxQuantity は数量の上限。1 回の変動の数量と正味数量の両方に掛ける(int32 のあふれを防ぐ)。
+const MaxQuantity int32 = 999_999
+
+// Quantity は補充・消費・訂正で扱う数量。1 以上 MaxQuantity 以下。
 type Quantity struct {
 	v int32
 }
@@ -14,6 +17,9 @@ type Quantity struct {
 func NewQuantity(n int32) (Quantity, error) {
 	if n < 1 {
 		return Quantity{}, fmt.Errorf("%w: quantity must be 1 or more", domain.ErrValidation)
+	}
+	if n > MaxQuantity {
+		return Quantity{}, fmt.Errorf("%w: quantity must be %d or less", domain.ErrValidation, MaxQuantity)
 	}
 	return Quantity{v: n}, nil
 }
@@ -41,6 +47,11 @@ func (n NetQuantity) IsPositive() bool {
 
 func (n NetQuantity) IsZero() bool {
 	return n.v == 0
+}
+
+// ExceedsMax は正味数量が上限 MaxQuantity を超えているかを返す。
+func (n NetQuantity) ExceedsMax() bool {
+	return n.v > MaxQuantity
 }
 
 // AtLeast は正味数量が q 以上かを返す。

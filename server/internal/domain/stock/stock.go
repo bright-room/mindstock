@@ -32,6 +32,13 @@ type ForecastDays struct {
 
 func (d ForecastDays) Int32() int32 { return d.v }
 
+// Shortage は最低在庫に足りない数(買い物の目安)。0 以上。
+type Shortage struct {
+	v int32
+}
+
+func (s Shortage) Int32() int32 { return s.v }
+
 // Stock は商品とその変動をまとめた在庫集約。更新メソッドは元の値を変えず、新しい Stock を返す。
 // 返す Movement は追記すべき 1 件(未永続化)。
 type Stock struct {
@@ -55,6 +62,12 @@ func (s Stock) Status() Status {
 	return StatusOK
 }
 
+// Shortage は最低在庫に足りない数を返す。足りていれば 0。
+func (s Stock) Shortage() Shortage {
+	gap := int64(s.Product.MinimumStock.Int32()) - int64(s.Quantity().Int32())
+	return Shortage{v: int32(min(max(gap, 0), math.MaxInt32))}
+}
+
 // Forecast は在庫が尽きるまでの日数を返す。数量が正で消費ペースがあるときだけ ok が true になる。
 func (s Stock) Forecast(asOf time.Time) (ForecastDays, bool) {
 	q := s.Quantity()
@@ -62,7 +75,9 @@ func (s Stock) Forecast(asOf time.Time) (ForecastDays, bool) {
 	if !q.IsPositive() || rate <= 0 {
 		return ForecastDays{}, false
 	}
-	return ForecastDays{v: int32(math.Round(float64(q.Int32()) / rate))}, true
+	// 消費ペースがごく小さいと int32 を超えるので、int32 の最大値で頭打ちにする。
+	days := math.Min(math.Round(float64(q.Int32())/rate), math.MaxInt32)
+	return ForecastDays{v: int32(days)}, true
 }
 
 func (s Stock) Replenish(q Quantity, at time.Time, actor resident.ID, note Note) (Stock, Movement, error) {
@@ -70,7 +85,11 @@ func (s Stock) Replenish(q Quantity, at time.Time, actor resident.ID, note Note)
 		return Stock{}, Movement{}, fmt.Errorf("%w: product is archived", domain.ErrConflict)
 	}
 	m := NewReplenishment(q, at, actor, note)
-	return s.append(m), m, nil
+	next := s.append(m)
+	if next.Quantity().ExceedsMax() {
+		return Stock{}, Movement{}, fmt.Errorf("%w: quantity exceeds the upper limit", domain.ErrConflict)
+	}
+	return next, m, nil
 }
 
 func (s Stock) Consume(q Quantity, at time.Time, actor resident.ID, note Note) (Stock, Movement, error) {
@@ -93,6 +112,9 @@ func (s Stock) Correct(target MovementID, q Quantity, at time.Time, actor reside
 	next := s.append(m)
 	if next.Quantity().Int32() < 0 {
 		return Stock{}, Movement{}, fmt.Errorf("%w: correction makes quantity negative", domain.ErrConflict)
+	}
+	if next.Quantity().ExceedsMax() {
+		return Stock{}, Movement{}, fmt.Errorf("%w: quantity exceeds the upper limit", domain.ErrConflict)
 	}
 	return next, m, nil
 }

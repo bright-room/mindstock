@@ -38,10 +38,12 @@ func mustReason(t *testing.T, raw string) Reason {
 }
 
 func TestNewQuantity(t *testing.T) {
-	if q, err := NewQuantity(1); err != nil || q.Int32() != 1 {
-		t.Fatalf("NewQuantity(1) = %v, %v", q, err)
+	for _, n := range []int32{1, MaxQuantity} {
+		if q, err := NewQuantity(n); err != nil || q.Int32() != n {
+			t.Fatalf("NewQuantity(%d) = %v, %v", n, q, err)
+		}
 	}
-	for _, n := range []int32{0, -1} {
+	for _, n := range []int32{0, -1, MaxQuantity + 1} {
 		if _, err := NewQuantity(n); !errors.Is(err, domain.ErrValidation) {
 			t.Errorf("NewQuantity(%d) err = %v, want ErrValidation", n, err)
 		}
@@ -130,6 +132,9 @@ func TestNetQuantity_Predicates(t *testing.T) {
 	q := mustQty(t, 3)
 	if !NetQuantityOf(3).AtLeast(q) || NetQuantityOf(2).AtLeast(q) {
 		t.Error("AtLeast")
+	}
+	if !NetQuantityOf(MaxQuantity + 1).ExceedsMax() || NetQuantityOf(MaxQuantity).ExceedsMax() {
+		t.Error("ExceedsMax")
 	}
 }
 

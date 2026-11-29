@@ -116,6 +116,61 @@ describe("createTokenGetter", () => {
     expect(m.removeUser).not.toHaveBeenCalled();
   });
 
+  it("期限の 60 秒前に入って更新が通信障害で失敗しても、まだ失効していなければ今のトークンを返す", async () => {
+    const current = user({ access_token: "old", expired: false, expires_in: 30, refresh_token: "r" });
+    const m = manager(current, () => Promise.reject(new TypeError("Failed to fetch")));
+
+    expect(await createTokenGetter(m)()).toBe("old");
+    expect(m.removeUser).not.toHaveBeenCalled();
+  });
+
+  it("期限の 60 秒前に入って更新が一時障害で失敗し、その間に失効していたら例外を投げる", async () => {
+    const m = manager(
+      user({ access_token: "old", expired: false, expires_in: 30, refresh_token: "r" }),
+      () => Promise.reject(new ErrorTimeout("Network timed out")),
+    );
+    m.getUser
+      .mockResolvedValueOnce(
+        user({ access_token: "old", expired: false, expires_in: 30, refresh_token: "r" }),
+      )
+      .mockResolvedValue(user({ access_token: "old", expired: true, refresh_token: "r" }));
+
+    await expect(createTokenGetter(m)()).rejects.toThrow("Network timed out");
+    expect(m.removeUser).not.toHaveBeenCalled();
+  });
+
+  it("期限の 60 秒前に入って IdP に拒否されたら、まだ失効していなくてもユーザ情報を消して null", async () => {
+    const m = manager(
+      user({ access_token: "old", expired: false, expires_in: 30, refresh_token: "r" }),
+      () => Promise.reject(new ErrorResponse({ error: "invalid_grant" })),
+    );
+
+    expect(await createTokenGetter(m)()).toBeNull();
+    expect(m.removeUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("応答の検証失敗のような恒久的な失敗ではユーザ情報を消して null(再試行に閉じ込めない)", async () => {
+    const m = manager(user({ access_token: "old", expired: true, refresh_token: "r" }), () =>
+      Promise.reject(new Error("Subject in id_token does not match current subject")),
+    );
+
+    expect(await createTokenGetter(m)()).toBeNull();
+    expect(m.removeUser).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["OAuth のエラー本文が無い 5xx", new Error("Bad Gateway (502)")],
+    ["429", new Error("Too Many Requests (429): {}")],
+    ["ゲートウェイの HTML", new Error("Invalid response Content-Type: text/html, from URL: x")],
+  ])("%s は一時障害として例外を投げ、ユーザ情報を消さない", async (_, error) => {
+    const m = manager(user({ access_token: "old", expired: true, refresh_token: "r" }), () =>
+      Promise.reject(error),
+    );
+
+    await expect(createTokenGetter(m)()).rejects.toBe(error);
+    expect(m.removeUser).not.toHaveBeenCalled();
+  });
+
   it("期限の 60 秒前に入ったら更新する", async () => {
     const m = manager(
       user({ access_token: "old", expired: false, expires_in: 30, refresh_token: "r" }),

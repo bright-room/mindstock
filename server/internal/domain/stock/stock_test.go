@@ -2,6 +2,7 @@ package stock
 
 import (
 	"errors"
+	"math"
 	"testing"
 
 	"github.com/bright-room/mindstock/server/internal/domain"
@@ -85,6 +86,15 @@ func TestForecast(t *testing.T) {
 			t.Errorf("got %d, %v", got.Int32(), ok)
 		}
 	})
+	t.Run("消費ペースがごく小さいと int32 の最大値で頭打ち", func(t *testing.T) {
+		s := newSeq(t)
+		s.rep(MaxQuantity, asOf.AddDate(-5000, 0, 0))
+		s.con(1, asOf.AddDate(-5000, 0, 0)) // 全期間 約 183 万日で 1 消費
+		got, ok := stockOf(t, 0, s).Forecast(asOf)
+		if !ok || got.Int32() != math.MaxInt32 {
+			t.Errorf("got %d, %v", got.Int32(), ok)
+		}
+	})
 	t.Run("2.5 日相当は 3 日", func(t *testing.T) {
 		s := newSeq(t)
 		s.rep(5, daysAgo(10))
@@ -94,6 +104,29 @@ func TestForecast(t *testing.T) {
 			t.Errorf("got %d, %v", got.Int32(), ok)
 		}
 	})
+}
+
+func TestShortage(t *testing.T) {
+	tests := []struct {
+		qty, min, want int32
+	}{
+		{1, 3, 2},
+		{5, 3, 0},
+		{3, 3, 0},
+		{-1, 3, 4},
+		{0, 0, 0},
+	}
+	for _, tt := range tests {
+		s := newSeq(t)
+		if tt.qty > 0 {
+			s.rep(tt.qty, asOf)
+		} else if tt.qty < 0 {
+			s.con(-tt.qty, asOf)
+		}
+		if got := stockOf(t, tt.min, s).Shortage().Int32(); got != tt.want {
+			t.Errorf("(%d,%d) = %d, want %d", tt.qty, tt.min, got, tt.want)
+		}
+	}
 }
 
 func TestReplenish(t *testing.T) {
@@ -118,6 +151,16 @@ func TestReplenish(t *testing.T) {
 	archived := Stock{Product: st.Product.Archive(), Movements: st.Movements}
 	if _, _, err := archived.Replenish(mustQty(t, 1), asOf, s.actor, Note{}); !errors.Is(err, domain.ErrConflict) {
 		t.Errorf("err = %v", err)
+	}
+
+	full := newSeq(t)
+	full.rep(MaxQuantity-1, asOf)
+	fst := stockOf(t, 0, full)
+	if next, _, err := fst.Replenish(mustQty(t, 1), asOf, full.actor, Note{}); err != nil || next.Quantity().Int32() != MaxQuantity {
+		t.Errorf("up to max: %d, %v", next.Quantity().Int32(), err)
+	}
+	if _, _, err := fst.Replenish(mustQty(t, 2), asOf, full.actor, Note{}); !errors.Is(err, domain.ErrConflict) {
+		t.Errorf("over max err = %v", err)
 	}
 }
 
@@ -181,6 +224,15 @@ func TestCorrect(t *testing.T) {
 		s, r, _ := build()
 		st := stockOf(t, 0, s)
 		if _, _, err := st.Correct(mustMID(t, r), mustQty(t, 2), asOf, s.actor, reason); !errors.Is(err, domain.ErrConflict) {
+			t.Errorf("err = %v", err)
+		}
+	})
+	t.Run("上限を超える訂正は ErrConflict", func(t *testing.T) {
+		s := newSeq(t)
+		r := s.rep(5, asOf)
+		s.rep(MaxQuantity-5, asOf)
+		st := stockOf(t, 0, s)
+		if _, _, err := st.Correct(mustMID(t, r), mustQty(t, 6), asOf, s.actor, reason); !errors.Is(err, domain.ErrConflict) {
 			t.Errorf("err = %v", err)
 		}
 	})

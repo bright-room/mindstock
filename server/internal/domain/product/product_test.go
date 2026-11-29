@@ -81,8 +81,13 @@ func TestNewMinimumStock(t *testing.T) {
 	if err != nil || m.Int32() != 0 {
 		t.Fatalf("got %d, %v", m.Int32(), err)
 	}
-	if _, err := NewMinimumStock(-1); !errors.Is(err, domain.ErrValidation) {
-		t.Errorf("got %v", err)
+	if m, err := NewMinimumStock(MaxMinimumStock); err != nil || m.Int32() != MaxMinimumStock {
+		t.Fatalf("got %d, %v", m.Int32(), err)
+	}
+	for _, n := range []int32{-1, MaxMinimumStock + 1} {
+		if _, err := NewMinimumStock(n); !errors.Is(err, domain.ErrValidation) {
+			t.Errorf("NewMinimumStock(%d) = %v", n, err)
+		}
 	}
 }
 

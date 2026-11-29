@@ -31,6 +31,7 @@ function tea(quantity: number): Stock {
     status: "ok",
     wanted: false,
     need: "none",
+    shortage: 0,
   };
 }
 

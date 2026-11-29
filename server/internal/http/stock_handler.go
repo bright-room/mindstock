@@ -189,6 +189,7 @@ func toAPIStock(v appstock.StockView) api.Stock {
 		Status:   api.StockStatus(v.Status.String()),
 		Wanted:   v.Wanted.IsWanted(),
 		Need:     api.ShoppingNeed(v.Need.String()),
+		Shortage: v.Shortage.Int32(),
 	}
 	if d, ok := v.Forecast(); ok {
 		n := d.Int32()

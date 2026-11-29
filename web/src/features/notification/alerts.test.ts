@@ -9,6 +9,7 @@ function stock(id: string, status: Stock["status"], forecastDays?: number): Stoc
     status,
     wanted: false,
     need: "none",
+    shortage: 0,
     forecastDays,
   } as Stock;
 }

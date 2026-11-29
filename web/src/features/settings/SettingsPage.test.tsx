@@ -222,4 +222,12 @@ describe("SettingsPage", () => {
     await waitFor(() => expect(onSignedOut).toHaveBeenCalled());
     expect(auth.signOut).toHaveBeenCalled();
   });
+
+  it("ログアウトに失敗したら通知し、onSignedOut へは進まない", async () => {
+    const { auth, onSignedOut } = setup({ myRole: "owner" });
+    vi.mocked(auth.signOut).mockRejectedValueOnce(new Error("storage"));
+    await userEvent.click(await screen.findByRole("button", { name: "ログアウト" }));
+    await waitFor(() => expect(showNotice).toHaveBeenCalledWith("ログアウトできませんでした"));
+    expect(onSignedOut).not.toHaveBeenCalled();
+  });
 });

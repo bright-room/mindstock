@@ -7,8 +7,3 @@ export function splitShopping(stocks: Stock[]): { auto: Stock[]; manual: Stock[]
     manual: stocks.filter((s) => s.need === "wanted"),
   };
 }
-
-// 最低在庫に足りない数。足りていれば 0。
-export function shortageOf(stock: Stock): number {
-  return Math.max(stock.product.minimumStock - stock.quantity, 0);
-}

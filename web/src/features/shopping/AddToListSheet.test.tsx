@@ -23,6 +23,7 @@ function stock(id: string, name: string, need: Stock["need"]): Stock {
     status: "ok",
     wanted: need === "wanted",
     need,
+    shortage: 0,
   };
 }
 
