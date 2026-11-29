@@ -24,12 +24,15 @@ function setup(responses: Response[], tokens: (string | null)[] = ["t1", "t2", "
   const onUnauthorized = vi.fn();
   const onEvent = vi.fn<(e: HouseholdEvent) => void>();
   const onReconnect = vi.fn();
+  const onGone = vi.fn();
   const connect = createHouseholdEvents(
     getToken,
     onUnauthorized,
     fetchImpl as unknown as typeof fetch,
   );
-  return { fetchImpl, onUnauthorized, onEvent, onReconnect, connect };
+  // 3 つのハンドラをまとめて渡すための値
+  const handlers = { onEvent, onReconnect, onGone };
+  return { fetchImpl, onUnauthorized, onEvent, onReconnect, onGone, handlers, connect };
 }
 
 beforeEach(() => {
@@ -50,7 +53,7 @@ describe("createHouseholdEvents", () => {
           "event: membership.revoked\ndata: {}\n\n",
       ),
     ]);
-    const disconnect = s.connect("h1", { onEvent: s.onEvent, onReconnect: s.onReconnect });
+    const disconnect = s.connect("h1", s.handlers);
     await vi.advanceTimersByTimeAsync(0);
     disconnect();
     expect(s.onEvent.mock.calls.map((c) => c[0])).toEqual([
@@ -64,7 +67,7 @@ describe("createHouseholdEvents", () => {
 
   it("接続のたびに新しいトークンを付ける", async () => {
     const s = setup([sse(""), sse("")]);
-    const disconnect = s.connect("h1", { onEvent: s.onEvent, onReconnect: s.onReconnect });
+    const disconnect = s.connect("h1", s.handlers);
     await vi.advanceTimersByTimeAsync(0);
     await vi.advanceTimersByTimeAsync(1000);
     disconnect();
@@ -79,7 +82,7 @@ describe("createHouseholdEvents", () => {
 
   it("サーバが閉じたら 1 秒後に再接続し、2 回目の成功で onReconnect を 1 回呼ぶ", async () => {
     const s = setup([sse(""), sse("")]);
-    const disconnect = s.connect("h1", { onEvent: s.onEvent, onReconnect: s.onReconnect });
+    const disconnect = s.connect("h1", s.handlers);
     await vi.advanceTimersByTimeAsync(0);
     expect(s.fetchImpl).toHaveBeenCalledTimes(1);
     expect(s.onReconnect).not.toHaveBeenCalled();
@@ -93,23 +96,42 @@ describe("createHouseholdEvents", () => {
 
   it("401 は onUnauthorized を呼んで再試行しない", async () => {
     const s = setup([sse("", 401), sse("")]);
-    s.connect("h1", { onEvent: s.onEvent, onReconnect: s.onReconnect });
+    s.connect("h1", s.handlers);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(s.onUnauthorized).toHaveBeenCalledTimes(1);
     expect(s.fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  it("404 は再試行しない", async () => {
+  it("404 は onGone を 1 回呼んで再試行しない", async () => {
     const s = setup([sse("", 404), sse("")]);
-    s.connect("h1", { onEvent: s.onEvent, onReconnect: s.onReconnect });
+    s.connect("h1", s.handlers);
     await vi.advanceTimersByTimeAsync(60_000);
+    expect(s.onGone).toHaveBeenCalledTimes(1);
     expect(s.onUnauthorized).not.toHaveBeenCalled();
     expect(s.fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it("403 は onGone を 1 回呼んで再試行しない", async () => {
+    const s = setup([sse("", 403), sse("")]);
+    s.connect("h1", s.handlers);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(s.onGone).toHaveBeenCalledTimes(1);
+    expect(s.fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("401 とその他の 4xx では onGone を呼ばない", async () => {
+    for (const status of [401, 400, 429]) {
+      const s = setup([sse("", status), sse("")]);
+      s.connect("h1", s.handlers);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(s.onGone).not.toHaveBeenCalled();
+      expect(s.fetchImpl).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it("503 は 1 秒後に再試行する", async () => {
     const s = setup([sse("", 503), sse("")]);
-    const disconnect = s.connect("h1", { onEvent: s.onEvent, onReconnect: s.onReconnect });
+    const disconnect = s.connect("h1", s.handlers);
     await vi.advanceTimersByTimeAsync(0);
     expect(s.fetchImpl).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1000);
@@ -120,7 +142,7 @@ describe("createHouseholdEvents", () => {
 
   it("2xx でも event-stream でなければ再試行する", async () => {
     const s = setup([new Response("<html>", { status: 200 }), sse("")]);
-    const disconnect = s.connect("h1", { onEvent: s.onEvent, onReconnect: s.onReconnect });
+    const disconnect = s.connect("h1", s.handlers);
     await vi.advanceTimersByTimeAsync(1000);
     expect(s.fetchImpl).toHaveBeenCalledTimes(2);
     disconnect();
@@ -128,7 +150,7 @@ describe("createHouseholdEvents", () => {
 
   it("disconnect でリクエストを中断し、以後再接続しない", async () => {
     const s = setup([sse(""), sse("")]);
-    const disconnect = s.connect("h1", { onEvent: s.onEvent, onReconnect: s.onReconnect });
+    const disconnect = s.connect("h1", s.handlers);
     await vi.advanceTimersByTimeAsync(0);
     const signal = s.fetchImpl.mock.calls[0][1]?.signal;
     expect(signal?.aborted).toBe(false);

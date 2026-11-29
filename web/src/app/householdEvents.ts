@@ -12,6 +12,8 @@ export type HouseholdEvent =
 export type HouseholdEventHandlers = {
   onEvent: (e: HouseholdEvent) => void;
   onReconnect: () => void;
+  /** 接続時に 403/404 で世帯の外にいると分かったとき(revoked を取りこぼした場合など)。 */
+  onGone: () => void;
 };
 
 /** 世帯のイベントを購読する。戻り値の関数で切断する。 */
@@ -76,6 +78,11 @@ export function createHouseholdEvents(
         if (res.status === 401) {
           onUnauthorized();
           throw new StopError("unauthorized");
+        }
+        // 403/404 は世帯の外にいる。membership.revoked を取りこぼしたときもここに来るので知らせてから止める
+        if (res.status === 403 || res.status === 404) {
+          handlers.onGone();
+          throw new StopError(`status ${res.status}`);
         }
         // 4xx は止める。5xx(デプロイ中のプロキシの 502/503 など)や想定外の応答は一時的な失敗として再試行する
         if (res.status >= 400 && res.status < 500) {

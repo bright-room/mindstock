@@ -6,7 +6,6 @@ import { NotificationSheet } from "../features/notification/NotificationSheet";
 import { BottomNav } from "../ui/BottomNav";
 import { Sidebar } from "../ui/Sidebar";
 import { useWide } from "../ui/useWide";
-import { useHouseholdEvents } from "./useHouseholdEvents";
 
 const NAV_ITEMS = [
   { to: "/", label: "在庫" },
@@ -26,12 +25,6 @@ const OpenSwitcherContext = createContext<() => void>(() => {});
 
 export function useOpenHouseholdSwitcher(): () => void {
   return useContext(OpenSwitcherContext);
-}
-
-// アクティブ世帯があるときだけ置く。フックを条件付きで呼べないので子コンポーネントにする。
-function HouseholdEvents({ householdId }: { householdId: string }) {
-  useHouseholdEvents(householdId);
-  return null;
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -60,12 +53,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     />
   );
 
-  const events = active !== null && <HouseholdEvents householdId={active.id} />;
-
   if (wide) {
     return (
       <OpenNotificationsContext.Provider value={openNotifications}>
-        {events}
         <Sidebar
           householdName={active?.name}
           onSwitchHousehold={() => setSwitcherOpen(true)}
@@ -84,7 +74,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <OpenNotificationsContext.Provider value={openNotifications}>
       <OpenSwitcherContext.Provider value={() => setSwitcherOpen(true)}>
-        {events}
         <div className="pb-28">{children}</div>
         <BottomNav
           items={NAV_ITEMS}

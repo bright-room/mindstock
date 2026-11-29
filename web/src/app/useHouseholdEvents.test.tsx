@@ -61,12 +61,13 @@ describe("useHouseholdEvents", () => {
     ]);
   });
 
-  it("household.changed invalidates households, invitations, activity and movements", () => {
+  it("household.changed invalidates households, session, invitations, activity and movements", () => {
     const { connections, invalidate, wrapper } = setup();
     renderHook(() => useHouseholdEvents("h1"), { wrapper });
     connections[0].handlers.onEvent({ type: "household.changed" });
     expect(keys(invalidate)).toEqual([
       ["households"],
+      ["session"],
       ["invitations", "h1"],
       ["activity", "h1"],
       ["movements", "h1"],
@@ -78,6 +79,15 @@ describe("useHouseholdEvents", () => {
     const { result } = renderHook(() => useNotice());
     renderHook(() => useHouseholdEvents("h1"), { wrapper });
     act(() => connections[0].handlers.onEvent({ type: "membership.revoked" }));
+    expect(keys(invalidate)).toEqual([["households"]]);
+    expect(result.current).toBe("この世帯のメンバーではなくなりました");
+  });
+
+  it("onGone invalidates households and shows the same notice as membership.revoked", () => {
+    const { connections, invalidate, wrapper } = setup();
+    const { result } = renderHook(() => useNotice());
+    renderHook(() => useHouseholdEvents("h1"), { wrapper });
+    act(() => connections[0].handlers.onGone());
     expect(keys(invalidate)).toEqual([["households"]]);
     expect(result.current).toBe("この世帯のメンバーではなくなりました");
   });
