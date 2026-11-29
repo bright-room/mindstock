@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -89,6 +90,8 @@ func NewEventsHandler(households *apphousehold.Service, broker *events.Broker, p
 func writeEvent(c *gin.Context, e app.Event) error {
 	name, data, err := eventFrame(e)
 	if err != nil {
+		// 変換の登録漏れ。ストリームを閉じるので、気づけるようにログを残す
+		slog.ErrorContext(c.Request.Context(), "unknown event", "error", err, "path", c.Request.URL.Path)
 		return err
 	}
 	b, err := json.Marshal(data)
