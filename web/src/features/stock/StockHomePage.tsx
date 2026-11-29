@@ -85,6 +85,7 @@ export function StockHomePage({ householdId, onOpenProduct, onAddProduct, onOpen
                 {alerts.length > 0 && (
                   <span
                     data-testid="notification-dot"
+                    aria-hidden
                     className="absolute -right-2 -top-1 h-2 w-2 rounded-full bg-red-600"
                   />
                 )}

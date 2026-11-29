@@ -28,10 +28,10 @@ function stubWidth(width: number) {
   });
 }
 
-function setup(path: string) {
+function setup(path: string, extraHouseholds: unknown[] = []) {
   const get = vi.fn().mockImplementation(async (p: string) =>
     p === "/api/households"
-      ? { data: { households: [{ id: "h1", name: "わたしの家", myRole: "owner", members: [] }] } }
+      ? { data: { households: [{ id: "h1", name: "わたしの家", myRole: "owner", members: [] }, ...extraHouseholds] } }
       : { data: { status: "registered", resident: { id: "r1", displayName: "たろう" } } },
   );
   const auth = { getToken: vi.fn().mockResolvedValue("t") } as unknown as Auth;
@@ -81,6 +81,25 @@ describe("AppShell", () => {
     const nav = await screen.findByRole("navigation");
     await userEvent.click(within(nav).getByRole("button", { name: "お知らせ" }));
     expect(await screen.findByText("在庫減少のお知らせ（将来は Web Push で端末に通知）")).toBeTruthy();
+  });
+
+  it("世帯を切り替えるとシートが閉じ、元の世帯へ戻っても開き直さない", async () => {
+    stubWidth(840);
+    localStorage.clear();
+    setup("/", [{ id: "h2", name: "実家", myRole: "owner", members: [] }]);
+    const subtitle = "在庫減少のお知らせ（将来は Web Push で端末に通知）";
+    const nav = await screen.findByRole("navigation");
+    await userEvent.click(within(nav).getByRole("button", { name: "お知らせ" }));
+    expect(await screen.findByText(subtitle)).toBeTruthy();
+
+    await userEvent.click(within(nav).getByText("わたしの家"));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByText("実家"));
+    await waitFor(() => expect(screen.queryByText(subtitle)).toBeNull());
+
+    await userEvent.click(within(nav).getByText("実家"));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByText("わたしの家"));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.queryByText(subtitle)).toBeNull();
   });
 
   it("「買い物」を押すと /shopping へ移り aria-current=page が付く", async () => {

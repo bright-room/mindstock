@@ -37,6 +37,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   // 開いた時点の世帯 ID を持つ。世帯が切り替わると一致しなくなり、自然に閉じる。
   const [notificationsFor, setNotificationsFor] = useState<string | null>(null);
   const openNotifications = () => setNotificationsFor(active?.id ?? null);
+  // 世帯が変わったら、戻ってきても開き直さないよう状態ごと捨てる。
+  const [seenId, setSeenId] = useState(active?.id);
+  if (seenId !== active?.id) {
+    setSeenId(active?.id);
+    setNotificationsFor(null);
+  }
   const sheet = active !== null && (
     <NotificationSheet
       open={notificationsFor === active.id}
