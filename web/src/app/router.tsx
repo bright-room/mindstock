@@ -13,7 +13,9 @@ import {
   type RouterHistory,
 } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useHouseholds } from "../features/household/activeHousehold";
+import { AddProductPage } from "../features/catalog/AddProductPage";
+import { useActiveHousehold, useHouseholds } from "../features/household/activeHousehold";
+import { canEditStock } from "../features/household/roles";
 import { NeedHouseholdPage } from "../features/household/NeedHouseholdPage";
 import { HomePlaceholder } from "../features/home/HomePlaceholder";
 import { OnboardingPage as OnboardingScreen } from "../features/onboarding/OnboardingPage";
@@ -69,7 +71,28 @@ function IndexPage() {
   const navigate = useNavigate();
   return (
     <SessionGate route="/">
-      <HomePlaceholder onOpenSettings={() => void navigate({ to: "/settings" })} />
+      <HomePlaceholder
+        onOpenSettings={() => void navigate({ to: "/settings" })}
+        onAddProduct={() => void navigate({ to: "/products/new" })}
+      />
+    </SessionGate>
+  );
+}
+
+function AddProductRoutePage() {
+  const navigate = useNavigate();
+  const { active } = useActiveHousehold();
+  return (
+    <SessionGate route="/">
+      {active !== null && canEditStock(active.myRole) ? (
+        <AddProductPage
+          householdId={active.id}
+          onBack={() => void navigate({ to: "/" })}
+          onDone={() => void navigate({ to: "/" })}
+        />
+      ) : (
+        <Navigate to="/" replace />
+      )}
     </SessionGate>
   );
 }
@@ -187,6 +210,12 @@ const settingsRoute = createRoute({
   component: SettingsRoutePage,
 });
 
+const addProductRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/products/new",
+  component: AddProductRoutePage,
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   welcomeRoute,
@@ -194,6 +223,7 @@ const routeTree = rootRoute.addChildren([
   onboardingRoute,
   needHouseholdRoute,
   settingsRoute,
+  addProductRoute,
 ]);
 
 export function createAppRouter(history?: RouterHistory) {

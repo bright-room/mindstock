@@ -7,6 +7,16 @@ export function isOwner(role: Role): boolean {
   return role === "owner";
 }
 
+// 在庫の記録・商品の追加ができるのは owner / member。
+export function canEditStock(role: Role): boolean {
+  return role === "owner" || role === "member";
+}
+
+// 商品マスタの管理(設定変更・画像)も owner / member。
+export function canManageMaster(role: Role): boolean {
+  return canEditStock(role);
+}
+
 export function roleLabel(role: Role): string {
   switch (role) {
     case "owner":
