@@ -6,6 +6,8 @@ import { useState } from "react";
 import { ProductSettingsDialog } from "../catalog/ProductSettingsDialog";
 import { useHouseholds } from "../household/activeHousehold";
 import { canEditStock, canManageMaster } from "../household/roles";
+import { CorrectDialog } from "./CorrectDialog";
+import { MoveSheet } from "./MoveSheet";
 import { forecastLabel, relativeTime, statusLabel } from "./stockLabels";
 import { useMovements, useStocks, type Movement } from "./useStocks";
 
@@ -15,11 +17,13 @@ function MovementRow({
   movement,
   unit,
   canCorrect,
+  onCorrect,
   now,
 }: {
   movement: Movement;
   unit: string;
   canCorrect: boolean;
+  onCorrect: () => void;
   now: Date;
 }) {
   const consumption = movement.kind === "consumption";
@@ -36,8 +40,7 @@ function MovementRow({
           </>
         )}
         {canCorrect && (
-          // 訂正ダイアログは次のタスクで接続する
-          <Button size="small" className="ml-auto" onClick={() => {}}>
+          <Button size="small" className="ml-auto" onClick={onCorrect}>
             訂正
           </Button>
         )}
@@ -59,6 +62,8 @@ export function ProductDetailPage({ householdId, productId, onBack }: Props) {
   const stocks = useStocks(householdId);
   const movements = useMovements(householdId, productId);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [sheetMode, setSheetMode] = useState<"replenish" | "consume" | null>(null);
+  const [correcting, setCorrecting] = useState<Movement | null>(null);
 
   // 設定の更新で一覧キャッシュが差し替わるので、商品は常に最新の一覧から引く
   const stock = stocks.data?.find((s) => s.product.id === productId);
@@ -134,11 +139,10 @@ export function ProductDetailPage({ householdId, productId, onBack }: Props) {
       </section>
       {editable && (
         <div className="flex gap-2">
-          {/* 補充・消費シートは次のタスクで接続する */}
-          <Button variant="contained" onClick={() => {}}>
+          <Button variant="contained" onClick={() => setSheetMode("replenish")}>
             補充
           </Button>
-          <Button variant="outlined" onClick={() => {}}>
+          <Button variant="outlined" onClick={() => setSheetMode("consume")}>
             消費
           </Button>
         </div>
@@ -166,12 +170,32 @@ export function ProductDetailPage({ householdId, productId, onBack }: Props) {
                 movement={movement}
                 unit={product.unit}
                 canCorrect={editable}
+                onCorrect={() => setCorrecting(movement)}
                 now={now}
               />
             ))}
           </ul>
         )}
       </section>
+      {sheetMode !== null && (
+        <MoveSheet
+          open
+          mode={sheetMode}
+          stock={stock}
+          householdId={householdId}
+          onClose={() => setSheetMode(null)}
+        />
+      )}
+      {correcting !== null && (
+        <CorrectDialog
+          open
+          movement={correcting}
+          unit={product.unit}
+          householdId={householdId}
+          productId={productId}
+          onClose={() => setCorrecting(null)}
+        />
+      )}
       {settingsOpen && (
         <ProductSettingsDialog
           open
