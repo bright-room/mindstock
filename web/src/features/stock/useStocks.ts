@@ -46,13 +46,14 @@ export function useMovements(householdId: string, productId: string): UseQueryRe
   });
 }
 
-// 補充・消費・訂正の後は、在庫一覧と対象商品の履歴を取り直す。
+// 補充・消費・訂正の後は、在庫一覧と対象商品の履歴と活動履歴を取り直す。
 export function useInvalidateStock(householdId: string, productId: string): () => Promise<void> {
   const queryClient = useQueryClient();
   return async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["stocks", householdId] }),
       queryClient.invalidateQueries({ queryKey: ["movements", householdId, productId] }),
+      queryClient.invalidateQueries({ queryKey: ["activity", householdId] }),
     ]);
   };
 }
@@ -105,5 +106,21 @@ export function useCorrect(
       });
     },
     onSuccess: invalidate,
+  });
+}
+
+export function useSetWanted(
+  householdId: string,
+): UseMutationResult<void, Error, { productId: string; wanted: boolean }> {
+  const { api } = useApp();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ productId, wanted }): Promise<void> => {
+      await api.PUT("/api/products/{productId}/wanted", {
+        params: { path: { productId } },
+        body: { wanted },
+      });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["stocks", householdId] }),
   });
 }

@@ -20,6 +20,8 @@ import { useActiveHousehold, useHouseholds } from "../features/household/activeH
 import { canEditStock, canManageMaster } from "../features/household/roles";
 import { NeedHouseholdPage } from "../features/household/NeedHouseholdPage";
 import { OnboardingPage as OnboardingScreen } from "../features/onboarding/OnboardingPage";
+import { ActivityPage } from "../features/activity/ActivityPage";
+import { ShoppingPage } from "../features/shopping/ShoppingPage";
 import { ProductDetailPage } from "../features/stock/ProductDetailPage";
 import { StockHomePage } from "../features/stock/StockHomePage";
 import { SettingsPage } from "../features/settings/SettingsPage";
@@ -84,11 +86,44 @@ function IndexPage() {
         void navigate({ to: "/stock/$productId", params: { productId } })
       }
       onAddProduct={() => void navigate({ to: "/products/new" })}
+      onOpenShopping={() => void navigate({ to: "/shopping" })}
     />
   );
 }
 
-// ナビを出す画面(/ と /settings)の共通レイアウト。セッションが整うまでナビは出さない。
+function ShoppingRoutePage() {
+  const navigate = useNavigate();
+  const { active } = useActiveHousehold();
+  if (active === null) {
+    return null;
+  }
+  return (
+    <ShoppingPage
+      householdId={active.id}
+      onOpenProduct={(productId) =>
+        void navigate({ to: "/stock/$productId", params: { productId } })
+      }
+    />
+  );
+}
+
+function ActivityRoutePage() {
+  const navigate = useNavigate();
+  const { active } = useActiveHousehold();
+  if (active === null) {
+    return null;
+  }
+  return (
+    <ActivityPage
+      householdId={active.id}
+      onOpenProduct={(productId) =>
+        void navigate({ to: "/stock/$productId", params: { productId } })
+      }
+    />
+  );
+}
+
+// ナビを出す画面(/ と /shopping と /activity と /settings)の共通レイアウト。セッションが整うまでナビは出さない。
 function ShellLayout() {
   return (
     <SessionGate route="/">
@@ -253,6 +288,16 @@ const indexRoute = createRoute({
   path: "/",
   component: IndexPage,
 });
+const shoppingRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/shopping",
+  component: ShoppingRoutePage,
+});
+const activityRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/activity",
+  component: ActivityRoutePage,
+});
 const welcomeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/welcome",
@@ -305,7 +350,7 @@ const productDetailRoute = createRoute({
 });
 
 const routeTree = rootRoute.addChildren([
-  shellRoute.addChildren([indexRoute, settingsRoute]),
+  shellRoute.addChildren([indexRoute, shoppingRoute, activityRoute, settingsRoute]),
   welcomeRoute,
   callbackRoute,
   onboardingRoute,

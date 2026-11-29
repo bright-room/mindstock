@@ -11,6 +11,7 @@ import (
 	apphousehold "github.com/bright-room/mindstock/server/internal/app/household"
 	appproduct "github.com/bright-room/mindstock/server/internal/app/product"
 	appresident "github.com/bright-room/mindstock/server/internal/app/resident"
+	"github.com/bright-room/mindstock/server/internal/domain"
 	dhousehold "github.com/bright-room/mindstock/server/internal/domain/household"
 	dproduct "github.com/bright-room/mindstock/server/internal/domain/product"
 	dresident "github.com/bright-room/mindstock/server/internal/domain/resident"
@@ -23,6 +24,8 @@ type StockView struct {
 	Product  appproduct.View
 	Quantity dstock.NetQuantity
 	Status   dstock.Status
+	Wanted   dstock.Wanted
+	Need     dstock.Need
 
 	forecast    dstock.ForecastDays
 	hasForecast bool
@@ -56,6 +59,7 @@ func (r HistoryRow) Corrected() (dstock.Quantity, dstock.Reason, bool) {
 type Service struct {
 	products   appproduct.Repository
 	movements  MovementRepository
+	wanted     WantedRepository
 	households apphousehold.Repository
 	residents  appresident.Repository
 	images     appproduct.ImageStorage
@@ -63,8 +67,8 @@ type Service struct {
 	now        func() time.Time
 }
 
-func NewService(products appproduct.Repository, movements MovementRepository, households apphousehold.Repository, residents appresident.Repository, images appproduct.ImageStorage, tx app.TxRunner, now func() time.Time) *Service {
-	return &Service{products: products, movements: movements, households: households, residents: residents, images: images, tx: tx, now: now}
+func NewService(products appproduct.Repository, movements MovementRepository, wanted WantedRepository, households apphousehold.Repository, residents appresident.Repository, images appproduct.ImageStorage, tx app.TxRunner, now func() time.Time) *Service {
+	return &Service{products: products, movements: movements, wanted: wanted, households: households, residents: residents, images: images, tx: tx, now: now}
 }
 
 // authorize は世帯を読み、check(世帯集約の RequireXxx)で actor を判定する。
@@ -94,6 +98,10 @@ func (s *Service) List(ctx context.Context, actor dresident.ID, hid dhousehold.I
 	if err != nil {
 		return nil, err
 	}
+	wanteds, err := s.wanted.ListWanted(ctx, hid)
+	if err != nil {
+		return nil, err
+	}
 	asOf := s.now()
 	out := make([]StockView, 0, len(ps))
 	for _, p := range ps {
@@ -104,11 +112,16 @@ func (s *Service) List(ctx context.Context, actor dresident.ID, hid dhousehold.I
 		// 変動の無い商品はキーが無く、ゼロ値(変動 0 件)になる。
 		st := dstock.Stock{Product: p, Movements: byProduct[p.ID]}
 		forecast, ok := st.Forecast(asOf)
+		status := st.Status()
+		// 希望の無い商品はキーが無く、ゼロ値(NotWanted)になる。
+		w := wanteds[p.ID]
 		out = append(out, StockView{
 			Stock:       st,
 			Product:     v,
 			Quantity:    st.Quantity(),
-			Status:      st.Status(),
+			Status:      status,
+			Wanted:      w,
+			Need:        dstock.JudgeNeed(status, w),
 			forecast:    forecast,
 			hasForecast: ok,
 		})
@@ -130,7 +143,15 @@ func (s *Service) History(ctx context.Context, actor dresident.ID, pid dproduct.
 	if err != nil {
 		return nil, err
 	}
-	entries := ms.Entries()
+	rows, err := s.historyRows(ctx, ms.Entries())
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// historyRows は変動の実行者を 1 回でまとめて引き、新しい順(発生時刻降順、同時刻は ID 降順)の行にする。
+func (s *Service) historyRows(ctx context.Context, entries []dstock.Entry) ([]HistoryRow, error) {
 	ids := make([]dresident.ID, len(entries))
 	for i, e := range entries {
 		ids[i] = e.Base().Actor()
@@ -175,6 +196,53 @@ func (s *Service) History(ctx context.Context, actor dresident.ID, pid dproduct.
 	return rows, nil
 }
 
+// ActivityRow は世帯の活動履歴の 1 行。変動の行に、その商品を添える。
+type ActivityRow struct {
+	HistoryRow
+	Product dproduct.Product
+}
+
+// Activity は世帯の採用中の商品の補充・消費を新しい順に返す。世帯のメンバーなら誰でも見られる。
+func (s *Service) Activity(ctx context.Context, actor dresident.ID, hid dhousehold.ID) ([]ActivityRow, error) {
+	err := s.authorize(ctx, hid, func(h dhousehold.Household) error { return h.RequireMember(actor) })
+	if err != nil {
+		return nil, err
+	}
+	ps, err := s.products.ListByHousehold(ctx, hid, dproduct.StatusActive)
+	if err != nil {
+		return nil, err
+	}
+	pids := make([]dproduct.ID, len(ps))
+	for i, p := range ps {
+		pids[i] = p.ID
+	}
+	byProduct, err := s.movements.ListByProducts(ctx, pids)
+	if err != nil {
+		return nil, err
+	}
+	var entries []dstock.Entry
+	productOf := map[dstock.MovementID]dproduct.Product{}
+	for _, p := range ps {
+		for _, e := range byProduct[p.ID].Entries() {
+			id, ok := e.Base().ID()
+			if !ok {
+				return nil, fmt.Errorf("movement without id in activity")
+			}
+			productOf[id] = p
+			entries = append(entries, e)
+		}
+	}
+	rows, err := s.historyRows(ctx, entries)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ActivityRow, len(rows))
+	for i, r := range rows {
+		out[i] = ActivityRow{HistoryRow: r, Product: productOf[r.ID]}
+	}
+	return out, nil
+}
+
 // lockStock は商品行をロックして読み、認可のうえ変動と合わせた在庫集約を返す。トランザクション内で呼ぶ。
 func (s *Service) lockStock(ctx context.Context, pid dproduct.ID, check func(dhousehold.Household) error) (dstock.Stock, error) {
 	p, err := s.products.FindByIDForUpdate(ctx, pid)
@@ -192,7 +260,7 @@ func (s *Service) lockStock(ctx context.Context, pid dproduct.ID, check func(dho
 }
 
 // record は在庫を編集できる actor として fn で変動を作り、追記する。
-func (s *Service) record(ctx context.Context, actor dresident.ID, pid dproduct.ID, fn func(dstock.Stock) (dstock.Movement, error)) error {
+func (s *Service) record(ctx context.Context, actor dresident.ID, pid dproduct.ID, fn func(dstock.Stock) (dstock.Movement, error), after ...func(ctx context.Context) error) error {
 	return s.tx.InTx(ctx, func(ctx context.Context) error {
 		st, err := s.lockStock(ctx, pid, func(h dhousehold.Household) error { return h.RequireCanEditStock(actor) })
 		if err != nil {
@@ -202,15 +270,25 @@ func (s *Service) record(ctx context.Context, actor dresident.ID, pid dproduct.I
 		if err != nil {
 			return err
 		}
-		_, err = s.movements.Append(ctx, pid, m)
-		return err
+		if _, err := s.movements.Append(ctx, pid, m); err != nil {
+			return err
+		}
+		for _, f := range after {
+			if err := f(ctx); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
+// Replenish は補充を記録し、同じトランザクションで手動希望を外す。
 func (s *Service) Replenish(ctx context.Context, actor dresident.ID, pid dproduct.ID, q dstock.Quantity, at time.Time, note dstock.Note) error {
 	return s.record(ctx, actor, pid, func(st dstock.Stock) (dstock.Movement, error) {
 		_, m, err := st.Replenish(q, at, actor, note)
 		return m, err
+	}, func(ctx context.Context) error {
+		return s.wanted.Set(ctx, pid, dstock.NotWanted)
 	})
 }
 
@@ -244,7 +322,25 @@ func (s *Service) changeStatus(ctx context.Context, actor dresident.ID, pid dpro
 		if err != nil {
 			return err
 		}
-		return s.products.Save(ctx, next.Product)
+		if err := s.products.Save(ctx, next.Product); err != nil {
+			return err
+		}
+		// 復元で希望が蘇らないよう、アーカイブのときに外す(復元でも外すだけなので害はない)。
+		return s.wanted.Set(ctx, pid, dstock.NotWanted)
+	})
+}
+
+// SetWanted は商品の手動希望を設定する。アーカイブ済みへの希望は ErrConflict(外すのは通す)。
+func (s *Service) SetWanted(ctx context.Context, actor dresident.ID, pid dproduct.ID, w dstock.Wanted) error {
+	return s.tx.InTx(ctx, func(ctx context.Context) error {
+		st, err := s.lockStock(ctx, pid, func(h dhousehold.Household) error { return h.RequireCanEditStock(actor) })
+		if err != nil {
+			return err
+		}
+		if w.IsWanted() && st.Product.Status.IsArchived() {
+			return fmt.Errorf("%w: archived product cannot be wanted", domain.ErrConflict)
+		}
+		return s.wanted.Set(ctx, pid, w)
 	})
 }
 

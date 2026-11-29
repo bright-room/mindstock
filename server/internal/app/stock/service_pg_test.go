@@ -17,10 +17,12 @@ import (
 	dstock "github.com/bright-room/mindstock/server/internal/domain/stock"
 	"github.com/bright-room/mindstock/server/internal/infra/db"
 	"github.com/bright-room/mindstock/server/internal/infra/db/dbtest"
+	"gorm.io/gorm"
 )
 
 type pgEnv struct {
 	svc      *appstock.Service
+	gdb      *gorm.DB
 	products *db.ProductRepository
 	owner    dresident.Resident
 	hid      dhousehold.ID
@@ -64,8 +66,8 @@ func newPGEnv(t *testing.T) pgEnv {
 	if err := products.Create(ctx, p); err != nil {
 		t.Fatal(err)
 	}
-	svc := appstock.NewService(products, db.NewMovementRepository(gdb), households, residents, producttest.NewImages(), db.Tx{DB: gdb}, func() time.Time { return now })
-	return pgEnv{svc: svc, products: products, owner: owner, hid: h.ID, pid: p.ID}
+	svc := appstock.NewService(products, db.NewMovementRepository(gdb), db.NewWantedRepository(gdb), households, residents, producttest.NewImages(), db.Tx{DB: gdb}, func() time.Time { return now })
+	return pgEnv{svc: svc, gdb: gdb, products: products, owner: owner, hid: h.ID, pid: p.ID}
 }
 
 // race は a と b を別の goroutine で同時に走らせ、それぞれのエラーを返す。
@@ -164,5 +166,65 @@ func TestConcurrentArchiveAndReplenish(t *testing.T) {
 		}
 	default:
 		t.Errorf("both failed: archive = %v, replenish = %v", errArchive, errReplenish)
+	}
+}
+
+func TestReplenishAndSetWantedConcurrent(t *testing.T) {
+	e := newPGEnv(t)
+	ctx := context.Background()
+	one := qty(t, 1)
+	wanted := db.NewWantedRepository(e.gdb)
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 40)
+	for range 20 {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			errs <- e.svc.Replenish(ctx, e.owner.ID, e.pid, one, now, dstock.Note{})
+		}()
+		go func() {
+			defer wg.Done()
+			errs <- e.svc.SetWanted(ctx, e.owner.ID, e.pid, dstock.WantedOf(true))
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Errorf("unexpected err = %v", err)
+		}
+	}
+	history, err := e.svc.History(ctx, e.owner.ID, e.pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != 20 {
+		t.Errorf("history = %d rows, want 20", len(history))
+	}
+
+	// 最後に書いた方が効く。
+	if err := e.svc.SetWanted(ctx, e.owner.ID, e.pid, dstock.WantedOf(true)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.Replenish(ctx, e.owner.ID, e.pid, one, now, dstock.Note{}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := wanted.ListWanted(ctx, e.hid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Errorf("after SetWanted -> Replenish: wanted = %v, want empty", got)
+	}
+	if err := e.svc.SetWanted(ctx, e.owner.ID, e.pid, dstock.WantedOf(true)); err != nil {
+		t.Fatal(err)
+	}
+	got, err = wanted.ListWanted(ctx, e.hid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got[e.pid].IsWanted() {
+		t.Errorf("after Replenish -> SetWanted: wanted = %v, want kept", got)
 	}
 }

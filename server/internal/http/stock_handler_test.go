@@ -76,7 +76,7 @@ func TestListStocks(t *testing.T) {
 		t.Fatalf("stocks = %s", w.Body.String())
 	}
 	first := raw.Stocks[0]
-	if first["quantity"] != float64(6) || first["status"] != "ok" || first["forecastDays"] == nil {
+	if first["quantity"] != float64(6) || first["status"] != "ok" || first["forecastDays"] == nil || first["wanted"] != false || first["need"] != "none" {
 		t.Fatalf("first = %v", first)
 	}
 	if first["product"].(map[string]any)["id"] != s.p.Id.String() || first["product"].(map[string]any)["status"] != "active" {
@@ -275,4 +275,73 @@ func TestListMovements(t *testing.T) {
 		t.Fatalf("rows = %+v", ms)
 	}
 	wantError(t, do(s.e, "GET", "/api/products/"+s.p.Id.String()+"/movements", tokOther, ""), 404, api.ErrorCodeNotFound)
+}
+
+func TestSetWanted(t *testing.T) {
+	s := newStockEnv(t)
+	path := "/api/products/" + s.p.Id.String() + "/wanted"
+	stocksPath := "/api/households/" + s.hh.Id.String() + "/stocks"
+	first := func() map[string]any {
+		t.Helper()
+		w := do(s.e, "GET", stocksPath, tokOwner, "")
+		var raw struct {
+			Stocks []map[string]any `json:"stocks"`
+		}
+		decode(t, w, &raw)
+		return raw.Stocks[0]
+	}
+
+	s.move(t, "replenishments", tokOwner, 10, at(-time.Hour))
+	if got := first(); got["wanted"] != false || got["need"] != "none" {
+		t.Fatalf("before = %v", got)
+	}
+	if w := do(s.e, "PUT", path, tokMember, `{"wanted":true}`); w.Code != 204 {
+		t.Fatalf("set: %d %s", w.Code, w.Body.String())
+	}
+	if got := first(); got["wanted"] != true || got["need"] != "wanted" {
+		t.Fatalf("after set = %v", got)
+	}
+	// 補充すると希望は解除される。
+	s.move(t, "replenishments", tokOwner, 1, at(0))
+	if got := first(); got["wanted"] != false || got["need"] != "none" {
+		t.Fatalf("after replenish = %v", got)
+	}
+}
+
+func TestSetWantedErrors(t *testing.T) {
+	s := newStockEnv(t)
+	path := "/api/products/" + s.p.Id.String() + "/wanted"
+
+	// 非メンバーは 404。
+	wantError(t, do(s.e, "PUT", path, tokOther, `{"wanted":true}`), 404, api.ErrorCodeNotFound)
+	// 本文なし・wanted 欠落は 400。
+	wantError(t, do(s.e, "PUT", path, tokOwner, ""), 400, api.ErrorCodeValidation)
+	wantError(t, do(s.e, "PUT", path, tokOwner, `{}`), 400, api.ErrorCodeValidation)
+	// viewer は 403。
+	s.join(t, s.hh, "other", dhousehold.RoleViewer)
+	wantError(t, do(s.e, "PUT", path, tokOther, `{"wanted":true}`), 403, api.ErrorCodeForbidden)
+}
+
+func TestListActivity(t *testing.T) {
+	s := newStockEnv(t)
+	path := "/api/households/" + s.hh.Id.String() + "/activity"
+
+	w := do(s.e, "GET", path, tokMember, "")
+	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"entries":[]}` {
+		t.Fatalf("empty: %d %s", w.Code, w.Body.String())
+	}
+
+	s.move(t, "replenishments", tokOwner, 5, at(-2*time.Hour))
+	s.move(t, "consumptions", tokMember, 1, at(-time.Hour))
+	w = do(s.e, "GET", path, tokMember, "")
+	var got api.ActivityList
+	decode(t, w, &got)
+	if w.Code != 200 || len(got.Entries) != 2 {
+		t.Fatalf("entries: %d %s", w.Code, w.Body.String())
+	}
+	e := got.Entries[0]
+	if e.Kind != api.Consumption || e.EffectiveQuantity != 1 || e.Product.Name != "牛乳" || e.Product.Unit != "本" || e.Product.Id != s.p.Id || e.Actor.DisplayName != "メンバー" {
+		t.Fatalf("first = %+v", e)
+	}
+	wantError(t, do(s.e, "GET", path, tokOther, ""), 404, api.ErrorCodeNotFound)
 }

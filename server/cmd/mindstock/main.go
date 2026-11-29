@@ -68,7 +68,7 @@ func run() error {
 	catalog := appcatalog.NewService(catalogRepo)
 	productRepo := db.NewProductRepository(gdb)
 	products := appproduct.NewService(productRepo, householdRepo, catalogRepo, images, tx)
-	stock := appstock.NewService(productRepo, db.NewMovementRepository(gdb), householdRepo, residentRepo, images, tx, time.Now)
+	stock := appstock.NewService(productRepo, db.NewMovementRepository(gdb), db.NewWantedRepository(gdb), householdRepo, residentRepo, images, tx, time.Now)
 	router := httpapi.NewRouter(httpapi.RouterDeps{
 		API:  httpapi.NewHandler(residents, households, catalog, products, stock),
 		Auth: httpapi.Authenticate(verifier, residents),

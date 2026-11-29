@@ -161,6 +161,16 @@ describe("シェル(ナビ)", () => {
     expect(screen.queryByRole("navigation")).toBeNull();
   });
 
+  it("/shopping と /activity はシェル内で描画されナビが出る", async () => {
+    setup("/shopping", routedGet(registered));
+    expect(await screen.findByRole("heading", { name: "買い物リスト" })).toBeTruthy();
+    expect(screen.getByRole("navigation")).toBeTruthy();
+    cleanup();
+    setup("/activity", routedGet(registered));
+    expect(await screen.findByRole("heading", { name: "履歴" })).toBeTruthy();
+    expect(screen.getByRole("navigation")).toBeTruthy();
+  });
+
   it("設定からナビの「在庫」でホームへ戻れる", async () => {
     const { router } = setup("/settings", routedGet(registered));
     await userEvent.click(await screen.findByRole("button", { name: "在庫" }));
