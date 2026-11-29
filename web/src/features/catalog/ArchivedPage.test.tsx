@@ -112,7 +112,7 @@ describe("ArchivedPage", () => {
 
   it("戻るボタンで onBack を呼ぶ", async () => {
     const { onBack } = setup();
-    await userEvent.click(await screen.findByRole("button", { name: "設定へ" }));
+    await userEvent.click(await screen.findByRole("button", { name: "戻る" }));
     expect(onBack).toHaveBeenCalled();
   });
 });

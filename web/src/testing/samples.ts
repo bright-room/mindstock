@@ -119,3 +119,30 @@ export const activity: Schemas["ActivityEntry"][] = [
   entry(12, movements[1], stocks[1]),
   entry(11, movements[2], stocks[3]),
 ];
+
+// 商品追加の検索結果(商品マスタの大元)
+export const catalogItems: Schemas["CatalogItem"][] = [
+  { id: "00000000-0000-4000-8000-000000000201", jan: "4901234567894", name: "緑茶 500ml" },
+  { id: "00000000-0000-4000-8000-000000000202", jan: "4909876543210", name: "緑茶 ティーバッグ" },
+];
+
+// 画像が設定済みの商品(Story 用。SVG の data URI なので外部に出ない)
+export const productWithImage: Schemas["Product"] = {
+  ...stocks[3].product,
+  imageUrl:
+    "data:image/svg+xml;utf8," +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><rect width="160" height="160" fill="#f6e3c4"/><circle cx="80" cy="80" r="42" fill="#e0a458"/></svg>',
+    ),
+};
+
+// アーカイブ済みの商品
+export const archivedProducts: Schemas["Product"][] = [
+  { ...stocks[4].product, status: "archived" },
+  {
+    ...productWithImage,
+    id: "00000000-0000-4000-8000-000000000199",
+    name: "米粉",
+    status: "archived",
+  },
+];

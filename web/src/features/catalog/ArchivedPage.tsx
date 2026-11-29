@@ -1,11 +1,11 @@
-import Button from "@mui/material/Button";
-import CircularProgress from "@mui/material/CircularProgress";
-import List from "@mui/material/List";
-import ListItem from "@mui/material/ListItem";
-import ListItemAvatar from "@mui/material/ListItemAvatar";
-import ListItemText from "@mui/material/ListItemText";
-import Typography from "@mui/material/Typography";
 import { showNotice } from "../../app/notice";
+import { Button } from "../../ui/Button";
+import { EmptyState } from "../../ui/EmptyState";
+import { ErrorState } from "../../ui/ErrorState";
+import { ListGroup, ListRow } from "../../ui/ListGroup";
+import { PageHeader } from "../../ui/PageHeader";
+import { Spinner } from "../../ui/Spinner";
+import { Thumbnail } from "../../ui/Thumbnail";
 import { useHouseholds } from "../household/activeHousehold";
 import { canManageMaster } from "../household/roles";
 import { useArchivedProducts, useUnarchiveProduct } from "./useProducts";
@@ -31,75 +31,59 @@ export function ArchivedPage({ householdId, onBack }: Props) {
   };
 
   return (
-    <main className="mx-auto flex max-w-xl flex-col gap-4 p-4">
-      <header>
-        <Button onClick={onBack}>設定へ</Button>
-        <Typography variant="h5" component="h1">
-          アーカイブした商品
-        </Typography>
+    <main>
+      <PageHeader title="アーカイブした商品" onBack={onBack}>
         {products.isSuccess && household !== undefined && (
-          <Typography variant="body2">{`${household.name} · ${items.length}件`}</Typography>
+          <p className="m-0 text-sm text-band-sub">{`${household.name} · ${items.length}件`}</p>
         )}
-      </header>
-      <Typography variant="body2">
-        {restorable
-          ? "いったん使うのをやめた商品。記録と設定はそのまま残っています。また必要になったら「在庫に戻す」。"
-          : "いったん使うのをやめた商品。記録と設定はそのまま残っています。在庫に戻せるのはオーナーです。"}
-      </Typography>
-      {products.isPending ? (
-        <CircularProgress className="self-center" />
-      ) : products.isError ? (
-        <div className="flex flex-col items-center gap-2 py-8">
-          <Typography>読み込めませんでした</Typography>
-          <Button variant="outlined" onClick={() => void products.refetch()}>
-            再試行
-          </Button>
-        </div>
-      ) : items.length === 0 ? (
-        <div className="flex flex-col items-center gap-1 py-8">
-          <Typography>アーカイブした商品はありません</Typography>
-          <Typography variant="body2">商品の設定からアーカイブすると、ここに集まります。</Typography>
-        </div>
-      ) : (
-        <List>
-          {items.map((product) => (
-            <ListItem
-              key={product.id}
-              secondaryAction={
-                restorable && (
+      </PageHeader>
+      <div className="mx-auto flex max-w-xl flex-col gap-4 px-5 pb-8 pt-4">
+        <p className="m-0 text-sm text-ink-sub">
+          {restorable
+            ? "いったん使うのをやめた商品。記録と設定はそのまま残っています。また必要になったら「在庫に戻す」。"
+            : "いったん使うのをやめた商品。記録と設定はそのまま残っています。在庫に戻せるのはオーナーです。"}
+        </p>
+        {products.isPending ? (
+          <div className="flex justify-center py-8">
+            <Spinner />
+          </div>
+        ) : products.isError ? (
+          <ErrorState
+            message="読み込めませんでした"
+            onRetry={() => void products.refetch()}
+            retrying={products.isRefetching}
+          />
+        ) : items.length === 0 ? (
+          <EmptyState
+            title="アーカイブした商品はありません"
+            description="商品の設定からアーカイブすると、ここに集まります。"
+          />
+        ) : (
+          <ListGroup>
+            {items.map((product) => (
+              <div key={product.id} className="flex items-center rounded-row bg-surface pr-3">
+                <div className="min-w-0 flex-1 opacity-70">
+                  <ListRow
+                    leading={<Thumbnail name={product.name} imageUrl={product.imageUrl} />}
+                    title={product.name}
+                    subtitle={`単位: ${product.unit} · 最低 ${product.minimumStock}${product.unit}`}
+                  />
+                </div>
+                {restorable && (
                   <Button
+                    variant="secondary"
+                    size="sm"
                     disabled={unarchive.isPending}
                     onClick={() => void restore(product.id)}
                   >
                     在庫に戻す
                   </Button>
-                )
-              }
-            >
-              <ListItemAvatar>
-                {product.imageUrl !== undefined ? (
-                  <img
-                    src={product.imageUrl}
-                    alt={`${product.name}の画像`}
-                    className="size-10 rounded object-cover"
-                  />
-                ) : (
-                  <div
-                    aria-hidden
-                    className="flex size-10 items-center justify-center rounded bg-gray-100"
-                  >
-                    {product.name.slice(0, 1)}
-                  </div>
                 )}
-              </ListItemAvatar>
-              <ListItemText
-                primary={product.name}
-                secondary={`単位: ${product.unit} · 最低 ${product.minimumStock}${product.unit}`}
-              />
-            </ListItem>
-          ))}
-        </List>
-      )}
+              </div>
+            ))}
+          </ListGroup>
+        )}
+      </div>
     </main>
   );
 }

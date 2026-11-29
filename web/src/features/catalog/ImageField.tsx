@@ -1,8 +1,7 @@
-import Button from "@mui/material/Button";
-import Typography from "@mui/material/Typography";
 import { useRef, type ChangeEvent } from "react";
 import { ApiError } from "../../api/client";
 import { showNotice } from "../../app/notice";
+import { Button } from "../../ui/Button";
 import { useRemoveProductImage, useUploadProductImage, type Product } from "./useProducts";
 
 type Props = { product: Product; householdId: string };
@@ -41,31 +40,41 @@ export function ImageField({ product, householdId }: Props) {
 
   return (
     <div className="flex flex-col gap-2">
-      <Typography variant="subtitle2">画像</Typography>
+      <p className="m-0 text-sm font-bold">画像</p>
       <div className="flex items-center gap-3">
         {product.imageUrl !== undefined ? (
           <img
             src={product.imageUrl}
             alt={`${product.name}の画像`}
-            className="size-20 rounded object-cover"
+            className="size-20 rounded-card object-cover"
           />
         ) : (
-          <div className="flex size-20 items-center justify-center rounded bg-gray-100 text-2xl">
+          <div
+            aria-hidden="true"
+            className="flex size-20 items-center justify-center rounded-card bg-tint text-2xl font-bold text-primary-ink"
+          >
             {product.name.slice(0, 1)}
           </div>
         )}
-        <div className="flex flex-col items-start gap-1">
-          <Button variant="outlined" disabled={busy} onClick={() => input.current?.click()}>
+        <div className="flex flex-col items-start gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={busy}
+            onClick={() => input.current?.click()}
+          >
             {product.imageUrl !== undefined ? "画像を変更" : "画像を追加"}
           </Button>
           {product.imageUrl !== undefined && (
-            <Button color="error" disabled={busy} onClick={() => void onRemove()}>
+            <Button variant="danger" size="sm" disabled={busy} onClick={() => void onRemove()}>
               削除
             </Button>
           )}
         </div>
       </div>
-      <Typography variant="caption">正方形がおすすめ。未設定ならアイコンを表示します。</Typography>
+      <p className="m-0 text-[13px] text-ink-sub">
+        正方形がおすすめ。未設定ならアイコンを表示します。
+      </p>
       <input
         ref={input}
         type="file"
