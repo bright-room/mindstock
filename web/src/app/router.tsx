@@ -13,6 +13,8 @@ import {
   type RouterHistory,
 } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useHouseholds } from "../features/household/activeHousehold";
+import { NeedHouseholdPage } from "../features/household/NeedHouseholdPage";
 import { HomePlaceholder } from "../features/home/HomePlaceholder";
 import { OnboardingNamePage } from "../features/onboarding/OnboardingNamePage";
 import { sessionView, useSession, type StartRoute } from "../features/session/useSession";
@@ -41,12 +43,21 @@ function SessionError({ onRetry, retrying }: { onRetry: () => void; retrying: bo
 // セッションの状態に応じて、読み込み中・エラー・別画面への遷移・この画面(children)を出し分ける。
 function SessionGate({ route, children }: { route: StartRoute; children: ReactNode }) {
   const session = useSession();
-  const view = sessionView(session);
+  const households = useHouseholds();
+  const view = sessionView(session, households);
   switch (view.kind) {
     case "loading":
       return <Loading />;
     case "error":
-      return <SessionError onRetry={() => void session.refetch()} retrying={session.isFetching} />;
+      return (
+        <SessionError
+          onRetry={() => {
+            void session.refetch();
+            void households.refetch();
+          }}
+          retrying={session.isFetching || households.isFetching}
+        />
+      );
     case "route":
       return view.route === route ? children : <Navigate to={view.route} replace />;
   }
@@ -58,6 +69,7 @@ function IndexPage() {
   return (
     <SessionGate route="/">
       <HomePlaceholder
+        onOpenSettings={() => void navigate({ to: "/settings" })}
         onSignedOut={() => {
           queryClient.removeQueries({ queryKey: ["session"] });
           void navigate({ to: "/welcome", replace: true });
@@ -72,6 +84,28 @@ function OnboardingPage() {
   return (
     <SessionGate route="/onboarding">
       <OnboardingNamePage onRegistered={() => void navigate({ to: "/", replace: true })} />
+    </SessionGate>
+  );
+}
+
+// Task 10 で設定画面に置き換える暫定ルート。
+function SettingsPage() {
+  return (
+    <SessionGate route="/">
+      <main className="flex min-h-screen items-center justify-center p-4">
+        <Typography variant="h5" component="h1">
+          設定
+        </Typography>
+      </main>
+    </SessionGate>
+  );
+}
+
+function NeedHouseholdRoutePage() {
+  const navigate = useNavigate();
+  return (
+    <SessionGate route="/need-household">
+      <NeedHouseholdPage onReady={() => void navigate({ to: "/", replace: true })} />
     </SessionGate>
   );
 }
@@ -130,7 +164,25 @@ const onboardingRoute = createRoute({
   component: OnboardingPage,
 });
 
-const routeTree = rootRoute.addChildren([indexRoute, welcomeRoute, callbackRoute, onboardingRoute]);
+const needHouseholdRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/need-household",
+  component: NeedHouseholdRoutePage,
+});
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/settings",
+  component: SettingsPage,
+});
+
+const routeTree = rootRoute.addChildren([
+  indexRoute,
+  welcomeRoute,
+  callbackRoute,
+  onboardingRoute,
+  needHouseholdRoute,
+  settingsRoute,
+]);
 
 export function createAppRouter(history?: RouterHistory) {
   return createRouter({ routeTree, history });
