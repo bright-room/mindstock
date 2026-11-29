@@ -86,6 +86,36 @@ describe("createTokenGetter", () => {
     expect(m.removeUser).not.toHaveBeenCalled();
   });
 
+  it("別タブが先に更新していたら、拒否されてもその新しいトークンを使い、ユーザ情報を消さない", async () => {
+    const m = manager(user({ access_token: "old", expired: true, refresh_token: "r1" }), () =>
+      Promise.reject(new ErrorResponse({ error: "invalid_grant" })),
+    );
+    m.getUser
+      .mockResolvedValueOnce(user({ access_token: "old", expired: true, refresh_token: "r1" }))
+      .mockResolvedValue(user({ access_token: "byOtherTab", expired: false, refresh_token: "r2" }));
+
+    expect(await createTokenGetter(m)()).toBe("byOtherTab");
+    expect(m.removeUser).not.toHaveBeenCalled();
+  });
+
+  it("IdP の一時障害(server_error)では例外を投げ、ユーザ情報を消さない", async () => {
+    const m = manager(user({ access_token: "old", expired: true, refresh_token: "r" }), () =>
+      Promise.reject(new ErrorResponse({ error: "server_error" })),
+    );
+
+    await expect(createTokenGetter(m)()).rejects.toBeInstanceOf(ErrorResponse);
+    expect(m.removeUser).not.toHaveBeenCalled();
+  });
+
+  it("IdP の一時障害(temporarily_unavailable)でも例外を投げる", async () => {
+    const m = manager(user({ access_token: "old", expired: true, refresh_token: "r" }), () =>
+      Promise.reject(new ErrorResponse({ error: "temporarily_unavailable" })),
+    );
+
+    await expect(createTokenGetter(m)()).rejects.toBeInstanceOf(ErrorResponse);
+    expect(m.removeUser).not.toHaveBeenCalled();
+  });
+
   it("期限の 60 秒前に入ったら更新する", async () => {
     const m = manager(
       user({ access_token: "old", expired: false, expires_in: 30, refresh_token: "r" }),

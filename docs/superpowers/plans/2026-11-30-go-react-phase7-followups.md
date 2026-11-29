@@ -9,7 +9,7 @@
   2. DevTools で localStorage の `oidc.user:*` の `expires_at` を現在 +30 秒(UNIX 秒)に書き換えて操作 → Network に token エンドポイントへの refresh が 1 回出て、操作が成功する
   3. DevTools の Network を Offline にして操作 → サインアウトされずエラー表示になる。Online に戻して再操作すると成功する
   4. 設定からサインアウト → localStorage から `oidc.user:*` が消える
-- **自動検証の結果**: `npm test`(315 件)/ `npm run lint` / `npm run build` / `docker build`(arm64・amd64)/ actionlint はすべて成功。server は変更していない。
+- **自動検証の結果**: `npm test`(318 件)/ `npm run lint` / `npm run build` / `docker build`(arm64・amd64)/ actionlint はすべて成功。server は変更していない。
 
 ## 測ったもの
 
@@ -26,6 +26,8 @@
 - web の `features/shopping/shopping.ts` の `shortageOf` をサーバ計算に置き換える(フェーズ 6 から継続)。
 - `api/openapi.yaml` の `unarchiveProduct` が `409` を定義しているが、実装は返さない(フェーズ 6 から継続)。
 - 数量の上限と int32 での集計(4a から継続)。
-- 複数タブが同じ refresh token を同時に使う競合(タブ間の排他は持たない。拒否された側は /welcome に戻る)。
+- 複数タブが同じ refresh token を同時に使う競合はタブ間の排他を持たない。拒否された側は別タブが保存した新しいユーザ情報を使う(最終レビューの指摘で対応)。それも無い場合は /welcome に戻る。
+- 期限 60 秒以内のまだ有効なトークンがあるのに IdP に届かないと、その API 呼び出しが失敗する(最終レビュー Minor・未対応)。
+- 検証失敗など恒久的な非 ErrorResponse の失敗で、再試行から抜け出せない可能性がある(最終レビュー Minor・未対応)。
 - `signOut().then(...)` に `catch` が無い(session.md の後続項目)。
 - 本番の環境変数・運用手順はリポジトリに無い(home-lab 側で管理)。
