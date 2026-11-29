@@ -119,6 +119,7 @@ describe("SettingsPage", () => {
       expect(patch).toHaveBeenCalledWith("/api/residents/me", { body: { displayName: "ジロー" } }),
     );
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["session"] }));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["households"] });
   });
 
   it("退出を確認すると POST leave し、世帯一覧を無効化して通知する", async () => {

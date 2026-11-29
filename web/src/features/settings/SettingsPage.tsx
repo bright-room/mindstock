@@ -44,7 +44,11 @@ export function SettingsPage({ onSignedOut }: { onSignedOut: () => void }) {
 
   const renameDisplayName = async (displayName: string) => {
     await api.PATCH("/api/residents/me", { body: { displayName } });
-    await queryClient.invalidateQueries({ queryKey: ["session"] });
+    // メンバー一覧・招待の注記の表示名は世帯一覧から来るので、そちらも取り直す
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["session"] }),
+      refreshHouseholds(),
+    ]);
   };
 
   const renameHousehold = async (name: string) => {
