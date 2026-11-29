@@ -66,7 +66,7 @@ describe("基本部品", () => {
 
   it("StatusChip は状態の文言を表示する", () => {
     render(<StatusChip status="low" />);
-    expect(screen.getByText("そろそろ")).toBeTruthy();
+    expect(screen.getByText("在庫わずか")).toBeTruthy();
   });
 
   it("Thumbnail は画像があれば img、無ければ頭文字", () => {

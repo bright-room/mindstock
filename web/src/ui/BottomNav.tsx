@@ -1,4 +1,5 @@
 import { cx } from "./cx";
+import { useSlidingIndicator } from "./useSlidingIndicator";
 
 type Props = {
   items: ReadonlyArray<{ to: string; label: string }>;
@@ -7,11 +8,22 @@ type Props = {
 };
 
 export function BottomNav({ items, current, onSelect }: Props) {
+  const { containerRef, style, animate } = useSlidingIndicator<HTMLElement>(current);
   return (
     <nav
+      ref={containerRef}
       aria-label="メイン"
       className="fixed inset-x-5 bottom-[calc(1rem+env(safe-area-inset-bottom))] flex h-[60px] justify-around rounded-full bg-nav"
     >
+      <span
+        aria-hidden="true"
+        data-testid="nav-indicator"
+        style={style}
+        className={cx(
+          "pointer-events-none absolute left-0 top-0 rounded-full bg-primary",
+          animate && "transition-[transform,width,height] duration-300 ease-out motion-reduce:transition-none",
+        )}
+      />
       {items.map((item) => {
         const selected = item.to === current;
         return (
@@ -21,8 +33,8 @@ export function BottomNav({ items, current, onSelect }: Props) {
             aria-current={selected ? "page" : undefined}
             onClick={() => onSelect(item.to)}
             className={cx(
-              "mt-2 flex h-11 items-center justify-center rounded-full px-4 text-[13px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
-              selected ? "bg-primary text-ink" : "text-nav-ink",
+              "relative mt-2 flex h-11 items-center justify-center rounded-full px-4 text-[13px] font-bold transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none",
+              selected ? "text-ink" : "text-nav-ink",
             )}
           >
             {item.label}

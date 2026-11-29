@@ -53,9 +53,9 @@ describe("soonestForecast", () => {
 
 describe("ラベル", () => {
   it("状態と予測", () => {
-    expect(statusLabel("ok")).toBe("十分");
-    expect(statusLabel("low")).toBe("そろそろ");
-    expect(statusLabel("out")).toBe("切らし中");
+    expect(statusLabel("ok")).toBe("在庫あり");
+    expect(statusLabel("low")).toBe("在庫わずか");
+    expect(statusLabel("out")).toBe("在庫ぎれ");
     expect(forecastLabel(15)).toBe("あと約15日");
   });
 });

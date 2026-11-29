@@ -26,6 +26,7 @@ const radii = [
   { name: "rounded-row (18px)", cls: "rounded-row" },
   { name: "rounded-card (20px)", cls: "rounded-card" },
   { name: "rounded-band (28px)", cls: "rounded-band" },
+  { name: "rounded-header (40px)", cls: "rounded-header" },
   { name: "rounded-full", cls: "rounded-full" },
 ];
 

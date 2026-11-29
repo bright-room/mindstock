@@ -12,7 +12,7 @@ type Props = {
 
 export function PageHeader({ title, onBack, household, actions, children }: Props) {
   return (
-    <section className="rounded-b-band bg-band px-5 pb-5 pt-6 text-white">
+    <section className="rounded-b-header bg-band px-5 pb-5 pt-6 text-white">
       <div className="mx-auto flex max-w-xl flex-col gap-4">
         {onBack !== undefined ? (
           <header className="flex flex-col gap-3">

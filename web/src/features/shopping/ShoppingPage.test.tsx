@@ -81,7 +81,7 @@ describe("ShoppingPage", () => {
     expect(screen.getByText("0/2")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "在庫が少ない" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "自分で追加" })).toBeTruthy();
-    expect(screen.getByText("そろそろ · 目安 2個")).toBeTruthy();
+    expect(screen.getByText("在庫わずか · 目安 2個")).toBeTruthy();
     expect(screen.getByText("あと約2日")).toBeTruthy();
     expect(screen.getByText("在庫 6個")).toBeTruthy();
   });
