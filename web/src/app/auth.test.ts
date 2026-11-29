@@ -1,8 +1,13 @@
-import type { User } from "oidc-client-ts";
+import { ErrorResponse, ErrorTimeout, type User } from "oidc-client-ts";
 import { describe, expect, it, vi } from "vitest";
 import { createTokenGetter } from "./auth";
 
-function user(fields: { access_token: string; expired: boolean; refresh_token?: string }): User {
+function user(fields: {
+  access_token: string;
+  expired: boolean;
+  refresh_token?: string;
+  expires_in?: number;
+}): User {
   return fields as unknown as User;
 }
 
@@ -10,6 +15,7 @@ function manager(current: User | null, signinSilent: () => Promise<User | null>)
   return {
     getUser: vi.fn().mockResolvedValue(current),
     signinSilent: vi.fn(signinSilent),
+    removeUser: vi.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -44,12 +50,60 @@ describe("createTokenGetter", () => {
     expect(m.signinSilent).toHaveBeenCalledTimes(1);
   });
 
-  it("期限切れで更新に失敗すれば null", async () => {
+  it("拒否されたらユーザ情報を消して null", async () => {
     const m = manager(user({ access_token: "old", expired: true, refresh_token: "r" }), () =>
-      Promise.reject(new Error("invalid_grant")),
+      Promise.reject(new ErrorResponse({ error: "invalid_grant" })),
     );
 
     expect(await createTokenGetter(m)()).toBeNull();
+    expect(m.removeUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("更新結果が null ならユーザ情報を消して null", async () => {
+    const m = manager(user({ access_token: "old", expired: true, refresh_token: "r" }), () =>
+      Promise.resolve(null),
+    );
+
+    expect(await createTokenGetter(m)()).toBeNull();
+    expect(m.removeUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("通信障害では例外を投げ、ユーザ情報を消さない", async () => {
+    const m = manager(user({ access_token: "old", expired: true, refresh_token: "r" }), () =>
+      Promise.reject(new TypeError("Failed to fetch")),
+    );
+
+    await expect(createTokenGetter(m)()).rejects.toThrow("Failed to fetch");
+    expect(m.removeUser).not.toHaveBeenCalled();
+  });
+
+  it("タイムアウトでも例外を投げ、ユーザ情報を消さない", async () => {
+    const m = manager(user({ access_token: "old", expired: true, refresh_token: "r" }), () =>
+      Promise.reject(new ErrorTimeout("Network timed out")),
+    );
+
+    await expect(createTokenGetter(m)()).rejects.toThrow("Network timed out");
+    expect(m.removeUser).not.toHaveBeenCalled();
+  });
+
+  it("期限の 60 秒前に入ったら更新する", async () => {
+    const m = manager(
+      user({ access_token: "old", expired: false, expires_in: 30, refresh_token: "r" }),
+      () => Promise.resolve(user({ access_token: "new", expired: false, expires_in: 300 })),
+    );
+
+    expect(await createTokenGetter(m)()).toBe("new");
+    expect(m.signinSilent).toHaveBeenCalledTimes(1);
+  });
+
+  it("期限まで 60 秒より長ければ更新しない", async () => {
+    const m = manager(
+      user({ access_token: "old", expired: false, expires_in: 120, refresh_token: "r" }),
+      () => Promise.resolve(null),
+    );
+
+    expect(await createTokenGetter(m)()).toBe("old");
+    expect(m.signinSilent).not.toHaveBeenCalled();
   });
 
   it("同時に呼ばれても更新は 1 回だけ", async () => {

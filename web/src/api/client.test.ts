@@ -44,6 +44,16 @@ describe("createApi", () => {
     expect((error as ApiError).status).toBe(401);
   });
 
+  it("getToken が投げたらリクエストを送らずに失敗する", async () => {
+    const fetchMock = stubFetch(json(200, { status: "registered" }));
+    const onUnauthorized = vi.fn();
+    const api = createApi(() => Promise.reject(new TypeError("Failed to fetch")), onUnauthorized);
+
+    await expect(api.GET("/api/session")).rejects.toThrow("Failed to fetch");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
   it("maps error body", async () => {
     stubFetch(json(409, { code: "conflict", message: "x" }));
     const api = createApi(
