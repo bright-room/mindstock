@@ -19,6 +19,7 @@ const tea = {
   status: "ok",
   wanted: false,
   need: "none",
+  shortage: 0,
   forecastDays: 12,
 };
 

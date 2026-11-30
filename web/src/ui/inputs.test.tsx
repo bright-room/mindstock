@@ -95,4 +95,11 @@ describe("入力部品", () => {
       true,
     );
   });
+
+  it("QuantityStepper は上限で「増やす」が disabled", () => {
+    render(<QuantityStepper value={5} min={0} max={5} onChange={() => {}} />);
+    expect((screen.getByRole("button", { name: "増やす" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
 });

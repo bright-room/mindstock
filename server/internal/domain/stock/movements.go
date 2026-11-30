@@ -1,6 +1,9 @@
 package stock
 
-import "time"
+import (
+	"math"
+	"time"
+)
 
 // ForecastWindowDays は消費ペースを測る直近の日数。
 const ForecastWindowDays = 60
@@ -91,17 +94,18 @@ func (ms Movements) Entries() []Entry {
 }
 
 // NetQuantity は補充を足し消費を引いた正味数量。訂正後の実効数量で数える。
+// 途中の和があふれないよう int64 で数え、結果を int32 の範囲に丸める(上限は Replenish / Correct が守る)。
 func (ms Movements) NetQuantity() NetQuantity {
-	var sum int32
+	var sum int64
 	for _, e := range ms.Entries() {
-		q := e.EffectiveQuantity().Int32()
+		q := int64(e.EffectiveQuantity().Int32())
 		if e.base.kind.IsReplenishment() {
 			sum += q
 		} else {
 			sum -= q
 		}
 	}
-	return NetQuantityOf(sum)
+	return NetQuantityOf(int32(max(min(sum, math.MaxInt32), math.MinInt32)))
 }
 
 // ConsumptionRatePerDay は 1 日あたりの消費量。消費が無ければ 0。

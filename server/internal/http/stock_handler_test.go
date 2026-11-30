@@ -56,7 +56,7 @@ func TestListStocks(t *testing.T) {
 	w := do(s.e, "GET", path, tokOwner, "")
 	var empty api.StockList
 	decode(t, w, &empty)
-	if w.Code != 200 || len(empty.Stocks) != 1 || empty.Stocks[0].Quantity != 0 || empty.Stocks[0].Status != api.Out {
+	if w.Code != 200 || len(empty.Stocks) != 1 || empty.Stocks[0].Quantity != 0 || empty.Stocks[0].Status != api.Out || empty.Stocks[0].Shortage != 2 {
 		t.Fatalf("initial: %d %s", w.Code, w.Body.String())
 	}
 
@@ -76,7 +76,7 @@ func TestListStocks(t *testing.T) {
 		t.Fatalf("stocks = %s", w.Body.String())
 	}
 	first := raw.Stocks[0]
-	if first["quantity"] != float64(6) || first["status"] != "ok" || first["forecastDays"] == nil || first["wanted"] != false || first["need"] != "none" {
+	if first["quantity"] != float64(6) || first["status"] != "ok" || first["forecastDays"] == nil || first["wanted"] != false || first["need"] != "none" || first["shortage"] != float64(0) {
 		t.Fatalf("first = %v", first)
 	}
 	if first["product"].(map[string]any)["id"] != s.p.Id.String() || first["product"].(map[string]any)["status"] != "active" {

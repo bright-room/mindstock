@@ -30,7 +30,7 @@ REST API の契約(`api/openapi.yaml`)と、`server/internal/http` の handler �
 
 ### 派生値はサーバで計算して返す
 
-- 正味数量・在庫状態・消費予測・買い物の要否(`need`)は domain で計算し、レスポンスに含める。web に計算させない。
+- 正味数量・在庫状態・消費予測・買い物の要否(`need`)・不足数(`shortage`)は domain で計算し、レスポンスに含める。web に計算させない。
 - 新しい派生値が要るときも、domain に足して API で返す。
 
 ### 生ルート

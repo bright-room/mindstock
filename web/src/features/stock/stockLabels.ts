@@ -3,6 +3,9 @@ import type { components } from "../../api/schema.gen";
 export type Stock = components["schemas"]["Stock"];
 export type StockStatus = components["schemas"]["StockStatus"];
 
+// 数量・在庫数の上限(サーバの stock.MaxQuantity と同じ)。入力欄の即時チェックに使う。
+export const MAX_QUANTITY = 999_999;
+
 export function statusLabel(status: StockStatus): string {
   switch (status) {
     case "ok":

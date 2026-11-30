@@ -181,7 +181,8 @@ export function SettingsPage({ onSignedOut, onOpenProductMaster, onOpenArchived 
           <Button
             variant="secondary"
             onClick={() => {
-              void auth.signOut().then(onSignedOut);
+              // 失敗するのは localStorage が使えないときで、ユーザ情報が残るので画面は移らない。
+              void auth.signOut().then(onSignedOut, () => showNotice("ログアウトできませんでした"));
             }}
           >
             ログアウト

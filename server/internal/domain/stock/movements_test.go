@@ -47,6 +47,16 @@ func (s *seq) movements() Movements { return MovementsOf(s.list) }
 
 func daysAgo(n int) time.Time { return asOf.AddDate(0, 0, -n) }
 
+func TestNetQuantity_SaturatesInsteadOfOverflow(t *testing.T) {
+	s := newSeq(t)
+	for range 3000 {
+		s.rep(MaxQuantity, asOf) // 合計 約 30 億で int32 を超える
+	}
+	if got := s.movements().NetQuantity().Int32(); got != math.MaxInt32 {
+		t.Errorf("got %d, want MaxInt32", got)
+	}
+}
+
 func TestNetQuantity(t *testing.T) {
 	tests := []struct {
 		name  string

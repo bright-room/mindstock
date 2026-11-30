@@ -124,7 +124,8 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
 - **代替・例外フロー**:
   - 商品がアーカイブ済み → `domain.ErrConflict` → `409`。画面は「この商品はアーカイブされています」と通知する。
   - 商品が無い・非メンバー → `404`。`viewer` → `403`(画面は補充ボタンを出さない)。
-  - 数量が 1 未満、メモが trim 後 256 文字以上、`occurredAt` が無い → `400`。
+  - 数量が 1 未満または 999,999 超、メモが trim 後 256 文字以上、`occurredAt` が無い → `400`。
+  - 補充すると正味数量が上限 999,999 を超える → `domain.ErrConflict` → `409`。画面は送信前に警告して確定させない。
   - 過去日を指定できる(さかのぼって記録できる)。サーバは未来日を拒まない。
 
 ### UC-INV-7: 在庫を消費する
@@ -150,12 +151,13 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
   2. フロントエンドが `POST /api/movements/{movementId}/corrections` に `{quantity, reason}` を送る(商品 ID は送らない)。
   3. `Handler.Correct` が `stock.NewMovementID` / `NewQuantity` / `NewReason` を検証する。
   4. `stock.Service.Correct` が `MovementRepository.ProductOf` で変動の商品を引き、補充・消費と同じく商品行をロックして `RequireCanEditStock` で認可する。
-  5. `Stock.Correct` が、対象がその商品の補充か消費であることを確かめ、訂正の変動を作る。発生時刻はサーバの現在時刻。訂正を足した後の正味数量が負なら拒む。
+  5. `Stock.Correct` が、対象がその商品の補充か消費であることを確かめ、訂正の変動を作る。発生時刻はサーバの現在時刻。訂正を足した後の正味数量が負、または上限 999,999 を超えて訂正前より増えるなら拒む。
   6. 訂正の変動を 1 行追記(`target_movement_id` と `reason` を持つ)し、コミット後に `stock.changed` を発行する。`204` が返る。
 - **代替・例外フロー**:
   - 対象の変動が無い、または対象が訂正の変動 → `domain.ErrNotFound` → `404`(「この記録は見つかりませんでした」)。
-  - 訂正すると正味数量が負になる(補充を少なく訂正した場合を含む) → `409`(「訂正すると在庫がマイナスになります」)。
-  - 理由が trim 後 1〜255 文字でない、数量が 1 未満、変動 ID が 1 未満 → `400`。
+  - 訂正すると正味数量が負になる(補充を少なく訂正した場合を含む) → `409`(「訂正すると在庫がマイナスか上限超えになります」)。
+  - 訂正すると正味数量が上限 999,999 を超え、かつ訂正前より増える → `409`(「訂正すると在庫がマイナスか上限超えになります」)。
+  - 理由が trim 後 1〜255 文字でない、数量が 1 未満または 999,999 超、変動 ID が 1 未満 → `400`。
   - 非メンバー → `404`。`viewer` → `403`(画面は訂正ボタンを出さない)。
   - アーカイブ済みの商品も訂正できる(意図して拒まない)。
   - 訂正は上書き方式。同じ記録を訂正し直すと、最後に追記した訂正だけが効く(正味数量の算出規則を参照)。
@@ -167,8 +169,8 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
 - **基本フロー**:
   1. 在庫ホーム(`StockHomePage`)が `GET /api/households/{householdId}/stocks` を呼ぶ(クエリキー `["stocks", householdId]`)。
   2. `stock.Service.List` が `RequireMember` で認可し、採用中の商品を作成順に読み、その変動を `MovementRepository.ListByProducts` の 1 クエリでまとめて読み、手動希望の立っている商品を `WantedRepository.ListWanted` で読む。
-  3. 商品ごとに在庫集約を組み、正味数量(`Stock.Quantity`)・在庫状態(`Stock.Status`)・消費予測(`Stock.Forecast`。評価時刻はサーバの現在時刻)・買い物の要否(`stock.JudgeNeed`)を計算する。画像があれば署名付き URL を添える。
-  4. `200` と `StockList {stocks}` が返る。各行は `{product, quantity, status, wanted, need, forecastDays?}`。
+  3. 商品ごとに在庫集約を組み、正味数量(`Stock.Quantity`)・在庫状態(`Stock.Status`)・消費予測(`Stock.Forecast`。評価時刻はサーバの現在時刻)・買い物の要否(`stock.JudgeNeed`)・不足数(`Stock.Shortage`)を計算する。画像があれば署名付き URL を添える。
+  4. `200` と `StockList {stocks}` が返る。各行は `{product, quantity, status, wanted, need, shortage, forecastDays?}`。
   5. 画面は在庫一覧を表示する。名前による絞り込み(`matchesQuery`)、リスト / グリッドの切り替え(端末に保存)、サマリ帯、予測日数が最小の 1 件の案内(`soonestForecast`)はクライアントで行う。
 - **代替・例外フロー**:
   - 非メンバー・世帯が無い → `404`。世帯 ID が UUID でない → `400`。
@@ -212,13 +214,12 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
 - **基本フロー**:
   1. 買い物タブ(`ShoppingPage`)が在庫一覧(UC-INV-9 と同じ `GET /api/households/{householdId}/stocks`)を取る。買い物リスト専用の API は無い。
   2. `splitShopping` が `need` で分ける。`need=shortage` を「在庫が少ない」(自動)、`need=wanted` を「自分で追加」(手動)とし、並びは在庫一覧の順(作成順)。`need=none` は出さない。
-  3. 自動の行には在庫状態のラベル、不足数の目安、予測日数を出す。不足数の目安は `shortageOf` がクライアントで `max(最低在庫 − 数量, 0)` として計算する(サーバは返さない)。手動の行には「自分で追加」と現在の数量を出す。
+  3. 自動の行には在庫状態のラベル、不足数の目安、予測日数を出す。不足数の目安はサーバが返す `shortage`(`max(最低在庫 − 数量, 0)`)をそのまま出す。手動の行には「自分で追加」と現在の数量を出す。
   4. 各行のチェックで買い物の進み具合(「あと N 点で買い物完了」「done/total」)を出す。
   5. 在庫を編集できる役割には、各行の「補充」(日付欄の無い補充シート。UC-INV-6)、手動の行の「リストから外す」(UC-INV-13)、「在庫から探して追加」(UC-INV-13)を出す。
 - **代替・例外フロー**:
   - 自動と手動が両方 0 件 → 「買うものはありません」と出す。
   - チェックは保存しない(画面を開き直すと消える)。
-  - **既知の逸脱**: 不足数の目安(`shortageOf`)は派生値を web で計算している。派生値はサーバで計算する方針(`.claude/rules/server-http-api.md`)から外れており、サーバが返す値に置き換える予定(`.claude/rules/web-architecture.md`)。
   - 最低在庫が 0 で在庫切れの商品は、不足数の目安が 0 になる。
 
 ### UC-INV-13: 手動希望を設定・解除する
@@ -306,9 +307,9 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
 | `DELETE /api/products/{productId}/image` | `removeProductImage` | なし | `200` `Product` | `400`(商品 ID が不正)/ `401` / `403 not_registered`・`forbidden` / `404` / `500` |
 | `GET /api/households/{householdId}/stocks` | `listStocks` | なし | `200` `StockList {stocks}`(採用中のみ、作成順) | `400` / `401` / `403 not_registered` / `404` / `500` |
 | `GET /api/products/{productId}/movements` | `listMovements` | なし | `200` `MovementList {movements}`(新しい順) | `400` / `401` / `403 not_registered` / `404` / `500`(実行者が見つからない) |
-| `POST /api/products/{productId}/replenishments` | `replenish` | `MoveRequest {quantity, occurredAt, note?}` | `204` | `400`(数量 1 未満・メモ超過・`occurredAt` なし)/ `401` / `403 not_registered`・`forbidden`(`viewer`)/ `404` / `409`(アーカイブ済み)/ `500` |
+| `POST /api/products/{productId}/replenishments` | `replenish` | `MoveRequest {quantity, occurredAt, note?}` | `204` | `400`(数量が 1〜999,999 でない・メモ超過・`occurredAt` なし)/ `401` / `403 not_registered`・`forbidden`(`viewer`)/ `404` / `409`(アーカイブ済み・正味数量が上限超え)/ `500` |
 | `POST /api/products/{productId}/consumptions` | `consume` | `MoveRequest {quantity, occurredAt, note?}` | `204` | `400` / `401` / `403 not_registered`・`forbidden` / `404` / `409`(アーカイブ済み・在庫不足)/ `500` |
-| `POST /api/movements/{movementId}/corrections` | `correct` | `CorrectionRequest {quantity, reason}` | `204` | `400`(変動 ID が 1 未満・数量 1 未満・理由の値域違反)/ `401` / `403 not_registered`・`forbidden` / `404`(変動が無い・対象が訂正・非メンバー)/ `409`(訂正後に正味数量が負)/ `500` |
+| `POST /api/movements/{movementId}/corrections` | `correct` | `CorrectionRequest {quantity, reason}` | `204` | `400`(変動 ID が 1 未満・数量が 1〜999,999 でない・理由の値域違反)/ `401` / `403 not_registered`・`forbidden` / `404`(変動が無い・対象が訂正・非メンバー)/ `409`(訂正後に正味数量が負・上限超え)/ `500` |
 | `PUT /api/products/{productId}/wanted` | `setWanted` | `WantedRequest {wanted}` | `204` | `400`(`wanted` なし)/ `401` / `403 not_registered`・`forbidden` / `404` / `409`(アーカイブ済みに `true`)/ `500` |
 | `GET /api/households/{householdId}/activity` | `listActivity` | なし | `200` `ActivityList {entries}`(採用中の商品のみ、新しい順) | `400` / `401` / `403 not_registered` / `404` / `500`(実行者が見つからない) |
 | `POST /api/products/{productId}/archive` | `archiveProduct` | なし | `204` | `400` / `401` / `403 not_registered`・`forbidden` / `404` / `409`(正味数量が 0 でない)/ `500` |
@@ -320,7 +321,7 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
 |---|---|
 | `Product` | `{id, householdId, name, unit, minimumStock, jan?, imageUrl?, status}`。`jan` は JAN があるときだけ、`imageUrl` は画像があるときだけ(署名付き GET URL、有効期限 1 時間) |
 | `ProductStatus` | `active`(採用中)/ `archived`(アーカイブ済み) |
-| `Stock` | `{product, quantity, status, wanted, need, forecastDays?}`。`quantity` は正味数量(0 や負もありうる)、`forecastDays` は予測できるときだけ |
+| `Stock` | `{product, quantity, status, wanted, need, shortage, forecastDays?}`。`quantity` は正味数量(0 や負もありうる)、`shortage` は最低在庫に足りない数(足りていれば 0)、`forecastDays` は予測できるときだけ |
 | `StockStatus` | `out`(在庫切れ)/ `low`(残りわずか)/ `ok`(十分) |
 | `ShoppingNeed` | `shortage`(在庫不足)/ `wanted`(手動希望)/ `none`(不要) |
 | `Movement` | `{id, kind, quantity, effectiveQuantity, occurredAt, actor {residentId, displayName}, note, correction? {quantity, reason}}`。`quantity` は記録時の数量、`effectiveQuantity` は訂正後の数量(訂正が無ければ `quantity` と同じ) |
@@ -334,7 +335,6 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
 - 入力の検証(本文の値・JAN・変動 ID)はメンバー確認より先に行う。非メンバーが不正な値を送ると `404` ではなく `400` になる。
 - 書き込みのうち補充・消費・訂正・手動希望・アーカイブ・復元は `204` で本文を返さない。採用・独自追加・設定変更・画像の更新は更新後の `Product` を返す。
 - 一覧は 0 件のとき空配列で返す(`null` にしない)。
-- `api/openapi.yaml` は `unarchiveProduct` に `409` を定義しているが、復元には状態の条件が無く、実装は `409` を返さない(上の表には書かない)。
 
 ### SSE: `GET /api/households/{householdId}/events`
 
@@ -385,13 +385,14 @@ Stock
 ```
 
 - 専用の識別子を持たず、商品で同定する。在庫の表も無い。
-- 導出: `Quantity()` → `NetQuantity` / `Status()` → `Status` / `Forecast(asOf)` → `(ForecastDays, bool)`。
+- 導出: `Quantity()` → `NetQuantity` / `Status()` → `Status` / `Shortage()` → `Shortage`(`max(最低在庫 − 正味数量, 0)`)/ `Forecast(asOf)` → `(ForecastDays, bool)`。
 - 更新: `Replenish` / `Consume` / `Correct` は、新しい `Stock` と追記すべき未永続化の `Movement` 1 件を返す。`Archive` / `Unarchive` は商品の状態を変えた `Stock` を返す。
 
 **不変条件**:
 - `Replenish` / `Consume`: 商品がアーカイブ済みなら `domain.ErrConflict`。
+- `Replenish`: 補充後の正味数量が上限 `MaxQuantity`(999,999)を超えるなら `domain.ErrConflict`。
 - `Consume`: 正味数量が指定数量未満なら `domain.ErrConflict`。
-- `Correct`: 対象がこの在庫の永続化済みの補充か消費でなければ `domain.ErrNotFound`。訂正を足した後の正味数量が負なら `domain.ErrConflict`。アーカイブ済みでも行える。
+- `Correct`: 対象がこの在庫の永続化済みの補充か消費でなければ `domain.ErrNotFound`。訂正を足した後の正味数量が負、または上限 `MaxQuantity` を超えて訂正前より増えるなら `domain.ErrConflict`。アーカイブ済みでも行える。
 - `Archive`: 正味数量がちょうど 0 でなければ `domain.ErrConflict`。
 - `Unarchive`: 条件なし。
 
@@ -420,21 +421,22 @@ Stock
 | `product.ID` | `uuid.UUID` | `NewID()` が UUIDv7 を生成。`ParseID` で文字列から復元 | `ParseID` は `domain.ErrValidation` |
 | `product.Name` | `string` | 生成時に前後の空白を除く。除いた後 1〜60 文字(rune 数) | `domain.ErrValidation`(`product name must be 1-60 characters`) |
 | `product.Unit` | `string` | 生成時に前後の空白を除く。除いた後 1〜10 文字(rune 数)。値の集合は固定しない | `domain.ErrValidation`(`unit must be 1-10 characters`) |
-| `product.MinimumStock` | `int32` | 0 以上 | `domain.ErrValidation` |
+| `product.MinimumStock` | `int32` | 0 以上 999,999 以下(`MaxMinimumStock`) | `domain.ErrValidation` |
 | `product.Origin` | カタログ商品 ID + 有無 | `FromCatalog(id)` / `Custom()`。`CatalogItemID()` は採用のときだけ `ok` | — |
 | `product.Status` | `string` | `StatusActive`(`active`)/ `StatusArchived`(`archived`)。述語 `IsArchived` | `ParseStatus` が `domain.ErrValidation` |
 | `product.ImageKey` | `string` | 小文字 16 進 64 文字(出力 JPEG の sha256) | `domain.ErrValidation` |
 | `product.Image` | `ImageKey` + 有無 | `NoImage()` / `StoredAt(key)`。`Key()` は保存済みのときだけ `ok` | — |
 | `product.ImageURL` | `string` | 空でない | `domain.ErrValidation` |
 | `barcode.Barcode` | `JAN` + 有無 | `Unlinked()` / `LinkedTo(jan)`。詳細は [barcode.md](barcode.md) | — |
-| `stock.Quantity` | `int32` | 1 以上(1 件の変動の数量) | `domain.ErrValidation`(`quantity must be 1 or more`) |
-| `stock.NetQuantity` | `int32` | 制約なし(0 や負もありうる)。述語 `IsPositive` / `IsZero` / `AtLeast(q)` | — |
+| `stock.Quantity` | `int32` | 1 以上 999,999 以下(`MaxQuantity`。1 件の変動の数量) | `domain.ErrValidation` |
+| `stock.NetQuantity` | `int32` | 0 や負もありうる。上限 `MaxQuantity` は `Stock.Replenish` / `Correct` が守る。述語 `IsPositive` / `IsZero` / `AtLeast(q)` / `ExceedsMax` | — |
 | `stock.MovementID` | `int64` | 1 以上(DB の連番)。`ParseMovementID` で文字列から変換 | `domain.ErrValidation` |
 | `stock.Kind` | `string` | `KindReplenishment` / `KindConsumption` / `KindCorrection`(`replenishment` / `consumption` / `correction`)。述語 `IsReplenishment` / `IsConsumption` / `IsCorrection` / `IsBase`(補充か消費) | `ParseKind` が `domain.ErrValidation` |
 | `stock.Note` | `string` | 生成時に前後の空白を除く。除いた後 0〜255 文字(空文字を許す) | `domain.ErrValidation` |
 | `stock.Reason` | `string` | 生成時に前後の空白を除く。除いた後 1〜255 文字(空は不可) | `domain.ErrValidation` |
 | `stock.Status` | `string` | `StatusOut` / `StatusLow` / `StatusOK`(`out` / `low` / `ok`)。述語 `IsOut` / `IsLow` / `IsOK` | — |
-| `stock.ForecastDays` | `int32` | 予測日数(0 以上) | — |
+| `stock.ForecastDays` | `int32` | 予測日数(0 以上。int32 の最大値で頭打ち) | — |
+| `stock.Shortage` | `int32` | 最低在庫に足りない数(0 以上) | — |
 | `stock.Wanted` | `bool` | `NotWanted` / `WantedOf(b)`。述語 `IsWanted` | — |
 | `stock.Need` | `string` | `NeedShortage` / `NeedWanted` / `NeedNone`(`shortage` / `wanted` / `none`)。述語 `IsShortage` / `IsWanted` / `IsNone` / `OnList` | — |
 
@@ -457,7 +459,7 @@ Stock
 3. 各行の実効数量 = 訂正があれば訂正後の数量、無ければ記録時の数量。
 4. 補充の実効数量を足し、消費の実効数量を引いた合計を正味数量とする(訂正そのものは ±0)。
 
-訂正後の数量の符号は対象の種類に従う(補充への訂正は加算、消費への訂正は減算)。合計は `int32` で数える。
+訂正後の数量の符号は対象の種類に従う(補充への訂正は加算、消費への訂正は減算)。途中の和は `int64` で数え、結果を `int32` の範囲に丸める(上限 999,999 は `Replenish` / `Correct` が守るので、通常は丸めない)。
 
 ### 消費ペースの算出規則
 
@@ -471,7 +473,7 @@ Stock
 7. 経過日数 = `max(観測開始日から今日までの日数, 1)`。
 8. 窓内の合計が 0 より大きければ `窓内の合計 ÷ min(経過日数, 60)`。そうでなければ `全期間の合計 ÷ 経過日数`。
 
-`Stock.Forecast(asOf)` は、正味数量が正で消費ペースが 0 より大きいときだけ `math.Round(正味数量 ÷ 消費ペース)` を `ForecastDays` として返す(.5 は切り上げ)。それ以外は `ok=false`(予測しない)。
+`Stock.Forecast(asOf)` は、正味数量が正で消費ペースが 0 より大きいときだけ `math.Round(正味数量 ÷ 消費ペース)` を `ForecastDays` として返す(.5 は切り上げ。消費ペースがごく小さく int32 を超えるときは int32 の最大値)。それ以外は `ok=false`(予測しない)。
 
 ### DB テーブル(GORM モデル `productRow` / `movementRow`、`infra/db/product.go`・`stock.go`、`AutoMigrate`)
 
@@ -574,7 +576,7 @@ Stock
 | 在庫ホーム・商品詳細・補充/消費シート・訂正 | `StockHomePage` / `ProductDetailPage` / `MoveSheet` / `CorrectDialog`(`web/src/features/stock/`) |
 | 商品の追加・設定・画像・アーカイブ | `web/src/features/catalog/useProducts.ts`(`useAdoptProduct` / `useAddCustomProduct` / `useChangeProductSettings` / `useUploadProductImage` / `useRemoveProductImage` / `useArchiveProduct` / `useUnarchiveProduct` / `useArchivedProducts`)、`prepareImage.ts`、`productInput.ts` |
 | 画面(商品) | `AddProductPage` / `ProductSettingsDialog` / `ImageField` / `ProductMasterPage` / `ArchivedPage`(`web/src/features/catalog/`) |
-| 買い物リスト | `web/src/features/shopping/shopping.ts`(`splitShopping` / `shortageOf`)、`ShoppingPage` / `AddToListSheet` |
+| 買い物リスト | `web/src/features/shopping/shopping.ts`(`splitShopping`)、`ShoppingPage` / `AddToListSheet` |
 | 活動履歴 | `web/src/features/activity/useActivity.ts`、`grouping.ts`(`groupByDay` / `dayLabel`)、`ActivityPage` |
 | お知らせ | `web/src/features/notification/alerts.ts`(`stockAlerts` / `SOON_DAYS` / `MAX_ALERTS`)、`NotificationSheet` |
 | イベントの受信 | `web/src/app/useHouseholdEvents.ts` |
@@ -592,7 +594,7 @@ Stock
 | `domain.ErrValidation` | 画像が 8 MiB を超える、デコードできない、寸法が範囲外 | `infra/storage` の加工 |
 | `domain.ErrNotFound` | 商品・世帯・カタログ商品・変動が無い、操作者が世帯のメンバーでない、訂正の対象が補充・消費でない | `ProductRepository` / `MovementRepository.ProductOf` / `Household.RequireMember` ほか / `Stock.Correct` |
 | `domain.ErrForbidden` | メンバーだが在庫の編集(`viewer`)・マスタの管理(`owner` 以外)が許されない | `Household.RequireCanEditStock` / `RequireCanManageMaster` |
-| `domain.ErrConflict` | アーカイブ済みへの補充・消費、在庫不足の消費、訂正後に正味数量が負、正味数量が 0 でないアーカイブ、アーカイブ済みへの手動希望、世帯内の JAN 重複 | `Stock.Replenish` / `Consume` / `Correct` / `Archive`、`stock.Service.SetWanted`、`ProductRepository.Create` |
+| `domain.ErrConflict` | アーカイブ済みへの補充・消費、在庫不足の消費、訂正後に正味数量が負、補充・訂正後に正味数量が上限超え、正味数量が 0 でないアーカイブ、アーカイブ済みへの手動希望、世帯内の JAN 重複 | `Stock.Replenish` / `Consume` / `Correct` / `Archive`、`stock.Service.SetWanted`、`ProductRepository.Create` |
 
 inventory 専用のエラー型は無い。実行者の居住者が見つからない場合(データ破損)は `%v` で包み直し、`ErrNotFound` を外へ漏らさない(`500`)。
 
@@ -613,7 +615,7 @@ inventory 専用のエラー型は無い。実行者の居住者が見つから�
 ### フロントエンドでの扱い
 
 - 補充・消費(`MoveSheet`)の `409`: 消費は「在庫が足りません」、補充は「この商品はアーカイブされています」。
-- 訂正(`CorrectDialog`)の `409` は「訂正すると在庫がマイナスになります」、`404` は「この記録は見つかりませんでした」。
+- 訂正(`CorrectDialog`)の `409` は「訂正すると在庫がマイナスか上限超えになります」、`404` は「この記録は見つかりませんでした」。
 - 手動希望の `409` は「この商品はアーカイブされています」と通知して在庫一覧を取り直す。
 - アーカイブの `409` は「在庫が残っているためアーカイブできません」。
 - 採用・独自追加の `409` は「このJANコードの商品はすでに在庫にあります。」。
@@ -641,11 +643,11 @@ inventory 専用のエラー型は無い。実行者の居住者が見つから�
 - 画像の URL は取り直すたびに変わる。在庫一覧を取り直すたび(SSE の通知のたびを含む)にサムネイルを取り直す。
 - アーカイブに確認のダイアログは無い。
 - 入力の検証がメンバー確認より先に走る。非メンバーが不正な値を送ると `404` ではなく `400` になる。
+- 数量・最低在庫・正味数量の上限は 999,999(int32 のあふれを防ぐため)。上限を設ける前に保存された値は DB から読むときに拒まない(`RestoreQuantity` / `RestoreMinimumStock` は下限だけを確かめる)。上限を超えた在庫でも、減らす訂正は通る。
+- 画面: 数量のステッパーは 999,999 で「増やす」が押せない。補充シートは補充後に上限を超えるなら「在庫の上限(999,999)を超えます」と出して確定させない。訂正の `409` は「訂正すると在庫がマイナスか上限超えになります」。最低在庫の入力欄は 999,999 を超えると確定できない。
 
 ### 後続で対応する(フェーズ 3・4a・4b・5 申し送り)
 
-- **買い物リストの不足数の目安を web が計算している**(`shortageOf`)。派生値はサーバで計算する方針から外れた既知の逸脱で、サーバが返す値に置き換える(`.claude/rules/web-architecture.md`)。
-- 正味数量と予測日数を `int32` で数えるため、極端な補充で桁があふれうる。数量に上限が無い。
 - 商品・在庫の更新は商品の行だけをロックし、世帯の行はロックしない。役割の降格や除外と並行すると、変更前の権限で更新が通りうる(関連コンテキスト参照: household)。
 - 画像のデコードは 40 メガピクセルまで許し、1 リクエストで大きなメモリを使いうる。同時実行の制限は無い。サーバは EXIF の向きを見ない(クライアントの縮小が失敗したときだけ影響する)。
 - コミット後の画像 URL の発行に失敗すると、更新は済んでいるのに `500` を返す。
@@ -653,7 +655,5 @@ inventory 専用のエラー型は無い。実行者の居住者が見つから�
 
 ### 要確認
 
-- **(要確認: 不足数の目安をサーバで返す形)** `Stock` に不足数を足すか、別の形にするかは決まっていない。
-- **(要確認: 数量の上限)** `int32` のあふれを避けるため、数量に上限を設けるか、集計の型を広げるかは決まっていない。
 - **(要確認: 画像の実体の掃除)** どの商品からも参照されなくなった画像を消すかは決まっていない。消すなら、同じ保存キーを共有する商品が無いことを確かめる必要がある。
 - **(要確認: アーカイブ済みと JAN が重なったときの導線)** 同じ JAN の商品がアーカイブ済みのとき、復元へ誘導するかは決まっていない。

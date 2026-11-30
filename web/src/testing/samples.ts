@@ -55,6 +55,7 @@ function stock(
     status,
     wanted: false,
     need: status === "ok" ? "none" : "shortage",
+    shortage: Math.max(minimumStock - quantity, 0),
     forecastDays,
   };
 }

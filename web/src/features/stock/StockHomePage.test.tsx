@@ -31,6 +31,7 @@ const tea = {
   status: "out",
   wanted: false,
   need: "shortage",
+  shortage: 2,
 };
 const tissue = {
   product: {
@@ -44,6 +45,7 @@ const tissue = {
   status: "ok",
   wanted: false,
   need: "none",
+  shortage: 0,
   forecastDays: 15,
 };
 const rice = {
@@ -58,6 +60,7 @@ const rice = {
   status: "ok",
   wanted: false,
   need: "none",
+  shortage: 0,
 };
 
 type GetInit = { params?: { path?: { householdId?: string } } };

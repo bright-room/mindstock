@@ -25,9 +25,8 @@ paths:
 
 ### ドメインロジックを TS に複製しない
 
-- 在庫状態・正味数量・消費予測・買い物の要否はサーバが返す値(`status` / `quantity` / `forecastDays` / `need`)を使い、TS で計算し直さない。web は返された値での絞り込み・並べ替え・表示文言への変換だけを行う(例: `notification/alerts.ts` の `stockAlerts`)。
+- 在庫状態・正味数量・消費予測・買い物の要否・不足数はサーバが返す値(`status` / `quantity` / `forecastDays` / `need` / `shortage`)を使い、TS で計算し直さない。web は返された値での絞り込み・並べ替え・表示文言への変換だけを行う(例: `notification/alerts.ts` の `stockAlerts`)。
 - 例外は入力欄の即時チェック(`catalog/jan.ts` の `parseJan`、`household/inviteCode.ts` の `isValidCode`)。ボタンの活性などの使い勝手のためで、判定の正本はサーバの検証。
-- 既知の逸脱: `features/shopping/shopping.ts` の `shortageOf` は不足数(最低在庫 − 数量)を TS で計算している。サーバが返す値に置き換える予定(フェーズ 6 申し送り)。これを前例にして TS に計算を足さない。
 
 ### 依存の注入とエラー
 

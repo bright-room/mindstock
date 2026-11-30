@@ -86,7 +86,7 @@ describe("CorrectDialog", () => {
     await user.type(screen.getByPlaceholderText("訂正の理由（入力推奨）"), "理由");
     await user.click(screen.getByRole("button", { name: "訂正を記録する" }));
     await waitFor(() =>
-      expect(showNotice).toHaveBeenCalledWith("訂正すると在庫がマイナスになります"),
+      expect(showNotice).toHaveBeenCalledWith("訂正すると在庫がマイナスか上限超えになります"),
     );
     expect(onClose).not.toHaveBeenCalled();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["stocks", "h1"] });

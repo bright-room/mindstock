@@ -22,6 +22,7 @@ function stock(name: string, forecastDays?: number): Stock {
     status: "ok",
     wanted: false,
     need: "none",
+    shortage: 0,
     forecastDays,
   };
 }

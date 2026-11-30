@@ -81,7 +81,22 @@ func TestNewMinimumStock(t *testing.T) {
 	if err != nil || m.Int32() != 0 {
 		t.Fatalf("got %d, %v", m.Int32(), err)
 	}
-	if _, err := NewMinimumStock(-1); !errors.Is(err, domain.ErrValidation) {
+	if m, err := NewMinimumStock(MaxMinimumStock); err != nil || m.Int32() != MaxMinimumStock {
+		t.Fatalf("got %d, %v", m.Int32(), err)
+	}
+	for _, n := range []int32{-1, MaxMinimumStock + 1} {
+		if _, err := NewMinimumStock(n); !errors.Is(err, domain.ErrValidation) {
+			t.Errorf("NewMinimumStock(%d) = %v", n, err)
+		}
+	}
+}
+
+func TestRestoreMinimumStock(t *testing.T) {
+	// 上限を設ける前に保存された行も読める
+	if m, err := RestoreMinimumStock(MaxMinimumStock + 1); err != nil || m.Int32() != MaxMinimumStock+1 {
+		t.Fatalf("got %d, %v", m.Int32(), err)
+	}
+	if _, err := RestoreMinimumStock(-1); !errors.Is(err, domain.ErrValidation) {
 		t.Errorf("got %v", err)
 	}
 }

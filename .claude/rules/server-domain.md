@@ -11,7 +11,7 @@ paths:
 
 ### リッチドメイン
 
-- ビジネスロジックは domain に置く: 正味数量(`Movements.NetQuantity`)、在庫状態(`Stock.Status`)、消費予測(`Stock.Forecast`)、買い物の要否(`JudgeNeed`)、役割と権限(`Role.CanEditStock` / `Household.RequireCanManageHousehold` 等)、招待の有効性(`Invitation.RequireUsable`)。
+- ビジネスロジックは domain に置く: 正味数量(`Movements.NetQuantity`)、在庫状態(`Stock.Status`)、消費予測(`Stock.Forecast`)、不足数(`Stock.Shortage`)、買い物の要否(`JudgeNeed`)、役割と権限(`Role.CanEditStock` / `Household.RequireCanManageHousehold` 等)、招待の有効性(`Invitation.RequireUsable`)。
 - 集約に「なぜ存在するか / 何ができるか」を言えるメソッドが無いなら貧血。メソッドを持たせるか概念ごと削る。
 - 集約は object graph。子を ID で持たず子そのものを持つ(`stock.Stock` は `product.Product` と `Movements` を、`household.Household` は `[]Member`(`resident.Resident` を含む)を持つ)。別の集約を指すときだけ ID(`Product.HouseholdID`)。
 - 作成日時などの永続化メタは集約に持たせない(`infra/db` の `xxxRow` の `CreatedAt` 等に留める)。

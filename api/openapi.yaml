@@ -849,8 +849,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/InternalError'
 components:
@@ -1062,6 +1060,7 @@ components:
           type: integer
           format: int32
           minimum: 0
+          maximum: 999999
     AddCustomProductRequest:
       type: object
       required: [name, unit, minimumStock]
@@ -1074,6 +1073,7 @@ components:
           type: integer
           format: int32
           minimum: 0
+          maximum: 999999
         jan:
           type: string
     ProductSettingsRequest:
@@ -1086,6 +1086,7 @@ components:
           type: integer
           format: int32
           minimum: 0
+          maximum: 999999
     Error:
       type: object
       required: [code, message]
@@ -1121,13 +1122,18 @@ components:
       enum: [shortage, wanted, none]
     Stock:
       type: object
-      required: [product, quantity, status, wanted, need]
+      required: [product, quantity, status, wanted, need, shortage]
       properties:
         product:
           $ref: '#/components/schemas/Product'
         quantity:
           type: integer
           format: int32
+        shortage:
+          description: 最低在庫に足りない数(買い物の目安)。足りていれば 0。
+          type: integer
+          format: int32
+          minimum: 0
         status:
           $ref: '#/components/schemas/StockStatus'
         wanted:
@@ -1235,6 +1241,7 @@ components:
           type: integer
           format: int32
           minimum: 1
+          maximum: 999999
         occurredAt:
           type: string
           format: date-time
@@ -1248,6 +1255,7 @@ components:
           type: integer
           format: int32
           minimum: 1
+          maximum: 999999
         reason:
           type: string
   responses:

@@ -571,6 +571,11 @@ export interface components {
             product: components["schemas"]["Product"];
             /** Format: int32 */
             quantity: number;
+            /**
+             * Format: int32
+             * @description 最低在庫に足りない数(買い物の目安)。足りていれば 0。
+             */
+            shortage: number;
             status: components["schemas"]["StockStatus"];
             wanted: boolean;
             need: components["schemas"]["ShoppingNeed"];
@@ -1577,7 +1582,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
         };
     };

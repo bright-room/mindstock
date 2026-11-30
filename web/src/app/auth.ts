@@ -1,4 +1,4 @@
-import { ErrorResponse, UserManager, WebStorageStateStore } from "oidc-client-ts";
+import { ErrorResponse, ErrorTimeout, UserManager, WebStorageStateStore } from "oidc-client-ts";
 import type { PublicConfig } from "../config";
 
 export type Auth = {
@@ -13,15 +13,41 @@ type TokenSource = Pick<UserManager, "getUser" | "signinSilent" | "removeUser">;
 // 期限のこの秒数前から更新する。期限ぎりぎりのトークンで送って途中で切れるのを避ける。
 export const REFRESH_MARGIN_SECONDS = 60;
 
+// IdP の一時障害を表すエラーコード(RFC 6749 / 6750)。拒否ではないので refresh token を消さない。
+const TRANSIENT_ERRORS = new Set(["server_error", "temporarily_unavailable"]);
+
+// oidc-client-ts が OAuth のエラー本文の無い HTTP エラーに付けるメッセージ(`${statusText} (${status})`)の
+// うち、時間をおけば直りうるもの(429・5xx)。
+const TRANSIENT_HTTP_STATUS = /\((?:429|5\d\d)\)/;
+
+// 更新の失敗が一時的なもの(時間をおけば直りうる)か。一時的でなければ、何度試しても同じ失敗になる。
+// - 通信障害(fetch の TypeError)・タイムアウト・IdP の一時障害コード・429 / 5xx
+// - ゲートウェイの HTML のエラーページ(Content-Type が JSON でない)
+// それ以外(拒否の ErrorResponse・応答の検証失敗など)は恒久的とみなす。
+function isTransient(error: unknown): boolean {
+  if (error instanceof ErrorResponse) {
+    return TRANSIENT_ERRORS.has(error.error ?? "");
+  }
+  if (error instanceof TypeError || error instanceof ErrorTimeout) {
+    return true;
+  }
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  return (
+    TRANSIENT_HTTP_STATUS.test(error.message) ||
+    error.message.startsWith("Invalid response Content-Type")
+  );
+}
+
 // 期限切れ(または期限間近)でもリフレッシュトークンがあれば 1 回だけ更新を試みる(翌朝の再訪で再サインインを求めないため)。
 // 同時に呼ばれた場合は進行中の更新を共有し、signinSilent を重複させない。
-// - IdP に拒否された(ErrorResponse・結果なし)ら、ユーザ情報を消して null(呼び出し側は 401 → ウェルカム画面)。
-// - 通信障害・タイムアウト・IdP の一時障害はユーザ情報を残して例外を投げる(その呼び出しだけが失敗し、再試行できる)。
+// - 恒久的な失敗(IdP の拒否・結果なし・応答の検証失敗など)なら、ユーザ情報を消して null(呼び出し側は 401 → ウェルカム画面)。
+//   何度試しても同じ失敗になるので、ユーザ情報を残すと再試行から抜け出せない。
+// - 一時的な失敗(通信障害・タイムアウト・IdP の一時障害)はユーザ情報を残す。今のトークンがまだ失効していなければ
+//   それを返し(期限前 60 秒の更新に失敗しても呼び出しは通す)、失効していれば例外を投げる(その呼び出しだけが失敗し、再試行できる)。
 export function createTokenGetter(manager: TokenSource): () => Promise<string | null> {
   let refreshing: Promise<string | null> | null = null;
-
-  // IdP の一時障害を表すエラーコード(RFC 6749 / 6750)。拒否ではないので refresh token を消さない。
-  const TRANSIENT_ERRORS = new Set(["server_error", "temporarily_unavailable"]);
 
   // 拒否されても、別タブが先に同じ refresh token で更新していれば(ローテーションで旧トークンは無効)、
   // localStorage には新しいユーザが入っている。それを使い、消さない(消すと全タブがサインアウトされる)。
@@ -34,6 +60,15 @@ export function createTokenGetter(manager: TokenSource): () => Promise<string | 
     return null;
   };
 
+  // 更新に時間がかかって、その間に失効しているかもしれないので、この時点で読み直して確かめる。
+  const stillValid = async (error: unknown): Promise<string> => {
+    const current = await manager.getUser();
+    if (current !== null && !current.expired) {
+      return current.access_token;
+    }
+    throw error;
+  };
+
   const refresh = (usedRefreshToken: string): Promise<string | null> => {
     refreshing ??= manager
       .signinSilent()
@@ -42,12 +77,7 @@ export function createTokenGetter(manager: TokenSource): () => Promise<string | 
           renewed !== null && !renewed.expired
             ? renewed.access_token
             : rejected(usedRefreshToken),
-        (error: unknown) => {
-          if (error instanceof ErrorResponse && !TRANSIENT_ERRORS.has(error.error ?? "")) {
-            return rejected(usedRefreshToken);
-          }
-          throw error;
-        },
+        (error: unknown) => (isTransient(error) ? stillValid(error) : rejected(usedRefreshToken)),
       )
       .finally(() => {
         refreshing = null;

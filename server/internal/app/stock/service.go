@@ -18,7 +18,7 @@ import (
 	dstock "github.com/bright-room/mindstock/server/internal/domain/stock"
 )
 
-// StockView は在庫一覧の 1 行。商品(画像 URL 付き)と数量・状態・予測を持つ。
+// StockView は在庫一覧の 1 行。商品(画像 URL 付き)と数量・状態・不足数・予測を持つ。
 type StockView struct {
 	Stock    dstock.Stock
 	Product  appproduct.View
@@ -26,6 +26,7 @@ type StockView struct {
 	Status   dstock.Status
 	Wanted   dstock.Wanted
 	Need     dstock.Need
+	Shortage dstock.Shortage
 
 	forecast    dstock.ForecastDays
 	hasForecast bool
@@ -123,6 +124,7 @@ func (s *Service) List(ctx context.Context, actor dresident.ID, hid dhousehold.I
 			Status:      status,
 			Wanted:      w,
 			Need:        dstock.JudgeNeed(status, w),
+			Shortage:    st.Shortage(),
 			forecast:    forecast,
 			hasForecast: ok,
 		})
