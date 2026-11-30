@@ -11,6 +11,7 @@ import { createApi } from "./api/client";
 import { AppProviders } from "./app/AppProviders";
 import { createAuth } from "./app/auth";
 import { createHouseholdEvents } from "./app/householdEvents";
+import { showNotice } from "./app/notice";
 import { createAppRouter } from "./app/router";
 import { loadConfig } from "./config";
 
@@ -23,7 +24,7 @@ async function bootstrap() {
   const router = createAppRouter();
   const onUnauthorized = () => {
     // サーバが拒否したトークンを localStorage に残さない
-    void auth.signOut();
+    auth.signOut().catch(() => showNotice("サインイン情報を消せませんでした"));
     queryClient.removeQueries({ queryKey: ["session"] });
     void router.navigate({ to: "/welcome", replace: true });
   };

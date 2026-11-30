@@ -13,6 +13,10 @@ type TokenSource = Pick<UserManager, "getUser" | "signinSilent" | "removeUser">;
 // 期限のこの秒数前から更新する。期限ぎりぎりのトークンで送って途中で切れるのを避ける。
 export const REFRESH_MARGIN_SECONDS = 60;
 
+// 一時障害で更新に失敗し、今のトークンがまだ有効なとき、次に更新を試みるまで空ける時間。
+// 空けないと、期限までの間は API を呼ぶたびに IdP へ更新を送り直してしまう。
+export const RETRY_INTERVAL_MS = 10_000;
+
 // IdP の一時障害を表すエラーコード(RFC 6749 / 6750)。拒否ではないので refresh token を消さない。
 const TRANSIENT_ERRORS = new Set(["server_error", "temporarily_unavailable"]);
 
@@ -46,8 +50,11 @@ function isTransient(error: unknown): boolean {
 //   何度試しても同じ失敗になるので、ユーザ情報を残すと再試行から抜け出せない。
 // - 一時的な失敗(通信障害・タイムアウト・IdP の一時障害)はユーザ情報を残す。今のトークンがまだ失効していなければ
 //   それを返し(期限前 60 秒の更新に失敗しても呼び出しは通す)、失効していれば例外を投げる(その呼び出しだけが失敗し、再試行できる)。
+//   今のトークンを返したときは、RETRY_INTERVAL_MS の間は更新を試みずに今のトークンを返す。
 export function createTokenGetter(manager: TokenSource): () => Promise<string | null> {
   let refreshing: Promise<string | null> | null = null;
+  // この時刻(ms)までは、失効していないトークンの更新を試みない。
+  let retryAt = 0;
 
   // 拒否されても、別タブが先に同じ refresh token で更新していれば(ローテーションで旧トークンは無効)、
   // localStorage には新しいユーザが入っている。それを使い、消さない(消すと全タブがサインアウトされる)。
@@ -64,6 +71,7 @@ export function createTokenGetter(manager: TokenSource): () => Promise<string | 
   const stillValid = async (error: unknown): Promise<string> => {
     const current = await manager.getUser();
     if (current !== null && !current.expired) {
+      retryAt = Date.now() + RETRY_INTERVAL_MS;
       return current.access_token;
     }
     throw error;
@@ -97,6 +105,9 @@ export function createTokenGetter(manager: TokenSource): () => Promise<string | 
     }
     if (!user.refresh_token) {
       return user.expired ? null : user.access_token;
+    }
+    if (!user.expired && Date.now() < retryAt) {
+      return user.access_token;
     }
     return refresh(user.refresh_token);
   };

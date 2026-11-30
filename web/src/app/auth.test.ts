@@ -1,6 +1,6 @@
 import { ErrorResponse, ErrorTimeout, type User } from "oidc-client-ts";
-import { describe, expect, it, vi } from "vitest";
-import { createTokenGetter } from "./auth";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createTokenGetter, RETRY_INTERVAL_MS } from "./auth";
 
 function user(fields: {
   access_token: string;
@@ -122,6 +122,43 @@ describe("createTokenGetter", () => {
 
     expect(await createTokenGetter(m)()).toBe("old");
     expect(m.removeUser).not.toHaveBeenCalled();
+  });
+
+  describe("一時障害で失敗した後", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("まだ失効していなければ、間隔を空けるまで更新をやり直さず今のトークンを返す", async () => {
+      vi.useFakeTimers();
+      const current = user({ access_token: "old", expired: false, expires_in: 30, refresh_token: "r" });
+      const m = manager(current, () => Promise.reject(new TypeError("Failed to fetch")));
+      const getToken = createTokenGetter(m);
+
+      await getToken();
+      expect(await getToken()).toBe("old");
+      expect(m.signinSilent).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(RETRY_INTERVAL_MS);
+      expect(await getToken()).toBe("old");
+      expect(m.signinSilent).toHaveBeenCalledTimes(2);
+    });
+
+    it("間隔の途中でも失効していれば更新をやり直す", async () => {
+      vi.useFakeTimers();
+      const m = manager(
+        user({ access_token: "old", expired: false, expires_in: 30, refresh_token: "r" }),
+        () => Promise.reject(new TypeError("Failed to fetch")),
+      );
+      const getToken = createTokenGetter(m);
+      await getToken();
+
+      m.getUser.mockResolvedValue(user({ access_token: "old", expired: true, refresh_token: "r" }));
+      m.signinSilent.mockResolvedValue(user({ access_token: "new", expired: false }));
+
+      expect(await getToken()).toBe("new");
+      expect(m.signinSilent).toHaveBeenCalledTimes(2);
+    });
   });
 
   it("期限の 60 秒前に入って更新が一時障害で失敗し、その間に失効していたら例外を投げる", async () => {
