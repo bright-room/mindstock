@@ -50,6 +50,16 @@ func TestNewQuantity(t *testing.T) {
 	}
 }
 
+func TestRestoreQuantity(t *testing.T) {
+	// 上限を設ける前に記録された行も読める
+	if q, err := RestoreQuantity(MaxQuantity + 1); err != nil || q.Int32() != MaxQuantity+1 {
+		t.Fatalf("RestoreQuantity(over max) = %v, %v", q, err)
+	}
+	if _, err := RestoreQuantity(0); !errors.Is(err, domain.ErrValidation) {
+		t.Errorf("RestoreQuantity(0) err = %v, want ErrValidation", err)
+	}
+}
+
 func TestNewMovementID(t *testing.T) {
 	if _, err := NewMovementID(0); !errors.Is(err, domain.ErrValidation) {
 		t.Errorf("NewMovementID(0) err = %v", err)
@@ -135,6 +145,9 @@ func TestNetQuantity_Predicates(t *testing.T) {
 	}
 	if !NetQuantityOf(MaxQuantity + 1).ExceedsMax() || NetQuantityOf(MaxQuantity).ExceedsMax() {
 		t.Error("ExceedsMax")
+	}
+	if !NetQuantityOf(3).GreaterThan(NetQuantityOf(2)) || NetQuantityOf(2).GreaterThan(NetQuantityOf(2)) {
+		t.Error("GreaterThan")
 	}
 }
 

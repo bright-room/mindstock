@@ -5,6 +5,7 @@ import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { QuantityStepper } from "../../ui/QuantityStepper";
 import { TextField } from "../../ui/TextField";
+import { MAX_QUANTITY } from "./stockLabels";
 import { useCorrect, useInvalidateStock, type Movement } from "./useStocks";
 
 type Props = {
@@ -33,7 +34,7 @@ export function CorrectDialog({ open, movement, householdId, productId, onClose 
       onClose();
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
-        showNotice("訂正すると在庫がマイナスになります");
+        showNotice("訂正すると在庫がマイナスか上限超えになります");
         void invalidate();
         return;
       }
@@ -59,7 +60,7 @@ export function CorrectDialog({ open, movement, householdId, productId, onClose 
       }
     >
       <div className="flex flex-col gap-4">
-        <QuantityStepper value={quantity} min={1} onChange={setQuantity} />
+        <QuantityStepper value={quantity} min={1} max={MAX_QUANTITY} onChange={setQuantity} />
         <TextField
           label="訂正の理由"
           value={reason}

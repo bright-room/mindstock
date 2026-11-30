@@ -91,6 +91,16 @@ func TestNewMinimumStock(t *testing.T) {
 	}
 }
 
+func TestRestoreMinimumStock(t *testing.T) {
+	// 上限を設ける前に保存された行も読める
+	if m, err := RestoreMinimumStock(MaxMinimumStock + 1); err != nil || m.Int32() != MaxMinimumStock+1 {
+		t.Fatalf("got %d, %v", m.Int32(), err)
+	}
+	if _, err := RestoreMinimumStock(-1); !errors.Is(err, domain.ErrValidation) {
+		t.Errorf("got %v", err)
+	}
+}
+
 func TestNewImageKey(t *testing.T) {
 	valid := strings.Repeat("a1", 32)
 	k, err := NewImageKey(valid)

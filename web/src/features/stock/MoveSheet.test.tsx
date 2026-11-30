@@ -131,6 +131,18 @@ describe("MoveSheet", () => {
     expect(post).not.toHaveBeenCalled();
   });
 
+  it("補充で在庫の上限を超えるなら警告し、確定できない", async () => {
+    const user = userEvent.setup();
+    const { post } = setup({ mode: "replenish", quantity: 999_998 });
+    expect(screen.queryByText(/上限/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "増やす" }));
+    expect(screen.getByText(/上限/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "2個 補充" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it("未来日を手入力しても今日に丸める", async () => {
     const user = userEvent.setup();
     const { post } = setup({ mode: "consume" });

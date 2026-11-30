@@ -13,7 +13,7 @@ import { Button } from "../../ui/Button";
 import { QuantityStepper } from "../../ui/QuantityStepper";
 import { Sheet } from "../../ui/Sheet";
 import { TextField } from "../../ui/TextField";
-import type { Stock } from "./stockLabels";
+import { MAX_QUANTITY, type Stock } from "./stockLabels";
 import { useConsume, useInvalidateStock, useReplenish } from "./useStocks";
 
 type Props = {
@@ -45,6 +45,7 @@ export function MoveSheet({ open, mode, stock, householdId, hideDate = false, on
   const isConsume = mode === "consume";
   const verb = isConsume ? "消費" : "補充";
   const negative = isConsume && stock.quantity - quantity < 0;
+  const overLimit = !isConsume && stock.quantity + quantity > MAX_QUANTITY;
   const todayValue = toInputValue(localDateOf(today));
   const pending = replenish.isPending || consume.isPending;
 
@@ -74,10 +75,15 @@ export function MoveSheet({ open, mode, stock, householdId, hideDate = false, on
     <Sheet open={open} onClose={onClose} title={isConsume ? "消費する" : "補充する"}>
       <div className="flex flex-col gap-4">
         <p className="m-0 text-sm text-ink-sub">{`${product.name}（現在 ${stock.quantity}${product.unit}）`}</p>
-        <QuantityStepper value={quantity} min={1} onChange={setQuantity} />
+        <QuantityStepper value={quantity} min={1} max={MAX_QUANTITY} onChange={setQuantity} />
         {negative && (
           <p role="alert" className="m-0 rounded-sm bg-status-out px-3 py-2 text-center text-sm font-bold text-status-out-ink">
             マイナス在庫
+          </p>
+        )}
+        {overLimit && (
+          <p role="alert" className="m-0 rounded-sm bg-status-out px-3 py-2 text-center text-sm font-bold text-status-out-ink">
+            在庫の上限(999,999)を超えます
           </p>
         )}
         {!hideDate && (
@@ -123,7 +129,7 @@ export function MoveSheet({ open, mode, stock, householdId, hideDate = false, on
           placeholder={isConsume ? "メモ（任意）" : "メモ（任意・まとめ買い 等）"}
           maxLength={255}
         />
-        <Button disabled={pending || negative} onClick={() => void submit()}>
+        <Button disabled={pending || negative || overLimit} onClick={() => void submit()}>
           {`${quantity}${product.unit} ${verb}`}
         </Button>
       </div>

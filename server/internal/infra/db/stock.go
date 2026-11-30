@@ -61,7 +61,7 @@ func (row movementRow) toDomain() (stock.Movement, error) {
 	if err != nil {
 		return corrupt(err)
 	}
-	q, err := stock.NewQuantity(row.Quantity)
+	q, err := stock.RestoreQuantity(row.Quantity)
 	if err != nil {
 		return corrupt(err)
 	}

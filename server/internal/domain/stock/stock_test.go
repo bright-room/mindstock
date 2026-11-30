@@ -236,6 +236,16 @@ func TestCorrect(t *testing.T) {
 			t.Errorf("err = %v", err)
 		}
 	})
+	t.Run("上限を超えた在庫でも、減らす訂正は通る", func(t *testing.T) {
+		s := newSeq(t)
+		r := s.rep(MaxQuantity, asOf)
+		s.rep(MaxQuantity, asOf) // 上限を設ける前の記録で、正味数量が上限を超えている
+		st := stockOf(t, 0, s)
+		next, _, err := st.Correct(mustMID(t, r), mustQty(t, 1), asOf, s.actor, reason)
+		if err != nil || next.Quantity().Int32() != MaxQuantity+1 {
+			t.Errorf("quantity = %d, err = %v", next.Quantity().Int32(), err)
+		}
+	})
 	t.Run("アーカイブ済みでも成功", func(t *testing.T) {
 		s, _, c := build()
 		st := stockOf(t, 0, s)

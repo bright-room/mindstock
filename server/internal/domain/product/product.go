@@ -97,6 +97,14 @@ func NewMinimumStock(n int32) (MinimumStock, error) {
 	return MinimumStock{v: n}, nil
 }
 
+// RestoreMinimumStock は保存済みの最低在庫数を戻す。上限を設ける前に保存された行も読めるよう、下限だけを確かめる。
+func RestoreMinimumStock(n int32) (MinimumStock, error) {
+	if n < 0 {
+		return MinimumStock{}, fmt.Errorf("%w: minimum stock must be 0 or more", domain.ErrValidation)
+	}
+	return MinimumStock{v: n}, nil
+}
+
 func (m MinimumStock) Int32() int32 {
 	return m.v
 }

@@ -24,6 +24,14 @@ func NewQuantity(n int32) (Quantity, error) {
 	return Quantity{v: n}, nil
 }
 
+// RestoreQuantity は保存済みの数量を戻す。上限を設ける前に記録された行も読めるよう、下限だけを確かめる。
+func RestoreQuantity(n int32) (Quantity, error) {
+	if n < 1 {
+		return Quantity{}, fmt.Errorf("%w: quantity must be 1 or more", domain.ErrValidation)
+	}
+	return Quantity{v: n}, nil
+}
+
 func (q Quantity) Int32() int32 {
 	return q.v
 }
@@ -52,6 +60,11 @@ func (n NetQuantity) IsZero() bool {
 // ExceedsMax は正味数量が上限 MaxQuantity を超えているかを返す。
 func (n NetQuantity) ExceedsMax() bool {
 	return n.v > MaxQuantity
+}
+
+// GreaterThan は正味数量が o より大きいかを返す。
+func (n NetQuantity) GreaterThan(o NetQuantity) bool {
+	return n.v > o.v
 }
 
 // AtLeast は正味数量が q 以上かを返す。

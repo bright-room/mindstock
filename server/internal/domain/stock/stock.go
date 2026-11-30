@@ -113,7 +113,8 @@ func (s Stock) Correct(target MovementID, q Quantity, at time.Time, actor reside
 	if next.Quantity().Int32() < 0 {
 		return Stock{}, Movement{}, fmt.Errorf("%w: correction makes quantity negative", domain.ErrConflict)
 	}
-	if next.Quantity().ExceedsMax() {
+	// 上限を超えていても、減らす訂正は通す(上限を設ける前の在庫を直せるように)。
+	if next.Quantity().ExceedsMax() && next.Quantity().GreaterThan(s.Quantity()) {
 		return Stock{}, Movement{}, fmt.Errorf("%w: quantity exceeds the upper limit", domain.ErrConflict)
 	}
 	return next, m, nil
