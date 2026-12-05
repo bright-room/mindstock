@@ -2,7 +2,7 @@
 
 ## 機能概要
 
-catalog は、世帯が在庫管理したい商品を追加するときの入力補助として、JAN(13 桁バーコード)と商品名の対応辞書を提供する機能である。提供する操作は 2 つだけで、どちらも利用者から見れば参照系。
+catalog は、世帯が在庫管理したい商品を追加するときの入力補助として、JAN(13 桁または 8 桁のバーコード番号)と商品名の対応辞書を提供する機能である。提供する操作は 2 つだけで、どちらも利用者から見れば参照系。
 
 1. **名前でカタログ商品を検索する** — 入力文字列を名前に含むカタログ商品を、最大 N 件返す。
 2. **JAN でカタログ商品を照会する** — 1 件のカタログ商品を返す。カタログに無ければ Yahoo!ショッピング 商品検索(v3)API で引き、見つかればカタログに保存して返す。どちらにも無ければ `404`。
@@ -26,7 +26,7 @@ catalog は、世帯が在庫管理したい商品を追加するときの入力
   5. `200` と `CatalogItemList {items}` が返る。画面は結果を一覧にし、利用者が 1 件選ぶと採用フォームへ進む。
 - **代替・例外フロー**:
   - 入力が trim 後に空 → 画面は API を呼ばず、候補を出さない。
-  - 入力が 13 桁の有効な JAN(UC-CAT-2) → 画面は名前検索を呼ばない。
+  - 入力が 13 桁か 8 桁の有効な JAN(UC-CAT-2) → 画面は名前検索を呼ばない。
   - 該当なし → `200` で `items` が空配列(`null` にしない)。エラーにはならない。画面は検索語があるあいだ「『…』を世帯に追加」の行を出し、独自追加へ進める(関連コンテキスト参照: inventory)。
   - 検索語が trim 後 61 文字以上 → `domain.ErrValidation` → `400`(`code: validation`)。画面は長さを事前に検証せず、候補が表示されないだけになる。
   - `limit` が 1〜100 の範囲外、または整数でない → `400`。
@@ -37,14 +37,14 @@ catalog は、世帯が在庫管理したい商品を追加するときの入力
 
 - **アクター**: 登録済みの居住者(世帯への所属は問わない)
 - **基本フロー**:
-  1. 利用者が検索欄に 13 桁の数字を入力する。フロントエンドは trim 後の入力が EAN-13 として正しいとき(`parseJan`)、名前検索の代わりに「JANコード『…』で商品を探す」の行を出す。
+  1. 利用者が検索欄に 13 桁か 8 桁の数字を入力する。フロントエンドは trim 後の入力が JAN として正しいとき(`parseJan`)、名前検索の代わりに「JANコード『…』で商品を探す」の行を出す。
   2. 利用者がその行を押すと、フロントエンドが `GET /api/catalog/items/by-jan/{jan}` を呼ぶ。画面は「JANコードから商品情報を取得中…」の表示になる。
   3. `Handler.LookupCatalogByJan` が登録済みを確かめ、`barcode.NewJAN` で検証して `Service.LookupByJAN` を呼ぶ。
   4. `CatalogRepository.FindByJAN` が `catalog_items` を JAN で引く。ヒットすれば `200` と `CatalogItem {id, jan, name}` が返り、画面は商品名を初期値に入れた採用フォームへ進む(商品名は編集できる。UC-CAT-3)。
   5. カタログに無ければ、`ProductSource`(`infra/yahoo`)が Yahoo!ショッピング 商品検索(v3)API を `jan_code` と `results=1` で引く。ヒットすれば、先頭の商品名を整形して(下記)`catalog_items` に保存し、`200` と `CatalogItem` を返す。2 回目以降はカタログから返る。
 - **代替・例外フロー**:
   - カタログにも Yahoo にも無い → `domain.ErrNotFound` → `404`(`code: not_found`)。見つからなかった JAN は保存しない(後から出品されたときに引けるようにする)。フロントエンドはこれをエラー扱いにせず、その JAN を読み取り専用で引き継いだ独自追加フォーム(商品名は空で編集可)へ進む。
-  - JAN が 13 桁でない・数字でない・チェックディジット不正 → `domain.ErrValidation` → `400`。パスの JAN は trim しない(前後に空白があれば不正)。画面は `parseJan` で事前に弾くので、通常の操作では届かない。
+  - JAN が 13 桁か 8 桁でない・数字でない・チェックディジット不正 → `domain.ErrValidation` → `400`。パスの JAN は trim しない(前後に空白があれば不正)。画面は `parseJan` で事前に弾くので、通常の操作では届かない。
   - `404` 以外の失敗 → 画面は「エラーが発生しました」と通知し、検索画面へ戻る。
   - Yahoo の呼び出しが失敗した(通信エラー・タイムアウト 3 秒・`429` などの HTTP エラー・応答の形の不正) → 警告ログに出し、`404` として扱う。外部の障害で商品追加が止まらないよう、画面は独自追加フォームへ進む。
   - 環境変数 `YAHOO_CLIENT_ID` が未設定 → 外部照会をしない(常に見つからない扱い)。カタログにある商品だけが返る。
@@ -110,7 +110,7 @@ Item
 | `catalog.ItemName` | `string` | 生成時に前後の空白を除く。除いた後 1〜150 文字(`utf8.RuneCountInString` で数える) | `domain.ErrValidation`(`catalog item name must be 1-150 characters`) |
 | `catalog.Query` | `string` | 検索語。生成時に前後の空白を除く。除いた後 1〜60 文字(rune 数) | `domain.ErrValidation`(`search query must be 1-60 characters`) |
 | `catalog.SearchLimit` | `int` | 1 以上 100 以下。`DefaultSearchLimit()` は 20 | `domain.ErrValidation`(`search limit must be 1-100`) |
-| `barcode.JAN` | `string` | 13 桁・数字のみ・EAN-13 のチェックディジット一致。詳細は [barcode.md](barcode.md) | `domain.ErrValidation` |
+| `barcode.JAN` | `string` | 13 桁か 8 桁・数字のみ・チェックディジット一致。詳細は [barcode.md](barcode.md) | `domain.ErrValidation` |
 
 `ItemName` と `Query` は構造体のフィールドが非公開で、`NewItemName` / `NewQuery` 経由でのみ作れる。
 
@@ -168,7 +168,7 @@ Item
 |---|---|---|
 | `domain.ErrValidation` | 検索語が trim 後 1〜60 文字でない | `catalog.NewQuery` |
 | `domain.ErrValidation` | 検索上限が 1〜100 でない | `catalog.NewSearchLimit` |
-| `domain.ErrValidation` | JAN が 13 桁の数字でない / チェックディジット不正 | `barcode.NewJAN` |
+| `domain.ErrValidation` | JAN が 13 桁か 8 桁の数字でない / チェックディジット不正 | `barcode.NewJAN` |
 | `domain.ErrValidation` | カタログ商品名が trim 後 1〜150 文字でない(DB の値の復元時、外部から取得した名前の保存時) | `catalog.NewItemName` |
 | `domain.ErrNotFound` | 指定 JAN のカタログ商品が無い(`Service.LookupByJAN` は、外部にも無い・外部が失敗した場合に返す) | `CatalogRepository.FindByJAN`、`Service.LookupByJAN` |
 | `domain.ErrNotFound` | 指定 ID のカタログ商品が無い(採用で顕在化) | `CatalogRepository.FindByID` |

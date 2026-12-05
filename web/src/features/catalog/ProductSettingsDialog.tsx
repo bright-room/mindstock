@@ -127,7 +127,7 @@ export function ProductSettingsDialog({
           onChange={(event) => setJanText(event.target.value)}
           inputMode="numeric"
           error={janMalformed ? "JANコードが正しくありません" : undefined}
-          hint="空にするとJANコードなしになります"
+          hint="13桁または8桁。空にするとJANコードなしになります"
         />
         <UnitField value={unit} onChange={setUnit} />
         {/* 画像は product prop(一覧キャッシュの最新)から描く。unit/最低在庫のフォーム状態とは独立 */}
