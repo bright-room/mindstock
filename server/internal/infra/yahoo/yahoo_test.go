@@ -85,6 +85,22 @@ func TestLookupByJAN_Failure(t *testing.T) {
 	}
 }
 
+// 通信の失敗はログに出るので、エラーの文言に Client ID を含めない。
+func TestLookupByJAN_NetworkErrorHidesClientID(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	srv.Close() // 閉じたサーバへつなぎ、接続エラーにする
+	c := New("secret-app-id", srv.URL)
+	c.interval = 0
+
+	_, err := c.LookupByJAN(context.Background(), mustJAN(t, "4901085089019"))
+	if err == nil || errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("err = %v, want a network error", err)
+	}
+	if strings.Contains(err.Error(), "secret-app-id") {
+		t.Errorf("error leaks the client id: %v", err)
+	}
+}
+
 func TestLookupByJAN_WaitsBetweenCalls(t *testing.T) {
 	c, _ := serve(t, http.StatusOK, `{"hits":[{"name":"麦茶"}]}`)
 	c.interval = 200 * time.Millisecond

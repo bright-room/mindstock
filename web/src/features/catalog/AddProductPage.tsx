@@ -20,6 +20,10 @@ type CatalogItem = components["schemas"]["CatalogItem"];
 const DEBOUNCE_MS = 300;
 const SEARCH_LIMIT = 20;
 const GENERIC_ERROR = "エラーが発生しました";
+// Yahoo!デベロッパーネットワークのクレジット表示ガイドラインが定める HTML(固定の文字列。利用者の入力は含まない)。
+const YAHOO_CREDIT_HTML = `<!-- Begin Yahoo! JAPAN Web Services Attribution Snippet -->
+<span style="margin:15px 15px 15px 15px"><a href="https://developer.yahoo.co.jp/sitemap/">Webサービス by Yahoo! JAPAN</a></span>
+<!-- End Yahoo! JAPAN Web Services Attribution Snippet -->`;
 
 type Step =
   | { kind: "search" }
@@ -341,10 +345,13 @@ export function AddProductPage({ householdId, onBack, onDone }: Props) {
             onDone={onDone}
           />
         )}
-        {/* JAN の照会に Yahoo!ショッピング 商品検索 API を使うため、規定のクレジットを画面の下部に出す(文言・リンクは改変しない) */}
-        <p className="m-0 mt-8 text-center">
-          <a href="https://developer.yahoo.co.jp/sitemap/">Webサービス by Yahoo! JAPAN</a>
-        </p>
+        {/* JAN の照会に Yahoo!ショッピング 商品検索 API を使うため、規定のクレジットを画面の下部に出す。
+            HTML は https://developer.yahoo.co.jp/attribution/ の(A)を改変せずに使う。
+            Tailwind の preflight がリンクの色・下線を消すので、ブラウザ既定の表示に戻す(revert)。 */}
+        <div
+          className="mt-8 text-center [&_a]:[color:revert] [&_a]:[text-decoration:revert]"
+          dangerouslySetInnerHTML={{ __html: YAHOO_CREDIT_HTML }}
+        />
       </div>
     </main>
   );

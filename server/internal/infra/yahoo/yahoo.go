@@ -5,6 +5,7 @@ package yahoo
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -66,6 +67,11 @@ func (c *Client) LookupByJAN(ctx context.Context, j barcode.JAN) (dcatalog.ItemN
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
+		// *url.Error の文言は appid を含む URL を持つので、ログに Client ID が載らないよう中身だけを返す。
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
 		return dcatalog.ItemName{}, fmt.Errorf("yahoo item search: %w", err)
 	}
 	defer func() { _ = res.Body.Close() }()
