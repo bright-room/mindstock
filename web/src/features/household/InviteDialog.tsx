@@ -6,6 +6,7 @@ import { useApp } from "../../app/AppProviders";
 import { showNotice } from "../../app/notice";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
+import { ErrorState } from "../../ui/ErrorState";
 import { RadioGroup } from "../../ui/RadioGroup";
 import type { Household } from "./activeHousehold";
 import { roleDescription, roleLabel } from "./roles";
@@ -110,6 +111,13 @@ function InviteBody({ household, onClose }: Omit<Props, "open">) {
         <Button disabled={pending} onClick={() => void issue()}>
           {list.length === 0 ? "招待コードを発行" : "新しいコード"}
         </Button>
+        {invitations.isError && (
+          <ErrorState
+            message="招待コードを読み込めませんでした"
+            onRetry={() => void invitations.refetch()}
+            retrying={invitations.isRefetching}
+          />
+        )}
         {invitations.isSuccess && list.length === 0 && (
           <p className="m-0 text-sm text-ink-sub">まだ招待コードがありません</p>
         )}

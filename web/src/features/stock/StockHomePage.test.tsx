@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "../../api/client";
@@ -108,7 +108,7 @@ function setup(
     </QueryClientProvider>
   );
   const view = render(tree(householdId));
-  return { get, onOpenProduct, onAddProduct, onOpenShopping, view, tree };
+  return { get, onOpenProduct, onAddProduct, onOpenShopping, view, tree, client };
 }
 
 describe("StockHomePage", () => {
@@ -116,6 +116,16 @@ describe("StockHomePage", () => {
     setup();
     expect(await screen.findByRole("button", { name: "お知らせ" })).toBeTruthy();
     expect(await screen.findByTestId("notification-dot")).toBeTruthy();
+  });
+
+  it("在庫の取り直しに失敗したら、直前のデータで点を出し続けない", async () => {
+    const opts: { fail?: boolean } = {};
+    const { client } = setup("h1", opts);
+    expect(await screen.findByTestId("notification-dot")).toBeTruthy();
+    opts.fail = true;
+    await act(() => client.invalidateQueries({ queryKey: ["stocks", "h1"] }));
+    expect(await screen.findByText("在庫を読み込めませんでした")).toBeTruthy();
+    expect(screen.queryByTestId("notification-dot")).toBeNull();
   });
 
   it("アラートが無ければ点を付けない", async () => {
