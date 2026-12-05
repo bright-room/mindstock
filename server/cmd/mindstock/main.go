@@ -80,7 +80,7 @@ func run() error {
 	catalogRepo := db.NewCatalogRepository(gdb)
 	residentRepo := db.NewResidentRepository(gdb)
 	residents := appresident.NewService(residentRepo, householdRepo, tx, relay)
-	households := apphousehold.NewService(householdRepo, db.NewInvitationRepository(gdb), tx, relay)
+	households := apphousehold.NewService(householdRepo, db.NewInvitationRepository(gdb), db.NewInvitationAttemptRepository(gdb), tx, relay, time.Now)
 	catalog := appcatalog.NewService(catalogRepo, productSource(cfg.YahooClientID))
 	productRepo := db.NewProductRepository(gdb)
 	products := appproduct.NewService(productRepo, householdRepo, catalogRepo, images, tx, relay)

@@ -19,7 +19,7 @@ paths:
 
 ### ドメインエラー
 
-`domain/errors.go` の 5 種を `%w` で包んで使う。新しい種類を勝手に増やさない。
+`domain/errors.go` の 6 種を `%w` で包んで使う。新しい種類を勝手に増やさない(増やすときはユーザの承認を得る)。
 
 | エラー | 使う場面 |
 |---|---|
@@ -28,6 +28,7 @@ paths:
 | `domain.ErrForbidden` | メンバーだが役割の権限が足りない |
 | `domain.ErrConflict` | 状態と矛盾する操作(在庫不足、アーカイブ済み、一意制約違反、失効した招待) |
 | `domain.ErrUnauthenticated` | トークンが無い・不正 |
+| `domain.ErrTooManyAttempts` | 試行回数が上限に達した(招待コードの総当たり対策) |
 
 - `infra` は DB のエラーをドメインエラーに包み直す(`gorm.ErrRecordNotFound` → `ErrNotFound`、`gorm.ErrDuplicatedKey` → `ErrConflict`)。
 - Service はエラーを `return err` で素通しする。catch して別のエラーに詰め替えない。
@@ -47,6 +48,7 @@ paths:
 | `domain.ErrNotFound` | 404 | `not_found` |
 | `domain.ErrConflict` | 409 | `conflict` |
 | `domain.ErrUnauthenticated` | 401 | `unauthorized` |
+| `domain.ErrTooManyAttempts` | 429 | `too_many_requests` |
 | それ以外 | 500 | `internal`(`message` は固定。原因はログにだけ出す) |
 
 - 400 以外は `message` を固定文言にし、内部のエラー文を返さない。

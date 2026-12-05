@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"sync"
+	"time"
 
 	"github.com/bright-room/mindstock/server/internal/domain"
 	dhousehold "github.com/bright-room/mindstock/server/internal/domain/household"
@@ -128,4 +130,40 @@ func (f *Invitations) Save(_ context.Context, inv dhousehold.Invitation) error {
 // Len は保存されている招待の件数(失効済みを含む)を返す。
 func (f *Invitations) Len() int {
 	return len(f.list)
+}
+
+// Attempts は app/household.AttemptRepository のインメモリ実装。
+type Attempts struct {
+	mu       sync.Mutex
+	failures map[dresident.ID][]time.Time
+}
+
+func NewAttempts() *Attempts {
+	return &Attempts{failures: map[dresident.ID][]time.Time{}}
+}
+
+func (f *Attempts) CountFailuresSince(_ context.Context, rid dresident.ID, since time.Time) (dhousehold.FailedAttempts, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, at := range f.failures[rid] {
+		if at.After(since) {
+			n++
+		}
+	}
+	return dhousehold.NewFailedAttempts(n)
+}
+
+func (f *Attempts) RecordFailure(_ context.Context, rid dresident.ID, at time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failures[rid] = append(f.failures[rid], at)
+	return nil
+}
+
+// Recorded は rid について記録された失敗の件数(期間外を含む)を返す。
+func (f *Attempts) Recorded(rid dresident.ID) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.failures[rid])
 }

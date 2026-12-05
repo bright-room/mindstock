@@ -22,6 +22,10 @@ function messageFor(error: unknown): string {
     if (error.status === 400) {
       return "コードが正しくありません";
     }
+    if (error.status === 429) {
+      // 存在しないコードを続けて試した(総当たり対策)
+      return "試行回数が多すぎます。しばらくしてからやり直してください";
+    }
   }
   return "招待コードを確認できませんでした";
 }

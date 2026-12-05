@@ -39,7 +39,7 @@ func migrate(gdb *gorm.DB) error {
 				slog.Error("unlock migrate", "error", err)
 			}
 		}()
-		return conn.AutoMigrate(&residentRow{}, &householdRow{}, &householdMemberRow{}, &invitationRow{}, &catalogItemRow{}, &productRow{}, &movementRow{})
+		return conn.AutoMigrate(&residentRow{}, &householdRow{}, &householdMemberRow{}, &invitationRow{}, &invitationFailureRow{}, &catalogItemRow{}, &productRow{}, &movementRow{})
 	})
 }
 

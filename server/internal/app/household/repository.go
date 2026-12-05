@@ -2,6 +2,7 @@ package household
 
 import (
 	"context"
+	"time"
 
 	dhousehold "github.com/bright-room/mindstock/server/internal/domain/household"
 	dresident "github.com/bright-room/mindstock/server/internal/domain/resident"
@@ -28,4 +29,12 @@ type InvitationRepository interface {
 	ListUsable(ctx context.Context, hid dhousehold.ID) ([]dhousehold.Invitation, error)
 	// Save は失効状態を更新する。対象がなければ domain.ErrNotFound。
 	Save(ctx context.Context, inv dhousehold.Invitation) error
+}
+
+// AttemptRepository は存在しない招待コードでの照会・参加の失敗を記録する(総当たり対策)。
+type AttemptRepository interface {
+	// CountFailuresSince は rid が since より後に記録した失敗の回数を返す。
+	CountFailuresSince(ctx context.Context, rid dresident.ID, since time.Time) (dhousehold.FailedAttempts, error)
+	// RecordFailure は失敗を 1 件記録し、数える期間を過ぎた rid の古い記録を消す。
+	RecordFailure(ctx context.Context, rid dresident.ID, at time.Time) error
 }
