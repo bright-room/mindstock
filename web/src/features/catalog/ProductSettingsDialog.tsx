@@ -6,6 +6,7 @@ import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { TextField } from "../../ui/TextField";
 import { ImageField } from "./ImageField";
+import { parseJan } from "./jan";
 import { isValidName, isValidUnit, parseMinimumStock } from "./productInput";
 import { UnitField } from "./UnitField";
 import { useArchiveProduct, useChangeProductSettings, type Product } from "./useProducts";
@@ -33,13 +34,21 @@ export function ProductSettingsDialog({
   const change = useChangeProductSettings(householdId);
   const archive = useArchiveProduct(householdId);
   const [name, setName] = useState(product.name);
+  // 空なら JAN なし
+  const [janText, setJanText] = useState(product.jan ?? "");
   const [unit, setUnit] = useState(product.unit);
   const [minimumStock, setMinimumStock] = useState(String(product.minimumStock));
 
   const stock = parseMinimumStock(minimumStock);
-  const valid = isValidName(name) && isValidUnit(unit) && stock !== null;
+  const janBlank = janText.trim() === "";
+  const jan = janBlank ? null : parseJan(janText);
+  const janValid = janBlank || jan !== null;
+  // 入力途中は黙り、13 文字以上で不正なときだけエラーを出す
+  const janMalformed = !janValid && janText.trim().length >= 13;
+  const valid = isValidName(name) && janValid && isValidUnit(unit) && stock !== null;
   const changed =
     name.trim() !== product.name ||
+    jan !== (product.jan ?? null) ||
     unit.trim() !== product.unit ||
     stock !== product.minimumStock;
 
@@ -51,6 +60,7 @@ export function ProductSettingsDialog({
       await change.mutateAsync({
         productId: product.id,
         name: name.trim(),
+        jan,
         unit: unit.trim(),
         minimumStock: stock,
       });
@@ -61,6 +71,11 @@ export function ProductSettingsDialog({
         showNotice("この商品は見つかりませんでした");
         void queryClient.invalidateQueries({ queryKey: ["stocks", householdId] });
         onClose();
+        return;
+      }
+      if (error instanceof ApiError && error.status === 409) {
+        // 世帯にこの JAN の商品がある(アーカイブ済みを含む)。入力を保ったまま直してもらう
+        showNotice("このJANコードの商品はすでに在庫にあります。");
         return;
       }
       showNotice(GENERIC_ERROR);
@@ -103,6 +118,14 @@ export function ProductSettingsDialog({
     >
       <div className="flex flex-col gap-4">
         <TextField label="商品名" value={name} onChange={(event) => setName(event.target.value)} />
+        <TextField
+          label="JANコード"
+          value={janText}
+          onChange={(event) => setJanText(event.target.value)}
+          inputMode="numeric"
+          error={janMalformed ? "JANコードが正しくありません" : undefined}
+          hint="空にするとJANコードなしになります"
+        />
         <UnitField value={unit} onChange={setUnit} />
         {/* 画像は product prop(一覧キャッシュの最新)から描く。unit/最低在庫のフォーム状態とは独立 */}
         <ImageField product={product} householdId={householdId} />

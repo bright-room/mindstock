@@ -11,7 +11,7 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
 5. **消費予測** — 消費の記録から推定した「あと約何日で在庫が尽きるか」
 6. **お知らせ** — 在庫切れ・残りわずか・もうすぐ切れそうな商品の一覧(クライアントで導出)
 
-在庫数量は列として保持せず、追記のみの在庫変動(補充・消費・訂正)を畳み込んで導出する。訂正は記録を消さず、訂正の変動を追記して対象の数量を上書きする。一方、商品の設定(商品名・単位・最低在庫・画像・状態)と手動希望は `products` 行の現在値を上書きで持ち、変更の履歴は残さない。
+在庫数量は列として保持せず、追記のみの在庫変動(補充・消費・訂正)を畳み込んで導出する。訂正は記録を消さず、訂正の変動を追記して対象の数量を上書きする。一方、商品の設定(商品名・JAN・単位・最低在庫・画像・状態)と手動希望は `products` 行の現在値を上書きで持ち、変更の履歴は残さない。
 
 派生値(正味数量・在庫状態・消費予測・買い物の要否)は、在庫一覧を組み立てるときにサーバの domain で計算し、`GET /api/households/{householdId}/stocks` のレスポンスに含めて返す。買い物リストとお知らせは専用の API を持たず、クライアントがこの在庫一覧から絞り込む。例外として、買い物リストに出す不足数の目安だけはクライアントが計算している(既知の逸脱。UC-INV-12)。
 
@@ -61,18 +61,20 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
   - JAN を持たない商品は重複を判定しない。同じ名前の商品を何件でも追加できる。
   - 非メンバー → `404`。`viewer` → `403`。
 
-### UC-INV-3: 商品の設定を変更する(商品名・単位・最低在庫)
+### UC-INV-3: 商品の設定を変更する(商品名・JAN・単位・最低在庫)
 
 - **アクター**: 対象世帯のオーナー(マスタを管理できる役割)
 - **基本フロー**:
-  1. 利用者が商品詳細の「商品の設定」(`ProductSettingsDialog`)で商品名・単位・最低在庫を変え、保存する。画面は値が有効で、いずれかが変わったときだけ保存できる。
-  2. フロントエンドが `PUT /api/products/{productId}/settings` に `{name, unit, minimumStock}` を送る(3 項目を 1 回で送る)。
-  3. `product.Service.ChangeSettings` がトランザクション内で `FindByIDForUpdate`(商品行をロック)→ `RequireCanManageMaster` → `Product.ChangeSettings` → `ProductRepository.Save` を行う。コミット後に `product.changed` を発行する。
-  4. `200` と更新後の `Product` が返る。画面(`useChangeProductSettings`)は返った商品で `["stocks", householdId]` の該当行を差し替えたうえで、在庫状態・要否をサーバで計算し直した値に揃えるため `["stocks", householdId]` と `["activity", householdId]` を無効化して取り直す。
+  1. 利用者が商品詳細の「商品の設定」(`ProductSettingsDialog`)で商品名・JAN・単位・最低在庫を変え、保存する。JAN の欄は `parseJan` で即時に確かめ、正しくなければ「JANコードが正しくありません」を出す。欄を空にすると JAN なしになる。画面は値が有効で、いずれかが変わったときだけ保存できる。
+  2. フロントエンドが `PUT /api/products/{productId}/settings` に `{name, unit, minimumStock, jan?}` を送る(まとめて 1 回で送る)。JAN があるときだけ `jan` を加え、省くと JAN なしにする。
+  3. ハンドラが `jan` があれば `barcode.NewJAN` で検証して `barcode.LinkedTo`、無ければ `barcode.Unlinked()` を組み立てる。
+  4. `product.Service.ChangeSettings` がトランザクション内で `FindByIDForUpdate`(商品行をロック)→ `RequireCanManageMaster` → `Product.ChangeSettings` → `ProductRepository.Save` を行う。コミット後に `product.changed` を発行する。
+  5. `200` と更新後の `Product` が返る。画面(`useChangeProductSettings`)は返った商品で `["stocks", householdId]` の該当行を差し替えたうえで、在庫状態・要否をサーバで計算し直した値に揃えるため `["stocks", householdId]` と `["activity", householdId]` を無効化して取り直す。
 - **代替・例外フロー**:
   - 商品が無い、または非メンバー → `404`。メンバーだが `owner` でない → `403`。
-  - 商品名・単位・最低在庫の値域違反(商品名は trim 後 1〜150 文字) → `400`。
-  - 商品名を変えても、由来のカタログ商品の名前は変わらない。
+  - 商品名・単位・最低在庫・JAN の値域違反(商品名は trim 後 1〜150 文字) → `400`。JAN は trim しない(画面は trim して送る)。
+  - 同じ世帯に同じ JAN の別の商品がある(アーカイブ済みを含む) → `domain.ErrConflict` → `409`。画面は入力を保ったまま「このJANコードの商品はすでに在庫にあります。」と通知する。自分と同じ JAN のままの保存は重複にならない。
+  - 商品名や JAN を変えても、由来のカタログ商品は変わらない。カタログから採用した商品の JAN を変えたり外したりしても、由来(採用元のカタログ商品)はそのまま残る。
   - 最低在庫を変えると、次の在庫一覧から在庫状態・買い物の要否・お知らせがその値で評価される。過去の変動は変わらない。
   - 商品の設定と商品マスタ(`/products`)は `owner` にだけ出る。
 
@@ -301,7 +303,7 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
 | `GET /api/households/{householdId}/products` | `listProducts` | クエリ `status`(`active` / `archived`、既定 `active`) | `200` `ProductList {products}`(作成順) | `400 validation`(`status` が不正・世帯 ID が不正)/ `401 unauthorized` / `403 not_registered` / `404 not_found`(世帯が無い・非メンバー)/ `500 internal` |
 | `POST /api/households/{householdId}/products` | `addCustomProduct` | `AddCustomProductRequest {name, unit, minimumStock, jan?}` | `201` `Product` | `400`(名前・単位・最低在庫・JAN の値域違反)/ `401` / `403 not_registered`・`forbidden`(`viewer`)/ `404` / `409 conflict`(JAN の重複)/ `500` |
 | `POST /api/households/{householdId}/products/adoptions` | `adoptProduct` | `AdoptProductRequest {catalogItemId, name, unit, minimumStock}` | `201` `Product` | `400` / `401` / `403 not_registered`・`forbidden`(`viewer`)/ `404`(世帯・カタログ商品が無い、非メンバー)/ `409`(JAN の重複)/ `500` |
-| `PUT /api/products/{productId}/settings` | `changeProductSettings` | `ProductSettingsRequest {name, unit, minimumStock}` | `200` `Product` | `400` / `401` / `403 not_registered`・`forbidden`(`owner` でない)/ `404`(商品が無い・非メンバー)/ `500` |
+| `PUT /api/products/{productId}/settings` | `changeProductSettings` | `ProductSettingsRequest {name, unit, minimumStock, jan?}`(`jan` を省くと JAN なし) | `200` `Product` | `400` / `401` / `403 not_registered`・`forbidden`(`owner` でない)/ `404`(商品が無い・非メンバー)/ `409 conflict`(JAN の重複)/ `500` |
 | `PUT /api/products/{productId}/image` | `uploadProductImage` | `multipart/form-data`(`image`) | `200` `Product` | `400`(本文の上限超過・`image` パートなし・デコード不能・寸法超過)/ `401` / `403 not_registered`・`forbidden` / `404` / `500`(ストレージ障害・URL 発行の失敗) |
 | `DELETE /api/products/{productId}/image` | `removeProductImage` | なし | `200` `Product` | `400`(商品 ID が不正)/ `401` / `403 not_registered`・`forbidden` / `404` / `500` |
 | `GET /api/households/{householdId}/stocks` | `listStocks` | なし | `200` `StockList {stocks}`(採用中のみ、作成順) | `400` / `401` / `403 not_registered` / `404` / `500` |
@@ -369,8 +371,8 @@ Product
 
 - 値型の struct。更新メソッドは元の値を変えず、新しい `Product` を返す。
 - ファクトリ: `Adopt(hid, item, name, unit, min)`(JAN をカタログ商品からコピーし、名前は引数で受け取り、由来を `FromCatalog` にする)/ `AddCustom(hid, name, bc, unit, min)`(由来は `Custom`)。どちらも状態 `active`・画像なしで作る。
-- 更新: `ChangeSettings(name, unit, min)` / `ChangeImage(key)` / `RemoveImage()` / `Archive()` / `Unarchive()`。`Archive` は在庫の条件を見ない(条件は `stock.Stock.Archive` が確かめる)。
-- 名前・JAN・由来を変えるメソッドは無い。
+- 更新: `ChangeSettings(name, bc, unit, min)`(由来は変えない) / `ChangeImage(key)` / `RemoveImage()` / `Archive()` / `Unarchive()`。`Archive` は在庫の条件を見ない(条件は `stock.Stock.Archive` が確かめる)。
+- 由来を変えるメソッドは無い。
 - 手動希望は `Product` に持たない(`stock.Wanted` として在庫一覧の組み立て時に並べる)。
 
 ### 集約: `stock.Stock`
@@ -495,7 +497,7 @@ Stock
 | `created_at` / `updated_at` | `timestamptz` | GORM が設定する |
 
 - `Create` は `ON CONFLICT DO NOTHING` で登録し、影響行数 0 を世帯内の JAN 重複(`domain.ErrConflict`)とみなす。一意制約違反でトランザクションを中断させないため。事前の存在確認はしない。
-- `Save` は `unit` / `minimum_stock` / `image_key` / `status` だけを更新する(`wanted` を上書きしない)。
+- `Save` は `name` / `jan` / `unit` / `minimum_stock` / `image_key` / `status` だけを更新する(`wanted` を上書きしない)。世帯内の JAN 重複は一意制約違反(`gorm.ErrDuplicatedKey`)を `domain.ErrConflict` に包む。`Save` はユースケースの最後の書き込みなので、トランザクションが中断されても困らない。
 - `WantedRepository.Set` は `wanted` 列だけを更新する。手動希望の履歴は残さない。
 - 一覧(`ListByHousehold`)は世帯と状態で絞り、`id` 昇順(UUIDv7 なので作成順)で返す。
 
@@ -536,7 +538,7 @@ Stock
 | `product.Repository.FindByIDForUpdate(ctx, id)` | 商品行を `FOR UPDATE` でロックして読む。トランザクション内で呼ぶ |
 | `product.Repository.ListByHousehold(ctx, hid, status)` | 世帯の指定した状態の商品を作成順に返す。0 件なら空 |
 | `product.Repository.Create(ctx, p)` | 世帯内の JAN 重複は `domain.ErrConflict`(トランザクションは壊さない) |
-| `product.Repository.Save(ctx, p)` | 単位・最低在庫・画像キー・状態を更新。対象が無ければ `domain.ErrNotFound` |
+| `product.Repository.Save(ctx, p)` | 商品名・JAN・単位・最低在庫・画像キー・状態を更新。対象が無ければ `domain.ErrNotFound`、世帯内の JAN 重複は `domain.ErrConflict` |
 | `product.ImageStorage.Store(ctx, raw)` / `URL(ctx, key)` | 画像の加工・保存と署名付き URL の発行 |
 | `stock.MovementRepository.ListByProduct` / `ListByProducts` | 商品ごとの変動を ID 昇順で返す。変動の無い商品はキーが無い |
 | `stock.MovementRepository.ProductOf(ctx, mid)` | 変動の商品 ID。無ければ `domain.ErrNotFound` |
@@ -593,7 +595,7 @@ Stock
 | `domain.ErrValidation` | 画像が 8 MiB を超える、デコードできない、寸法が範囲外 | `infra/storage` の加工 |
 | `domain.ErrNotFound` | 商品・世帯・カタログ商品・変動が無い、操作者が世帯のメンバーでない、訂正の対象が補充・消費でない | `ProductRepository` / `MovementRepository.ProductOf` / `Household.RequireMember` ほか / `Stock.Correct` |
 | `domain.ErrForbidden` | メンバーだが在庫の編集(`viewer`)・マスタの管理(`owner` 以外)が許されない | `Household.RequireCanEditStock` / `RequireCanManageMaster` |
-| `domain.ErrConflict` | アーカイブ済みへの補充・消費、在庫不足の消費、訂正後に正味数量が負、補充・訂正後に正味数量が上限超え、正味数量が 0 でないアーカイブ、アーカイブ済みへの手動希望、世帯内の JAN 重複 | `Stock.Replenish` / `Consume` / `Correct` / `Archive`、`stock.Service.SetWanted`、`ProductRepository.Create` |
+| `domain.ErrConflict` | アーカイブ済みへの補充・消費、在庫不足の消費、訂正後に正味数量が負、補充・訂正後に正味数量が上限超え、正味数量が 0 でないアーカイブ、アーカイブ済みへの手動希望、世帯内の JAN 重複 | `Stock.Replenish` / `Consume` / `Correct` / `Archive`、`stock.Service.SetWanted`、`ProductRepository.Create` / `Save` |
 
 inventory 専用のエラー型は無い。実行者の居住者が見つからない場合(データ破損)は `%v` で包み直し、`ErrNotFound` を外へ漏らさない(`500`)。
 
@@ -617,7 +619,7 @@ inventory 専用のエラー型は無い。実行者の居住者が見つから�
 - 訂正(`CorrectDialog`)の `409` は「訂正すると在庫がマイナスか上限超えになります」、`404` は「この記録は見つかりませんでした」。
 - 手動希望の `409` は「この商品はアーカイブされています」と通知して在庫一覧を取り直す。
 - アーカイブの `409` は「在庫が残っているためアーカイブできません」。
-- 採用・独自追加の `409` は「このJANコードの商品はすでに在庫にあります。」。
+- 採用・独自追加・商品の設定の `409` は「このJANコードの商品はすでに在庫にあります。」。
 - 画像の `400` は「画像を読み込めませんでした」。
 - それ以外は「保存できませんでした」または「エラーが発生しました」。`401` は `createApi` の `onUnauthorized` がウェルカム画面へ遷移させる(関連コンテキスト参照: session)。
 

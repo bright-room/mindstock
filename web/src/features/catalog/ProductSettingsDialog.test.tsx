@@ -123,6 +123,67 @@ describe("ProductSettingsDialog", () => {
     expect(saveButton().disabled).toBe(false);
   });
 
+  it("JAN を付けて保存すると PUT の本文に jan を入れる。正しくない JAN では保存できない", async () => {
+    const { put } = setup();
+    const jan = screen.getByLabelText("JANコード");
+    await userEvent.type(jan, "490123");
+    expect(screen.queryByText("JANコードが正しくありません")).toBeNull();
+    expect(saveButton().disabled).toBe(true);
+    await userEvent.type(jan, "4567890");
+    expect(screen.getByText("JANコードが正しくありません")).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
+    await userEvent.clear(jan);
+    await userEvent.type(jan, " 4901234567894 ");
+    await userEvent.click(saveButton());
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith("/api/products/{productId}/settings", {
+        params: { path: { productId: "p1" } },
+        body: { name: "緑茶 500ml", unit: "個", minimumStock: 2, jan: "4901234567894" },
+      }),
+    );
+  });
+
+  it("JAN を空にして保存すると jan を省いて送る", async () => {
+    const put = vi.fn().mockResolvedValue({ data: product });
+    const queryClient = new QueryClient();
+    const api = { PUT: put } as unknown as Api;
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AppContextProvider api={api} auth={{} as Auth}>
+          <ProductSettingsDialog
+            open
+            product={{ ...product, jan: "4901234567894" }}
+            quantity={1}
+            householdId="h1"
+            onClose={vi.fn()}
+          />
+        </AppContextProvider>
+      </QueryClientProvider>,
+    );
+    const jan = screen.getByLabelText("JANコード") as HTMLInputElement;
+    expect(jan.value).toBe("4901234567894");
+    expect(saveButton().disabled).toBe(true);
+    await userEvent.clear(jan);
+    await userEvent.click(saveButton());
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith("/api/products/{productId}/settings", {
+        params: { path: { productId: "p1" } },
+        body: { name: "緑茶 500ml", unit: "個", minimumStock: 2 },
+      }),
+    );
+  });
+
+  it("JAN が世帯で重なる 409 なら通知してダイアログを残す", async () => {
+    const put = vi.fn().mockRejectedValue(new ApiError(409, "conflict", "dup"));
+    const { onClose } = setup(put);
+    await userEvent.type(screen.getByLabelText("JANコード"), "4901234567894");
+    await userEvent.click(saveButton());
+    await waitFor(() =>
+      expect(showNotice).toHaveBeenCalledWith("このJANコードの商品はすでに在庫にあります。"),
+    );
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("最低在庫が -1 だと保存できない", async () => {
     setup();
     const min = screen.getByLabelText("最低在庫");

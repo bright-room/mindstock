@@ -70,6 +70,18 @@ func (h *Handler) AdoptProduct(ctx context.Context, req api.AdoptProductRequestO
 	return api.AdoptProduct201JSONResponse(toAPIProduct(v)), nil
 }
 
+// barcodeOf は本文の jan を Barcode にする。省かれていれば JAN なし。
+func barcodeOf(raw *string) (barcode.Barcode, error) {
+	if raw == nil {
+		return barcode.Unlinked(), nil
+	}
+	jan, err := barcode.NewJAN(*raw)
+	if err != nil {
+		return barcode.Barcode{}, err
+	}
+	return barcode.LinkedTo(jan), nil
+}
+
 func (h *Handler) AddCustomProduct(ctx context.Context, req api.AddCustomProductRequestObject) (api.AddCustomProductResponseObject, error) {
 	me, err := RequireRegistered(ctx)
 	if err != nil {
@@ -82,13 +94,9 @@ func (h *Handler) AddCustomProduct(ctx context.Context, req api.AddCustomProduct
 	if err != nil {
 		return nil, err
 	}
-	bc := barcode.Unlinked()
-	if req.Body.Jan != nil {
-		jan, err := barcode.NewJAN(*req.Body.Jan)
-		if err != nil {
-			return nil, err
-		}
-		bc = barcode.LinkedTo(jan)
+	bc, err := barcodeOf(req.Body.Jan)
+	if err != nil {
+		return nil, err
 	}
 	unit, minimum, err := productSettings(req.Body.Unit, req.Body.MinimumStock)
 	if err != nil {
@@ -113,11 +121,15 @@ func (h *Handler) ChangeProductSettings(ctx context.Context, req api.ChangeProdu
 	if err != nil {
 		return nil, err
 	}
+	bc, err := barcodeOf(req.Body.Jan)
+	if err != nil {
+		return nil, err
+	}
 	unit, minimum, err := productSettings(req.Body.Unit, req.Body.MinimumStock)
 	if err != nil {
 		return nil, err
 	}
-	v, err := h.products.ChangeSettings(ctx, me.ID, dproduct.ID(req.ProductId), name, unit, minimum)
+	v, err := h.products.ChangeSettings(ctx, me.ID, dproduct.ID(req.ProductId), name, bc, unit, minimum)
 	if err != nil {
 		return nil, err
 	}

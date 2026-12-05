@@ -193,8 +193,10 @@ func AddCustom(hid household.ID, name Name, bc barcode.Barcode, unit Unit, minim
 	}
 }
 
-func (p Product) ChangeSettings(name Name, unit Unit, minimum MinimumStock) Product {
+// ChangeSettings は名前・JAN・単位・最低在庫を変える。JAN を変えても由来(採用元のカタログ商品)は残す。
+func (p Product) ChangeSettings(name Name, bc barcode.Barcode, unit Unit, minimum MinimumStock) Product {
 	p.Name = name
+	p.Barcode = bc
 	p.Unit = unit
 	p.MinimumStock = minimum
 	return p
