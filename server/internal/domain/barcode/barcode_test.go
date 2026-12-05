@@ -15,7 +15,12 @@ func TestNewJAN(t *testing.T) {
 	}{
 		{"valid", "4901234567894", true},
 		{"check digit mismatch", "4901234567890", false},
-		{"too short", "490123456789", false},
+		{"short valid", "49012347", true},
+		{"short check digit mismatch", "49012340", false},
+		{"12 digits", "490123456789", false},
+		{"7 digits", "4901234", false},
+		{"9 digits", "490123477", false},
+		{"short non digits", "4901234A", false},
 		{"non digits", "49012345678AB", false},
 		{"leading space", " 4901234567894", false},
 		{"empty", "", false},
