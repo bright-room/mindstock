@@ -41,6 +41,8 @@ func classify(err error) (int, api.ErrorCode, string) {
 		return http.StatusNotFound, api.ErrorCodeNotFound, "not found"
 	case errors.Is(err, domain.ErrConflict):
 		return http.StatusConflict, api.ErrorCodeConflict, "conflict"
+	case errors.Is(err, domain.ErrTooManyAttempts):
+		return http.StatusTooManyRequests, api.ErrorCodeTooManyRequests, "too many attempts"
 	case errors.Is(err, domain.ErrUnauthenticated):
 		return http.StatusUnauthorized, api.ErrorCodeUnauthorized, "invalid or missing token"
 	default:

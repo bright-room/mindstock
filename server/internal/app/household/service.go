@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/bright-room/mindstock/server/internal/app"
 	"github.com/bright-room/mindstock/server/internal/domain"
@@ -23,12 +24,14 @@ type InvitationPreview struct {
 type Service struct {
 	households  Repository
 	invitations InvitationRepository
+	attempts    AttemptRepository
 	tx          app.TxRunner
 	pub         app.Publisher
+	now         func() time.Time
 }
 
-func NewService(households Repository, invitations InvitationRepository, tx app.TxRunner, pub app.Publisher) *Service {
-	return &Service{households: households, invitations: invitations, tx: tx, pub: pub}
+func NewService(households Repository, invitations InvitationRepository, attempts AttemptRepository, tx app.TxRunner, pub app.Publisher, now func() time.Time) *Service {
+	return &Service{households: households, invitations: invitations, attempts: attempts, tx: tx, pub: pub, now: now}
 }
 
 // Create は actor をオーナーとする世帯を作成する。
@@ -185,9 +188,32 @@ func (s *Service) RevokeInvitation(ctx context.Context, actor dresident.ID, hid 
 	return nil
 }
 
-// PreviewInvitation は参加前に世帯名と役割を返す。失効済みは ErrConflict。
-func (s *Service) PreviewInvitation(ctx context.Context, code dhousehold.Code) (InvitationPreview, error) {
+// findInvitation は照会・参加で招待コードを引く。総当たりを防ぐため、直近の失敗が上限に達していれば引かずに
+// domain.ErrTooManyAttempts を返し、コードが存在しなければ失敗として記録する(上限に達している間は記録しない)。
+// 失敗の記録が参加のロールバックで消えないよう、参加のトランザクションとは別に呼び、記録は専用のトランザクションで行う。
+func (s *Service) findInvitation(ctx context.Context, actor dresident.ID, code dhousehold.Code) (dhousehold.Invitation, error) {
+	failures, err := s.attempts.CountFailuresSince(ctx, actor, dhousehold.AttemptWindowStart(s.now()))
+	if err != nil {
+		return dhousehold.Invitation{}, err
+	}
+	if err := failures.RequireAttemptsLeft(); err != nil {
+		return dhousehold.Invitation{}, err
+	}
 	inv, err := s.invitations.FindByCode(ctx, code)
+	if errors.Is(err, domain.ErrNotFound) {
+		rerr := s.tx.InTx(ctx, func(ctx context.Context) error {
+			return s.attempts.RecordFailure(ctx, actor, s.now())
+		})
+		if rerr != nil {
+			return dhousehold.Invitation{}, rerr
+		}
+	}
+	return inv, err
+}
+
+// PreviewInvitation は参加前に世帯名と役割を返す。失効済みは ErrConflict。
+func (s *Service) PreviewInvitation(ctx context.Context, actor dresident.ID, code dhousehold.Code) (InvitationPreview, error) {
+	inv, err := s.findInvitation(ctx, actor, code)
 	if err != nil {
 		return InvitationPreview{}, err
 	}
@@ -203,28 +229,28 @@ func (s *Service) PreviewInvitation(ctx context.Context, code dhousehold.Code) (
 
 // Join は招待コードで actor を世帯に参加させる。既にメンバーなら役割は変わらない。
 func (s *Service) Join(ctx context.Context, actor dresident.Resident, code dhousehold.Code) (dhousehold.Household, error) {
+	inv, err := s.findInvitation(ctx, actor.ID, code)
+	if err != nil {
+		return dhousehold.Household{}, err
+	}
+	if err := inv.RequireUsable(); err != nil {
+		return dhousehold.Household{}, err
+	}
 	var joined dhousehold.Household
-	err := s.tx.InTx(ctx, func(ctx context.Context) error {
-		inv, err := s.invitations.FindByCode(ctx, code)
-		if err != nil {
-			return err
-		}
-		if err := inv.RequireUsable(); err != nil {
-			return err
-		}
+	err = s.tx.InTx(ctx, func(ctx context.Context) error {
 		h, err := s.households.FindByIDForUpdate(ctx, inv.HouseholdID)
 		if err != nil {
 			return err
 		}
 		// 失効は世帯ロックを取ってから行われるので、ロック後に読み直して並行する失効を取りこぼさない。
-		inv, err = s.invitations.FindByCode(ctx, code)
+		locked, err := s.invitations.FindByCode(ctx, code)
 		if err != nil {
 			return err
 		}
-		if err := inv.RequireUsable(); err != nil {
+		if err := locked.RequireUsable(); err != nil {
 			return err
 		}
-		joined = h.Join(actor, inv.Role)
+		joined = h.Join(actor, locked.Role)
 		return s.households.Save(ctx, joined)
 	})
 	if err != nil {

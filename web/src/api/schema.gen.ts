@@ -564,7 +564,7 @@ export interface components {
         };
         Error: {
             /** @enum {string} */
-            code: "validation" | "unauthorized" | "not_registered" | "forbidden" | "not_found" | "conflict" | "internal";
+            code: "validation" | "unauthorized" | "not_registered" | "forbidden" | "not_found" | "conflict" | "too_many_requests" | "internal";
             message: string;
         };
         /** @enum {string} */
@@ -689,6 +689,15 @@ export interface components {
         };
         /** @description 競合(登録済みなど) */
         Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description 試行回数が上限に達した(招待コードの総当たり対策) */
+        TooManyRequests: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1074,6 +1083,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
         };
     };
@@ -1102,6 +1112,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
         };
     };

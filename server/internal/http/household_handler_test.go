@@ -282,6 +282,19 @@ func TestPreviewInvitation_Normalizes(t *testing.T) {
 	wantError(t, do(env.e, "GET", "/api/invitations/"+notIssuedCode(inv.Code), tokOther, ""), 404, api.ErrorCodeNotFound)
 }
 
+// 存在しないコードの照会・参加が上限に達すると、正しいコードでも 429 too_many_requests になる。
+func TestInvitation_TooManyAttempts(t *testing.T) {
+	env := newHouseholdEnv(t)
+	hh := env.createHousehold(t, tokOwner)
+	inv := env.issue(t, hh, tokOwner, "viewer")
+	unknown := notIssuedCode(inv.Code)
+	for range dhousehold.MaxFailedAttempts {
+		wantError(t, do(env.e, "GET", "/api/invitations/"+unknown, tokOther, ""), 404, api.ErrorCodeNotFound)
+	}
+	wantError(t, do(env.e, "GET", "/api/invitations/"+inv.Code, tokOther, ""), 429, api.ErrorCodeTooManyRequests)
+	wantError(t, do(env.e, "POST", "/api/invitations/"+inv.Code+"/join", tokOther, ""), 429, api.ErrorCodeTooManyRequests)
+}
+
 // notIssuedCode は有効な形式で、used とは異なるコードを返す。
 func notIssuedCode(used string) string {
 	if used == "222222" {

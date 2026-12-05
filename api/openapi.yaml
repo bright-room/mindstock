@@ -336,6 +336,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalError'
   /api/invitations/{code}/join:
@@ -363,6 +365,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalError'
   /api/catalog/items:
@@ -1113,6 +1117,7 @@ components:
             - forbidden
             - not_found
             - conflict
+            - too_many_requests
             - internal
         message:
           type: string
@@ -1298,6 +1303,12 @@ components:
             $ref: '#/components/schemas/Error'
     Conflict:
       description: 競合(登録済みなど)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TooManyRequests:
+      description: 試行回数が上限に達した(招待コードの総当たり対策)
       content:
         application/json:
           schema:

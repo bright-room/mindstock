@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/bright-room/mindstock/server/internal/app"
 	"github.com/bright-room/mindstock/server/internal/app/apptest"
@@ -23,13 +24,18 @@ type env struct {
 	svc         *Service
 	households  *householdtest.Households
 	invitations *householdtest.Invitations
+	attempts    *householdtest.Attempts
 	rec         *apptest.Recorder
+	now         *time.Time
 }
 
 func newEnv() env {
-	hs, is := householdtest.NewHouseholds(), householdtest.NewInvitations()
+	hs, is, as := householdtest.NewHouseholds(), householdtest.NewInvitations(), householdtest.NewAttempts()
 	rec := &apptest.Recorder{}
-	return env{svc: NewService(hs, is, passTxRunner{}, rec), households: hs, invitations: is, rec: rec}
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	clock := &now
+	svc := NewService(hs, is, as, passTxRunner{}, rec, func() time.Time { return *clock })
+	return env{svc: svc, households: hs, invitations: is, attempts: as, rec: rec, now: clock}
 }
 
 func newResident(t *testing.T, sub string) dresident.Resident {
@@ -173,7 +179,7 @@ func TestPreviewInvitation(t *testing.T) {
 	h := e.create(t, owner)
 	inv := e.issue(t, owner, h, dhousehold.RoleViewer)
 
-	p, err := e.svc.PreviewInvitation(ctx, inv.Code)
+	p, err := e.svc.PreviewInvitation(ctx, owner.ID, inv.Code)
 	if err != nil || p.HouseholdName != h.Name || p.Role != dhousehold.RoleViewer {
 		t.Fatalf("preview = %v, %v", p, err)
 	}
@@ -181,13 +187,69 @@ func TestPreviewInvitation(t *testing.T) {
 	if err := e.svc.RevokeInvitation(ctx, owner.ID, h.ID, inv.Code); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.PreviewInvitation(ctx, inv.Code); !errors.Is(err, domain.ErrConflict) {
+	if _, err := e.svc.PreviewInvitation(ctx, owner.ID, inv.Code); !errors.Is(err, domain.ErrConflict) {
 		t.Errorf("revoked err = %v, want ErrConflict", err)
 	}
 
 	unknown, _ := dhousehold.NewCode("ZZZZZZ")
-	if _, err := e.svc.PreviewInvitation(ctx, unknown); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := e.svc.PreviewInvitation(ctx, owner.ID, unknown); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("unknown err = %v, want ErrNotFound", err)
+	}
+}
+
+// 存在しないコードでの照会・参加は失敗として数え、上限に達したら照会も参加も断る。
+// 断っている間は数えず、期間が過ぎれば再び使える。失効済み・成功は数えない。
+func TestInvitationAttemptLimit(t *testing.T) {
+	e := newEnv()
+	ctx := context.Background()
+	owner := newResident(t, "owner")
+	guest := newResident(t, "guest")
+	h := e.create(t, owner)
+	inv := e.issue(t, owner, h, dhousehold.RoleMember)
+	revoked := e.issue(t, owner, h, dhousehold.RoleViewer)
+	if err := e.svc.RevokeInvitation(ctx, owner.ID, h.ID, revoked.Code); err != nil {
+		t.Fatal(err)
+	}
+	unknown, _ := dhousehold.NewCode("ZZZZZZ")
+
+	if _, err := e.svc.PreviewInvitation(ctx, guest.ID, inv.Code); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.PreviewInvitation(ctx, guest.ID, revoked.Code); !errors.Is(err, domain.ErrConflict) {
+		t.Fatalf("revoked err = %v", err)
+	}
+	if got := e.attempts.Recorded(guest.ID); got != 0 {
+		t.Fatalf("recorded = %d, want 0 (success and revoked are not failures)", got)
+	}
+
+	for i := range dhousehold.MaxFailedAttempts {
+		var err error
+		if i%2 == 0 {
+			_, err = e.svc.PreviewInvitation(ctx, guest.ID, unknown)
+		} else {
+			_, err = e.svc.Join(ctx, guest, unknown)
+		}
+		if !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("attempt %d err = %v, want ErrNotFound", i, err)
+		}
+	}
+	if _, err := e.svc.PreviewInvitation(ctx, guest.ID, inv.Code); !errors.Is(err, domain.ErrTooManyAttempts) {
+		t.Errorf("preview err = %v, want ErrTooManyAttempts", err)
+	}
+	if _, err := e.svc.Join(ctx, guest, unknown); !errors.Is(err, domain.ErrTooManyAttempts) {
+		t.Errorf("join err = %v, want ErrTooManyAttempts", err)
+	}
+	if got := e.attempts.Recorded(guest.ID); got != dhousehold.MaxFailedAttempts {
+		t.Errorf("recorded = %d, want %d (blocked attempts are not recorded)", got, dhousehold.MaxFailedAttempts)
+	}
+	// 他の居住者には影響しない
+	if _, err := e.svc.PreviewInvitation(ctx, owner.ID, inv.Code); err != nil {
+		t.Errorf("other resident err = %v", err)
+	}
+
+	*e.now = e.now.Add(dhousehold.AttemptWindow)
+	if _, err := e.svc.Join(ctx, guest, inv.Code); err != nil {
+		t.Errorf("after window err = %v", err)
 	}
 }
 
@@ -239,7 +301,7 @@ func TestRevokeInvitation_OtherHousehold(t *testing.T) {
 	if err := e.svc.RevokeInvitation(ctx, ownerX.ID, hx.ID, invY.Code); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
-	if _, err := e.svc.PreviewInvitation(ctx, invY.Code); err != nil {
+	if _, err := e.svc.PreviewInvitation(ctx, ownerX.ID, invY.Code); err != nil {
 		t.Errorf("invitation of Y must stay usable: %v", err)
 	}
 }

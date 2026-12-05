@@ -61,14 +61,15 @@ func (h *Handler) RevokeInvitation(ctx context.Context, req api.RevokeInvitation
 }
 
 func (h *Handler) PreviewInvitation(ctx context.Context, req api.PreviewInvitationRequestObject) (api.PreviewInvitationResponseObject, error) {
-	if _, err := RequireRegistered(ctx); err != nil {
+	me, err := RequireRegistered(ctx)
+	if err != nil {
 		return nil, err
 	}
 	code, err := dhousehold.NewCode(req.Code)
 	if err != nil {
 		return nil, err
 	}
-	p, err := h.households.PreviewInvitation(ctx, code)
+	p, err := h.households.PreviewInvitation(ctx, me.ID, code)
 	if err != nil {
 		return nil, err
 	}

@@ -42,12 +42,13 @@ household は同時に、アプリケーション全体の横方向認可(テナ
   2. コードが 6 文字かつ許可文字だけになったら、フロントエンドが `GET /api/invitations/{code}` を呼び、参加先の世帯名と付与される役割を表示する。プレビューが取れて初めて「参加する」ボタンが有効になる。
   3. 利用者が参加を実行し、フロントエンドが `POST /api/invitations/{code}/join` を送る。
   4. `Handler.JoinHousehold` が `household.NewCode` でコードを正規化・検証し、`Service.Join` を呼ぶ。
-  5. `Service.Join` が 1 トランザクション内で招待をコードで引いて未失効を確かめ、招待が指す世帯を行ロック付きで読み(`FindByIDForUpdate`)、並行する失効を取りこぼさないよう招待を読み直して再度未失効を確かめる。`Household.Join` で招待の役割を付けて参加させ、`Repository.Save` で保存する。
+  5. `Service.Join` が参加のトランザクションとは別に、総当たり対策の上限を確かめてから招待をコードで引き(`findInvitation`。プレビューと共通)、未失効を確かめる。続いて 1 トランザクション内で、招待が指す世帯を行ロック付きで読み(`FindByIDForUpdate`)、並行する失効を取りこぼさないよう招待を読み直して再度未失効を確かめる。`Household.Join` で招待の役割を付けて参加させ、`Repository.Save` で保存する。
   6. コミット後、`household.changed` を発行する。
   7. 参加後の世帯が `200` と `Household` で返る。フロントエンドはその世帯をアクティブにしてアプリ本体へ遷移する。
 - **代替・例外フロー**:
   - コードが 6 文字でない、または許可されていない文字を含む → フロントエンドは 6 文字以上になった時点で「コードが正しくありません」と表示し、プレビューも参加も送らない。サーバに届いた場合は `domain.ErrValidation` → `400`。
-  - コードに対応する招待が無い → `domain.ErrNotFound` → `404`。フロントエンドは「招待コードが見つかりません」と表示する。
+  - コードに対応する招待が無い → `domain.ErrNotFound` → `404`。フロントエンドは「招待コードが見つかりません」と表示する。この失敗は総当たり対策として居住者ごとに記録する(`invitation_failures`)。
+  - 直近 1 時間(`AttemptWindow`)に、存在しないコードでの照会・参加の失敗が 10 回(`MaxFailedAttempts`)に達している → 招待を引かずに `domain.ErrTooManyAttempts` → `429`(`code: too_many_requests`)。正しいコードでも断り、断った試行は失敗に数えない。古い失敗が 1 時間を過ぎれば、再び照会・参加できる。フロントエンドは「試行回数が多すぎます。しばらくしてからやり直してください」と表示する。形式不正(`400`)・失効済み(`409`)・成功は失敗に数えない。
   - 招待が失効済み → `domain.ErrConflict` → `409`。プレビューの時点で `409` になるので参加ボタンは有効にならない。参加の実行中に失効された場合も `409` で、所属は変わらない。フロントエンドは「この招待コードは無効です」と表示する。
   - 既にその世帯のメンバーである居住者が参加した → 何もしない(役割は変わらず、メンバーも増えない)。`200` で世帯を返す。オーナーが自分の発行した招待で参加してもオーナーのまま。この場合も `household.changed` は発行される。
 
@@ -172,8 +173,8 @@ household は同時に、アプリケーション全体の横方向認可(テナ
 | `GET /api/households/{householdId}/invitations` | `listInvitations` | なし | `200` `InvitationList {invitations}`(未失効のみ、発行順) | `400 validation` / `401` / `403 not_registered`・`forbidden` / `404 not_found` / `500` |
 | `POST /api/households/{householdId}/invitations` | `issueInvitation` | `RoleRequest {role}` | `201` `Invitation` | `400 validation` / `401` / `403 not_registered`・`forbidden` / `404 not_found` / `500`(コードの衝突が 3 回続いた場合を含む) |
 | `DELETE /api/households/{householdId}/invitations/{code}` | `revokeInvitation` | なし | `204` | `400 validation`(コードの形式不正)/ `401` / `403 not_registered`・`forbidden` / `404 not_found`(招待が無い・別の世帯の招待)/ `500` |
-| `GET /api/invitations/{code}` | `previewInvitation` | なし | `200` `InvitationPreview {householdName, role}` | `400 validation` / `401` / `403 not_registered` / `404 not_found` / `409 conflict`(失効済み)/ `500` |
-| `POST /api/invitations/{code}/join` | `joinHousehold` | なし | `200` `Household` | `400 validation` / `401` / `403 not_registered` / `404 not_found` / `409 conflict`(失効済み)/ `500` |
+| `GET /api/invitations/{code}` | `previewInvitation` | なし | `200` `InvitationPreview {householdName, role}` | `400 validation` / `401` / `403 not_registered` / `404 not_found` / `409 conflict`(失効済み)/ `429 too_many_requests`(失敗が上限に達した)/ `500` |
+| `POST /api/invitations/{code}/join` | `joinHousehold` | なし | `200` `Household` | `400 validation` / `401` / `403 not_registered` / `404 not_found` / `409 conflict`(失効済み)/ `429 too_many_requests`(失敗が上限に達した)/ `500` |
 
 主なスキーマ:
 
@@ -266,9 +267,9 @@ Household
 - メンバーは重複しない(`Join` が既存メンバーを検出して何もしない)。
 - 世帯名は trim 後 1〜30 文字。招待コードは 6 文字かつ許可文字のみで、システム全体で一意。
 
-### DB テーブル(GORM モデル `householdRow` / `householdMemberRow` / `invitationRow`、`infra/db/household.go`・`invitation.go`、`AutoMigrate`)
+### DB テーブル(GORM モデル `householdRow` / `householdMemberRow` / `invitationRow` / `invitationFailureRow`、`infra/db/household.go`・`invitation.go`・`invitation_attempt.go`、`AutoMigrate`)
 
-すべて更新型のテーブルで、現在の状態だけを持つ(追記型は在庫の変動履歴だけ)。外部キー制約は張っていない。
+`invitation_failures`(総当たり対策の失敗の記録。追記型)を除き、更新型のテーブルで、現在の状態だけを持つ。外部キー制約は張っていない。
 
 #### `households`
 
@@ -304,6 +305,20 @@ Household
 - `Create` は `ON CONFLICT DO NOTHING` で登録し、影響行数 0 をコードの重複(`domain.ErrConflict`)とみなす。一意制約違反を起こすと PostgreSQL がトランザクションを中断させるため、同じトランザクションのまま再採番して試し直せるようにしている。
 - `Save` は失効済みの `revoked_at` を保つ(再度失効しても失効時刻は変わらない)。
 
+#### `invitation_failures`(`invitationFailureRow`、`infra/db/invitation_attempt.go`)
+
+存在しないコードでの照会・参加の失敗を 1 件 1 行で追記する(総当たり対策)。
+
+| カラム | 型 | 制約 |
+|---|---|---|
+| `id` | `bigserial` | PRIMARY KEY |
+| `resident_id` | `uuid` | NOT NULL。`(resident_id, failed_at)` の複合 INDEX `invitation_failures_resident_failed_at` |
+| `failed_at` | `timestamptz` | NOT NULL |
+
+- `CountFailuresSince` は居住者の `failed_at` が起点より後の行を数える。
+- `RecordFailure` は 1 行追記し、同じ居住者の `AttemptWindow` を過ぎた行を消す(行が増え続けないように)。
+- 数えてから記録するまでは不可分でないので、同時に送られた試行は上限を少し超えて通りうる。約 10.7 億通りのコードに対しては問題にならないので、ロックはしない。
+
 ### 読み出し
 
 `HouseholdRepository` は世帯行を引いた後、`household_members` と `residents` を JOIN してメンバーを一括で読み(N+1 にしない)、オーナー → `created_at` の順に並べて集約へ復元する。復元時にも `household.NewName` / `household.ParseRole` を通すため、DB の値が不正、またはメンバーが 0 人なら `corrupt household` エラー(`500`)になる。`InvitationRepository.FindByCode` は `invitations` の 1 行から `Invitation` を復元する(`revoked_at` の有無が `Revoked`)。
@@ -323,8 +338,10 @@ Household
 | `InvitationRepository.FindByCode(ctx, c)` | 無ければ `domain.ErrNotFound` |
 | `InvitationRepository.ListUsable(ctx, hid)` | 世帯の未失効の招待を発行順に返す |
 | `InvitationRepository.Save(ctx, inv)` | 失効状態を更新。対象が無ければ `domain.ErrNotFound` |
+| `AttemptRepository.CountFailuresSince(ctx, rid, since)` | 居住者が `since` より後に記録した失敗の回数を `household.FailedAttempts` で返す |
+| `AttemptRepository.RecordFailure(ctx, rid, at)` | 失敗を 1 件記録し、期間を過ぎた古い記録を消す |
 
-`server/internal/app/household/service.go` の `Service`(`app.TxRunner` と `app.Publisher` を依存に持つ)
+`server/internal/app/household/service.go` の `Service`(`Repository` / `InvitationRepository` / `AttemptRepository`・`app.TxRunner`・`app.Publisher`・現在時刻の `now` を依存に持つ)
 
 | メソッド | 説明 |
 |---|---|
@@ -335,8 +352,10 @@ Household
 | `IssueInvitation(ctx, actor, hid, role)` | 世帯をロック → `Household.IssueInvitation` → `InvitationRepository.Create`(衝突時は再採番、最大 3 回) |
 | `ListInvitations(ctx, actor, hid)` | 世帯管理の権限を確かめて `ListUsable` |
 | `RevokeInvitation(ctx, actor, hid, code)` | 世帯をロック → 権限確認 → `FindByCode` → `Household.RevokeInvitation` → `InvitationRepository.Save` |
-| `PreviewInvitation(ctx, code)` | 招待を引き、`RequireUsable` を確かめて `InvitationPreview{HouseholdName, Role}` を返す |
-| `Join(ctx, actor, code)` | 招待の確認 → 世帯をロック → 招待を読み直して再確認 → `Household.Join` → `Save` |
+| `PreviewInvitation(ctx, actor, code)` | `findInvitation` で招待を引き、`RequireUsable` を確かめて `InvitationPreview{HouseholdName, Role}` を返す |
+| `Join(ctx, actor, code)` | `findInvitation` で招待を引いて確認 → 世帯をロック → 招待を読み直して再確認 → `Household.Join` → `Save` |
+
+`findInvitation`(非公開)は、`AttemptRepository.CountFailuresSince` の結果に `FailedAttempts.RequireAttemptsLeft` をかけて上限を確かめ、`FindByCode` が `domain.ErrNotFound` なら `RecordFailure` で記録する。失敗の記録が参加のロールバックで消えないよう、参加のトランザクションとは別に呼び、記録は専用のトランザクション(`InTx`)で行う。現在時刻は `NewService` に渡す `now` で決める。
 
 ### 他コンテキストからの参照
 
@@ -389,12 +408,13 @@ household 専用のエラー型は定義されていない。招待コードの�
 | `domain.ErrNotFound` | 404 | `not_found` |
 | `domain.ErrConflict` | 409 | `conflict` |
 | `domain.ErrUnauthenticated` | 401 | `unauthorized` |
+| `domain.ErrTooManyAttempts` | 429 | `too_many_requests` |
 | その他 | 500 | `internal`(メッセージは `internal error` 固定。原因はログにだけ出す) |
 
 ### フロントエンドでの扱い
 
 - 世帯を指定する操作の `404` は「除外済み・存在しない世帯」とみなし、`["households"]` を取り直してアクティブ世帯を選び直させる(`SettingsPage` / `InviteDialog` / `MemberDialog`)。退出の `404` は退出できたものとして扱う。
-- 参加・プレビュー(`JoinCodeDialog`): `400` は「コードが正しくありません」、`404` は「招待コードが見つかりません」、`409` は「この招待コードは無効です」、それ以外は「招待コードを確認できませんでした」。
+- 参加・プレビュー(`JoinCodeDialog`): `400` は「コードが正しくありません」、`404` は「招待コードが見つかりません」、`409` は「この招待コードは無効です」、`429` は「試行回数が多すぎます。しばらくしてからやり直してください」、それ以外は「招待コードを確認できませんでした」。プレビューは `retry: false` で取り、誤ったコード 1 回が失敗 1 回になるようにしている。
 - 役割変更・除外(`MemberDialog`)の `409`: 「オーナーの権限は変更できません。」/「オーナーは外せません。」。
 - `401` は `createApi` の `onUnauthorized` がウェルカム画面へ遷移させる(関連コンテキスト参照: session)。
 
@@ -405,7 +425,7 @@ household 専用のエラー型は定義されていない。招待コードの�
 - 招待に有効期限は無い。失効させるまで何度でも使える。
 - 招待を再発行しても、既存のコードは自動では失効しない。外したメンバーは、失効していない古いコードで再参加できる。
 - 失効した招待を有効に戻す手段は無い。
-- 招待コードは 6 文字・32 種の文字集合で、組み合わせは約 10.7 億通り。総当たりに対するレート制限は入れていない。
+- 招待コードは 6 文字・32 種の文字集合で、組み合わせは約 10.7 億通り。総当たり対策として、存在しないコードでの照会・参加の失敗を居住者ごとに数え、直近 1 時間に 10 回に達したら照会も参加も `429` で断る(UC4)。
 - 招待の共有(リンク・QR コード・メール送信)は実装していない。コードをコピーして渡すだけ。
 - オーナーは作成者 1 人に固定で、譲渡できない。オーナーは退出もできない。
 - 世帯の削除・解散・アーカイブは実装していない。
@@ -425,5 +445,4 @@ household 専用のエラー型は定義されていない。招待コードの�
 ### 要確認
 
 - **(要確認: 招待の失効を促す UI)** 外したメンバーが古いコードで再参加できるため、除外時にコードの失効を促すかは検討中。
-- **(要確認: 招待の総当たり対策)** レート制限を入れるかは決めていない。
 - **(要確認: 再参加でもイベントを発行する)** 既存メンバーの再参加は何も変えないが、`household.changed` を発行する。他のメンバーの画面が取り直すだけで害は無い。

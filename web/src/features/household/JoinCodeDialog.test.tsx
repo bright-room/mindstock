@@ -60,6 +60,17 @@ describe("JoinCodeDialog", () => {
     expect(joinButton().disabled).toBe(true);
   });
 
+  it("429 では試行回数の文言を出し、参加するは disabled のまま", async () => {
+    const get = vi.fn().mockRejectedValue(new ApiError(429, "too_many_requests", "too many"));
+    setup(get);
+    await userEvent.type(screen.getByLabelText("招待コード"), "k7m2pq");
+    expect(
+      await screen.findByText("試行回数が多すぎます。しばらくしてからやり直してください"),
+    ).toBeTruthy();
+    expect(joinButton().disabled).toBe(true);
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
   it("参加すると POST join を呼び、世帯を onJoined に渡す", async () => {
     const get = vi.fn().mockResolvedValue({ data: { householdName: "実家", role: "viewer" } });
     const household = { id: "h1", name: "実家", myRole: "viewer", members: [] };
