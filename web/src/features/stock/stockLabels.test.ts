@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  findStockByJan,
   forecastLabel,
   matchesQuery,
   relativeTime,
@@ -80,5 +81,22 @@ describe("relativeTime", () => {
 
   it("それ以上は M/D", () => {
     expect(relativeTime(ago(10 * 24 * HOUR), now)).toBe("11/19");
+  });
+});
+
+describe("findStockByJan", () => {
+  const withJan = (name: string, jan?: string): Stock => {
+    const s = stock(name);
+    return { ...s, product: { ...s.product, jan } };
+  };
+  it("jan が一致する在庫を返す", () => {
+    const tea = withJan("緑茶", "4901234567894");
+    expect(findStockByJan([withJan("米"), tea], "4901234567894")).toBe(tea);
+  });
+  it("無ければ undefined", () => {
+    expect(findStockByJan([withJan("米", "4900000000000")], "4901234567894")).toBeUndefined();
+  });
+  it("jan 未設定の商品には一致しない", () => {
+    expect(findStockByJan([withJan("米")], "")).toBeUndefined();
   });
 });

@@ -86,6 +86,7 @@ function IndexPage() {
       }
       onAddProduct={() => void navigate({ to: "/products/new" })}
       onOpenShopping={() => void navigate({ to: "/shopping" })}
+      onScanUnknown={(jan) => void navigate({ to: "/products/new", search: { jan } })}
     />
   );
 }

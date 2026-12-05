@@ -56,3 +56,8 @@ export function soonestForecast(stocks: Stock[]): Stock | undefined {
   }
   return soonest;
 }
+
+// 読み取った JAN と同じ商品の在庫を返す。JAN を持たない商品には一致しない。
+export function findStockByJan(stocks: Stock[], jan: string): Stock | undefined {
+  return stocks.find((s) => s.product.jan === jan);
+}

@@ -1,11 +1,28 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "../../api/client";
 import { AppContextProvider } from "../../app/AppProviders";
 import type { Auth } from "../../app/auth";
+import { showNotice } from "../../app/notice";
 import { StockHomePage } from "./StockHomePage";
+
+vi.mock("../../app/notice", () => ({ showNotice: vi.fn() }));
+// カメラは使えないので、開いている間は検出を起こすボタンだけを出す差し替えにする
+vi.mock("../barcode/ScanDialog", () => ({
+  ScanDialog: ({ open, onDetected }: { open: boolean; onDetected: (jan: string) => void }) =>
+    open ? (
+      <>
+        <button type="button" onClick={() => onDetected("4901234567894")}>
+          登録済みを検出
+        </button>
+        <button type="button" onClick={() => onDetected("4900000000000")}>
+          未登録を検出
+        </button>
+      </>
+    ) : null,
+}));
 
 beforeEach(() => localStorage.clear());
 afterEach(() => {
@@ -24,6 +41,7 @@ const tea = {
     id: "p1",
     householdId: "h1",
     name: "緑茶 500ml",
+    jan: "4901234567894",
     unit: "個",
     minimumStock: 2,
   },
@@ -90,6 +108,7 @@ function setup(
   const onOpenProduct = vi.fn();
   const onAddProduct = vi.fn();
   const onOpenShopping = vi.fn();
+  const onScanUnknown = vi.fn();
   const api = { GET: get } as unknown as Api;
   const auth = { getToken: vi.fn().mockResolvedValue("t") } as unknown as Auth;
   const client = new QueryClient({
@@ -103,12 +122,13 @@ function setup(
           onOpenProduct={onOpenProduct}
           onAddProduct={onAddProduct}
           onOpenShopping={onOpenShopping}
+          onScanUnknown={onScanUnknown}
         />
       </AppContextProvider>
     </QueryClientProvider>
   );
   const view = render(tree(householdId));
-  return { get, onOpenProduct, onAddProduct, onOpenShopping, view, tree, client };
+  return { get, onOpenProduct, onAddProduct, onOpenShopping, onScanUnknown, view, tree, client };
 }
 
 describe("StockHomePage", () => {
@@ -255,5 +275,45 @@ describe("StockHomePage", () => {
       "/api/households/{householdId}/stocks",
       expect.objectContaining({ params: { path: { householdId: "h2" } } }),
     );
+  });
+
+  describe("バーコードの読み取り", () => {
+    it("登録済みの JAN なら結果シートを出し、使ったで消費の MoveSheet を開く", async () => {
+      setup();
+      await screen.findByText("緑茶 500ml");
+      await userEvent.click(screen.getByRole("button", { name: "バーコードを読み取る" }));
+      await userEvent.click(screen.getByRole("button", { name: "登録済みを検出" }));
+      const dialog = await screen.findByRole("dialog", { name: "緑茶 500ml" });
+      expect(within(dialog).getByText("残り 0 個")).toBeTruthy();
+      await userEvent.click(within(dialog).getByRole("button", { name: "使った" }));
+      expect(await screen.findByRole("dialog", { name: "消費する" })).toBeTruthy();
+      expect(screen.queryByRole("dialog", { name: "緑茶 500ml" })).toBeNull();
+    });
+
+    it("未登録の JAN は owner なら onScanUnknown", async () => {
+      const { onScanUnknown } = setup();
+      await screen.findByText("緑茶 500ml");
+      await userEvent.click(screen.getByRole("button", { name: "バーコードを読み取る" }));
+      await userEvent.click(screen.getByRole("button", { name: "未登録を検出" }));
+      expect(onScanUnknown).toHaveBeenCalledWith("4900000000000");
+      expect(showNotice).not.toHaveBeenCalled();
+    });
+
+    it("未登録の JAN は viewer なら通知だけ", async () => {
+      const { onScanUnknown } = setup("h2");
+      await screen.findByText("お米");
+      await userEvent.click(screen.getByRole("button", { name: "バーコードを読み取る" }));
+      await userEvent.click(screen.getByRole("button", { name: "未登録を検出" }));
+      expect(onScanUnknown).not.toHaveBeenCalled();
+      expect(showNotice).toHaveBeenCalledWith("この世帯に見つかりませんでした");
+    });
+
+    it("在庫の読み込み中・失敗中は無効", async () => {
+      setup("h1", { fail: true });
+      const button = screen.getByRole("button", { name: "バーコードを読み取る" });
+      expect(button.hasAttribute("disabled")).toBe(true);
+      await screen.findByText("在庫を読み込めませんでした");
+      expect(button.hasAttribute("disabled")).toBe(true);
+    });
   });
 });

@@ -1,6 +1,7 @@
-import { Bell, Plus } from "lucide-react";
+import { Bell, Plus, ScanBarcode } from "lucide-react";
 import { useState } from "react";
 import { useOpenHouseholdSwitcher, useOpenNotifications } from "../../app/AppShell";
+import { showNotice } from "../../app/notice";
 import { EmptyState } from "../../ui/EmptyState";
 import { ErrorState } from "../../ui/ErrorState";
 import { IconButton } from "../../ui/IconButton";
@@ -11,10 +12,13 @@ import { StockRow } from "../../ui/StockRow";
 import { StockTile } from "../../ui/StockTile";
 import { SummaryCard } from "../../ui/SummaryCard";
 import { ViewToggle } from "../../ui/ViewToggle";
+import { ScanDialog } from "../barcode/ScanDialog";
 import { useHouseholds } from "../household/activeHousehold";
 import { canEditStock } from "../household/roles";
 import { stockAlerts } from "../notification/alerts";
-import { matchesQuery, soonestForecast } from "./stockLabels";
+import { MoveSheet } from "./MoveSheet";
+import { ScanResultSheet } from "./ScanResultSheet";
+import { findStockByJan, matchesQuery, soonestForecast } from "./stockLabels";
 import { useStocks } from "./useStocks";
 
 const VIEW_KEY = "mindstock.stock_view.v1";
@@ -41,14 +45,25 @@ type Props = {
   onOpenProduct: (productId: string) => void;
   onAddProduct: () => void;
   onOpenShopping: () => void;
+  onScanUnknown: (jan: string) => void;
 };
 
-export function StockHomePage({ householdId, onOpenProduct, onAddProduct, onOpenShopping }: Props) {
+export function StockHomePage({
+  householdId,
+  onOpenProduct,
+  onAddProduct,
+  onOpenShopping,
+  onScanUnknown,
+}: Props) {
   const households = useHouseholds();
   const household = households.data?.find((h) => h.id === householdId);
   const stocks = useStocks(householdId);
   const [query, setQuery] = useState("");
   const [view, setView] = useState<View>(readView);
+  const [scanning, setScanning] = useState(false);
+  // 在庫の数量が更新されても追従するよう、スナップショットではなく商品 ID を持つ
+  const [scannedId, setScannedId] = useState<string | null>(null);
+  const [moveMode, setMoveMode] = useState<"replenish" | "consume" | null>(null);
 
   const openNotifications = useOpenNotifications();
   const openSwitcher = useOpenHouseholdSwitcher();
@@ -63,6 +78,21 @@ export function StockHomePage({ householdId, onOpenProduct, onAddProduct, onOpen
   const wantCount = items.filter((s) => s.need === "wanted").length;
   const needCount = outCount + lowCount + wantCount;
   const soonest = soonestForecast(items);
+
+  const canEdit = household !== undefined && canEditStock(household.myRole);
+  const scanned = items.find((s) => s.product.id === scannedId) ?? null;
+
+  const onDetected = (jan: string) => {
+    setScanning(false);
+    const found = findStockByJan(items, jan);
+    if (found !== undefined) {
+      setScannedId(found.product.id);
+    } else if (canEdit) {
+      onScanUnknown(jan);
+    } else {
+      showNotice("この世帯に見つかりませんでした");
+    }
+  };
 
   const changeView = (next: View) => {
     setView(next);
@@ -95,7 +125,7 @@ export function StockHomePage({ householdId, onOpenProduct, onAddProduct, onOpen
                 />
               )}
             </IconButton>
-            {household !== undefined && canEditStock(household.myRole) && (
+            {canEdit && (
               <IconButton tone="inverse" label="商品を追加" onClick={onAddProduct}>
                 <Plus aria-hidden="true" className="size-[22px]" strokeWidth={2.6} />
               </IconButton>
@@ -114,7 +144,19 @@ export function StockHomePage({ householdId, onOpenProduct, onAddProduct, onOpen
         )}
       </PageHeader>
       <div className="mx-auto flex max-w-xl flex-col gap-3.5 px-5 pt-4">
-        <SearchField value={query} onChange={setQuery} placeholder="在庫を検索" />
+        <div className="flex gap-2">
+          <div className="flex-1">
+            <SearchField value={query} onChange={setQuery} placeholder="在庫を検索" />
+          </div>
+          <IconButton
+            tone="surface"
+            label="バーコードを読み取る"
+            disabled={!stocks.isSuccess}
+            onClick={() => setScanning(true)}
+          >
+            <ScanBarcode aria-hidden="true" className="size-[22px]" />
+          </IconButton>
+        </div>
         {stocks.isPending ? (
           <div className="flex justify-center py-8">
             <Spinner />
@@ -168,6 +210,26 @@ export function StockHomePage({ householdId, onOpenProduct, onAddProduct, onOpen
           </>
         )}
       </div>
+      <ScanDialog open={scanning} onClose={() => setScanning(false)} onDetected={onDetected} />
+      <ScanResultSheet
+        stock={moveMode === null ? scanned : null}
+        canEdit={canEdit}
+        onClose={() => setScannedId(null)}
+        onMove={setMoveMode}
+        onOpenProduct={onOpenProduct}
+      />
+      {scanned !== null && moveMode !== null && (
+        <MoveSheet
+          open
+          mode={moveMode}
+          stock={scanned}
+          householdId={householdId}
+          onClose={() => {
+            setMoveMode(null);
+            setScannedId(null);
+          }}
+        />
+      )}
     </main>
   );
 }
