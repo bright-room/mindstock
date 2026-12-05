@@ -54,10 +54,10 @@ func TestNewName(t *testing.T) {
 	if err != nil || n.String() != "牛乳" {
 		t.Fatalf("got %q, %v", n.String(), err)
 	}
-	if _, err := NewName(strings.Repeat("あ", 60)); err != nil {
-		t.Errorf("60 chars: %v", err)
+	if _, err := NewName(strings.Repeat("あ", 150)); err != nil {
+		t.Errorf("150 chars: %v", err)
 	}
-	for _, raw := range []string{strings.Repeat("a", 61), "　 ", ""} {
+	for _, raw := range []string{strings.Repeat("a", 151), "　 ", ""} {
 		if _, err := NewName(raw); !errors.Is(err, domain.ErrValidation) {
 			t.Errorf("%q: got %v", raw, err)
 		}
@@ -136,7 +136,12 @@ func TestAdopt(t *testing.T) {
 	item := catalog.Item{ID: catalog.NewItemID(), JAN: jan, Name: name}
 	hid := household.NewID()
 
-	p := Adopt(hid, item, mustUnit(t, "本"), mustMin(t, 2))
+	edited, err := NewName("低脂肪乳")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	p := Adopt(hid, item, edited, mustUnit(t, "本"), mustMin(t, 2))
 
 	if p.ID == (ID{}) {
 		t.Error("ID is zero")
@@ -144,7 +149,7 @@ func TestAdopt(t *testing.T) {
 	if p.HouseholdID != hid {
 		t.Error("household id mismatch")
 	}
-	if p.Name.String() != "牛乳" {
+	if p.Name != edited {
 		t.Errorf("name = %q", p.Name.String())
 	}
 	if got, ok := p.Barcode.JAN(); !ok || got != jan {
@@ -195,15 +200,16 @@ func TestChangeSettings(t *testing.T) {
 	name, _ := NewName("牛乳")
 	p := AddCustom(household.NewID(), name, barcode.Unlinked(), mustUnit(t, "個"), mustMin(t, 1))
 
-	q := p.ChangeSettings(mustUnit(t, "本"), mustMin(t, 5))
+	renamed, _ := NewName("低脂肪乳")
+	q := p.ChangeSettings(renamed, mustUnit(t, "本"), mustMin(t, 5))
 
-	if p.Unit.String() != "個" || p.MinimumStock.Int32() != 1 {
+	if p.Name != name || p.Unit.String() != "個" || p.MinimumStock.Int32() != 1 {
 		t.Error("original mutated")
 	}
-	if q.Unit.String() != "本" || q.MinimumStock.Int32() != 5 {
+	if q.Name != renamed || q.Unit.String() != "本" || q.MinimumStock.Int32() != 5 {
 		t.Error("new settings not applied")
 	}
-	if q.ID != p.ID || q.Name != p.Name {
+	if q.ID != p.ID {
 		t.Error("identity changed")
 	}
 }

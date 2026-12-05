@@ -73,7 +73,12 @@ export function useAdoptProduct(
   });
 }
 
-type ChangeProductSettings = { productId: string; unit: string; minimumStock: number };
+type ChangeProductSettings = {
+  productId: string;
+  name: string;
+  unit: string;
+  minimumStock: number;
+};
 
 // 成功したら更新後の商品で在庫一覧キャッシュの該当行を差し替える。
 export function useChangeProductSettings(
@@ -83,10 +88,10 @@ export function useChangeProductSettings(
   const queryClient = useQueryClient();
   const updateCache = useUpdateProductCache(householdId);
   return useMutation({
-    mutationFn: async ({ productId, unit, minimumStock }): Promise<Product> => {
+    mutationFn: async ({ productId, name, unit, minimumStock }): Promise<Product> => {
       const { data } = await api.PUT("/api/products/{productId}/settings", {
         params: { path: { productId } },
-        body: { unit, minimumStock },
+        body: { name, unit, minimumStock },
       });
       if (data === undefined) {
         throw new Error("empty response");

@@ -405,6 +405,9 @@ paths:
     get:
       operationId: lookupCatalogByJan
       summary: JAN でカタログ商品を照会する
+      description: |
+        カタログに無ければ外部の商品検索 API(Yahoo!ショッピング)を引き、見つかればカタログに保存して返す。
+        どちらにも無いとき、外部 API が使えないときは 404。
       security:
         - bearerAuth: []
       parameters:
@@ -1049,11 +1052,14 @@ components:
             $ref: '#/components/schemas/Product'
     AdoptProductRequest:
       type: object
-      required: [catalogItemId, unit, minimumStock]
+      required: [catalogItemId, name, unit, minimumStock]
       properties:
         catalogItemId:
           type: string
           format: uuid
+        name:
+          type: string
+          description: 世帯の商品名。採用フォームの初期値はカタログ商品名。
         unit:
           type: string
         minimumStock:
@@ -1078,8 +1084,10 @@ components:
           type: string
     ProductSettingsRequest:
       type: object
-      required: [unit, minimumStock]
+      required: [name, unit, minimumStock]
       properties:
+        name:
+          type: string
         unit:
           type: string
         minimumStock:

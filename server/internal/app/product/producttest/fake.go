@@ -189,3 +189,15 @@ func (f *Catalog) FindByID(_ context.Context, id dcatalog.ItemID) (dcatalog.Item
 	}
 	return dcatalog.Item{}, fmt.Errorf("catalog item %s: %w", id, domain.ErrNotFound)
 }
+
+func (f *Catalog) Create(_ context.Context, item dcatalog.Item) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, it := range f.items {
+		if it.JAN == item.JAN {
+			return fmt.Errorf("catalog item %s: %w", item.JAN, domain.ErrConflict)
+		}
+	}
+	f.items = append(f.items, item)
+	return nil
+}

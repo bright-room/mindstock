@@ -11,7 +11,7 @@ import { SearchField } from "../../ui/SearchField";
 import { Spinner } from "../../ui/Spinner";
 import { TextField } from "../../ui/TextField";
 import { parseJan } from "./jan";
-import { isValidUnit, parseMinimumStock, textLength } from "./productInput";
+import { isValidName, isValidUnit, parseMinimumStock } from "./productInput";
 import { UnitField } from "./UnitField";
 import { useAddCustomProduct, useAdoptProduct } from "./useProducts";
 
@@ -19,8 +19,11 @@ type CatalogItem = components["schemas"]["CatalogItem"];
 
 const DEBOUNCE_MS = 300;
 const SEARCH_LIMIT = 20;
-const MAX_NAME_LENGTH = 60;
 const GENERIC_ERROR = "エラーが発生しました";
+// Yahoo!デベロッパーネットワークのクレジット表示ガイドラインが定める HTML(固定の文字列。利用者の入力は含まない)。
+const YAHOO_CREDIT_HTML = `<!-- Begin Yahoo! JAPAN Web Services Attribution Snippet -->
+<span style="margin:15px 15px 15px 15px"><a href="https://developer.yahoo.co.jp/sitemap/">Webサービス by Yahoo! JAPAN</a></span>
+<!-- End Yahoo! JAPAN Web Services Attribution Snippet -->`;
 
 type Step =
   | { kind: "search" }
@@ -87,6 +90,7 @@ function AdoptForm({
   onDone: () => void;
 }) {
   const adopt = useAdoptProduct(householdId);
+  const [name, setName] = useState(item.name);
   const [unit, setUnit] = useState("個");
   const [minimumStock, setMinimumStock] = useState("1");
   const submit = async () => {
@@ -94,13 +98,15 @@ function AdoptForm({
     if (stock === null) {
       return;
     }
+    const trimmed = name.trim();
     try {
       await adopt.mutateAsync({
         catalogItemId: item.id,
+        name: trimmed,
         unit: unit.trim(),
         minimumStock: stock,
       });
-      showNotice(`「${item.name}」を追加しました`);
+      showNotice(`「${trimmed}」を追加しました`);
       onDone();
     } catch (error) {
       showNotice(
@@ -114,7 +120,7 @@ function AdoptForm({
     <ProductForm
       title="世帯に採用する"
       submitLabel="この世帯に採用する"
-      submitDisabled={adopt.isPending}
+      submitDisabled={!isValidName(name) || adopt.isPending}
       unit={unit}
       onUnitChange={setUnit}
       minimumStock={minimumStock}
@@ -124,9 +130,9 @@ function AdoptForm({
     >
       <TextField
         label="商品名"
-        value={item.name}
-        hint="商品マスタに登録された商品名です。"
-        readOnly
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        hint="商品名は自由に変更できます。"
       />
     </ProductForm>
   );
@@ -149,7 +155,7 @@ function CustomForm({
   const [name, setName] = useState(initialName);
   const [unit, setUnit] = useState("個");
   const [minimumStock, setMinimumStock] = useState("1");
-  const nameOk = textLength(name) >= 1 && textLength(name) <= MAX_NAME_LENGTH;
+  const nameOk = isValidName(name);
   const submit = async () => {
     const stock = parseMinimumStock(minimumStock);
     if (stock === null) {
@@ -339,6 +345,13 @@ export function AddProductPage({ householdId, onBack, onDone }: Props) {
             onDone={onDone}
           />
         )}
+        {/* JAN の照会に Yahoo!ショッピング 商品検索 API を使うため、規定のクレジットを画面の下部に出す。
+            HTML は https://developer.yahoo.co.jp/attribution/ の(A)を改変せずに使う。
+            Tailwind の preflight がリンクの色・下線を消すので、ブラウザ既定の表示に戻す(revert)。 */}
+        <div
+          className="mt-8 text-center [&_a]:[color:revert] [&_a]:[text-decoration:revert]"
+          dangerouslySetInnerHTML={{ __html: YAHOO_CREDIT_HTML }}
+        />
       </div>
     </main>
   );

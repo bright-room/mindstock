@@ -26,6 +26,7 @@ import (
 	"github.com/bright-room/mindstock/server/internal/infra/db"
 	"github.com/bright-room/mindstock/server/internal/infra/eventbus"
 	"github.com/bright-room/mindstock/server/internal/infra/storage"
+	"github.com/bright-room/mindstock/server/internal/infra/yahoo"
 	"github.com/bright-room/mindstock/server/web"
 )
 
@@ -80,7 +81,7 @@ func run() error {
 	residentRepo := db.NewResidentRepository(gdb)
 	residents := appresident.NewService(residentRepo, householdRepo, tx, relay)
 	households := apphousehold.NewService(householdRepo, db.NewInvitationRepository(gdb), tx, relay)
-	catalog := appcatalog.NewService(catalogRepo)
+	catalog := appcatalog.NewService(catalogRepo, productSource(cfg.YahooClientID))
 	productRepo := db.NewProductRepository(gdb)
 	products := appproduct.NewService(productRepo, householdRepo, catalogRepo, images, tx, relay)
 	stock := appstock.NewService(productRepo, db.NewMovementRepository(gdb), db.NewWantedRepository(gdb), householdRepo, residentRepo, images, tx, time.Now, relay)
@@ -128,4 +129,13 @@ func run() error {
 		return fmt.Errorf("shutdown: %w", err)
 	}
 	return nil
+}
+
+// productSource は JAN の外部照会に使う情報源を返す。Client ID が無ければ外部を引かない。
+func productSource(yahooClientID string) appcatalog.ProductSource {
+	if yahooClientID == "" {
+		slog.Info("YAHOO_CLIENT_ID is not set; JAN lookup uses the catalog only")
+		return appcatalog.NoProductSource{}
+	}
+	return yahoo.New(yahooClientID, yahoo.Endpoint)
 }

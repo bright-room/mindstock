@@ -218,7 +218,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** JAN でカタログ商品を照会する */
+        /**
+         * JAN でカタログ商品を照会する
+         * @description カタログに無ければ外部の商品検索 API(Yahoo!ショッピング)を引き、見つかればカタログに保存して返す。
+         *     どちらにも無いとき、外部 API が使えないときは 404。
+         */
         get: operations["lookupCatalogByJan"];
         put?: never;
         post?: never;
@@ -535,6 +539,8 @@ export interface components {
         AdoptProductRequest: {
             /** Format: uuid */
             catalogItemId: string;
+            /** @description 世帯の商品名。採用フォームの初期値はカタログ商品名。 */
+            name: string;
             unit: string;
             /** Format: int32 */
             minimumStock: number;
@@ -547,6 +553,7 @@ export interface components {
             jan?: string;
         };
         ProductSettingsRequest: {
+            name: string;
             unit: string;
             /** Format: int32 */
             minimumStock: number;

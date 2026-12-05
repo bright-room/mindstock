@@ -98,12 +98,21 @@ describe("AddProductPage", () => {
     });
   });
 
-  it("結果行を選んで単位・最低在庫を変えて採用する", async () => {
+  it("Yahoo! のクレジットを規定のリンクで出す", () => {
+    setup();
+    const credit = screen.getByRole("link", { name: "Webサービス by Yahoo! JAPAN" });
+    expect(credit.getAttribute("href")).toBe("https://developer.yahoo.co.jp/sitemap/");
+  });
+
+  it("結果行を選んで商品名・単位・最低在庫を変えて採用する", async () => {
     const { post, onDone } = setup();
     await userEvent.type(searchBox(), "茶");
     await userEvent.click(await screen.findByText("緑茶 500ml"));
     expect(screen.getByText("世帯に採用する")).toBeTruthy();
-    expect(screen.getByText("商品マスタに登録された商品名です。")).toBeTruthy();
+    const name = screen.getByLabelText("商品名") as HTMLInputElement;
+    expect(name.value).toBe("緑茶 500ml");
+    await userEvent.clear(name);
+    await userEvent.type(name, "緑茶");
     await userEvent.click(screen.getByRole("button", { name: "本" }));
     const min = screen.getByLabelText("最低在庫");
     await userEvent.clear(min);
@@ -112,11 +121,11 @@ describe("AddProductPage", () => {
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith("/api/households/{householdId}/products/adoptions", {
         params: { path: { householdId: "h1" } },
-        body: { catalogItemId: "c1", unit: "本", minimumStock: 2 },
+        body: { catalogItemId: "c1", name: "緑茶", unit: "本", minimumStock: 2 },
       }),
     );
     await waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(showNotice).toHaveBeenCalledWith("「緑茶 500ml」を追加しました");
+    expect(showNotice).toHaveBeenCalledWith("「緑茶」を追加しました");
   });
 
   it("409 なら通知を出し、フォームを残す", async () => {

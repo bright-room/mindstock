@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	maxNameLength = 60
+	maxNameLength = 150
 	maxUnitLength = 10
 )
 
@@ -46,7 +46,7 @@ func trimmed(raw, label string, maxLen int) (string, error) {
 	return v, nil
 }
 
-// Name は商品名。trim 後 1〜60 文字(rune 数)。
+// Name は商品名。trim 後 1〜150 文字(rune 数)。
 type Name struct {
 	v string
 }
@@ -163,13 +163,8 @@ type Product struct {
 	Status       Status
 }
 
-// Adopt はカタログ商品を世帯の商品として採用する。
-func Adopt(hid household.ID, item catalog.Item, unit Unit, minimum MinimumStock) Product {
-	// カタログ商品名は商品名と同じ 1〜60 文字の規則なので、ここで失敗するのは不変条件の破れ。
-	name, err := NewName(item.Name.String())
-	if err != nil {
-		panic(err)
-	}
+// Adopt はカタログ商品を世帯の商品として採用する。名前は採用時に利用者が決める(初期値はカタログ商品名)。
+func Adopt(hid household.ID, item catalog.Item, name Name, unit Unit, minimum MinimumStock) Product {
 	return Product{
 		ID:           NewID(),
 		HouseholdID:  hid,
@@ -198,7 +193,8 @@ func AddCustom(hid household.ID, name Name, bc barcode.Barcode, unit Unit, minim
 	}
 }
 
-func (p Product) ChangeSettings(unit Unit, minimum MinimumStock) Product {
+func (p Product) ChangeSettings(name Name, unit Unit, minimum MinimumStock) Product {
+	p.Name = name
 	p.Unit = unit
 	p.MinimumStock = minimum
 	return p

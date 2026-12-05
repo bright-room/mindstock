@@ -98,7 +98,7 @@ domain(集約・値オブジェクト・ドメインエラー)← どの層か�
 | resident | 初回登録(UC1)・表示名変更(UC2)・居住者の解決(UC3)・自己照会(UC4) | `onboarding` / `settings` / `session` |
 | session | サインイン・コールバック・起動分岐・初回登録・トークン更新・ログアウト(UC-1〜6) | `welcome` / `onboarding` / `session` / `settings` |
 | household | 作成・参加・一覧と切替・改名・退出・招待・役割変更・除外・リアルタイム受信(UC3〜10) | `household` / `settings` / `onboarding` |
-| catalog | 名前検索・JAN 照会(UC-CAT-1・2)。カタログは初期データが無く、外部 API にも接続しない | `catalog` |
+| catalog | 名前検索・JAN 照会(UC-CAT-1・2)。カタログは初期データが無く、JAN 照会でカタログに無ければ Yahoo!ショッピング 商品検索 API を引いて保存する | `catalog` |
 | barcode | JAN の検証・JAN による商品の紐づけ(UC-1・2) | `catalog` |
 | inventory | 採用・独自追加・設定変更・画像・補充・消費・訂正・在庫一覧・履歴・活動・買い物リスト・手動希望・アーカイブ・消費予測・お知らせ(UC-INV-1〜16) | `stock` / `shopping` / `activity` / `catalog` / `notification` |
 

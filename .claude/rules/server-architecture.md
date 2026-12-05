@@ -18,7 +18,7 @@ http(Gin handler・SSE・エラー変換・SPA 配信)
 app(ユースケース = Service、Repository / 外部境界の interface、Event / Publisher / TxRunner)
   ▲
   │
-infra(db = GORM、storage = S3、auth = JWKS、eventbus = メッセージ基盤)      events(SSE ブローカー + Relay。Relay が app.Publisher の実装)
+infra(db = GORM、storage = S3、auth = JWKS、eventbus = メッセージ基盤、yahoo = 商品検索 API)      events(SSE ブローカー + Relay。Relay が app.Publisher の実装)
 
 domain(集約・値オブジェクト・ドメインエラー)← どの層からも参照してよい
 config(環境変数の読込)← main と infra が参照する
@@ -53,6 +53,7 @@ config(環境変数の読込)← main と infra が参照する
 - interface は使う側の `app/<ctx>/repository.go` に置く(例: `product.Repository`、`stock.MovementRepository`)。
 - DB の実装は `infra/db`(`NewProductRepository` 等)。GORM のモデル(`productRow` のような非公開の `xxxRow`)は `infra/db` に閉じ込め、`domain` の型と相互に変換する。`app` / `http` に GORM の型を出さない。
 - 外部ストレージは interface を `app`(`product.ImageStorage`)、実装を `infra/storage`(`S3`)に置く。
+- JAN から商品名を引く外部の情報源は interface を `app`(`catalog.ProductSource`)、実装を `infra/yahoo`(Yahoo!ショッピング 商品検索 API)に置く。使わないとき(`YAHOO_CLIENT_ID` 未設定)は `catalog.NoProductSource` を渡す。`main.go` で選ぶ。
 - JWT 検証は `http` の認証ミドルウェアだけが使うため、interface `TokenVerifier` を `http/middleware.go` に、実装 `Verifier` を `infra/auth` に置く。
 - メッセージ基盤は interface `events.MessageBus` を `events` に、実装を `infra/eventbus` に置く(`eventbus.Open` が `EVENT_BUS_URL` のスキームで実装を選ぶ。現在は `nats://` のみ)。基盤固有の型・名前(NATS 等)を `infra/eventbus` の外に出さない。基盤を替えるときは `infra/eventbus` に実装を足すだけにする。
 - 不在は Repository 実装が `gorm.ErrRecordNotFound` を `domain.ErrNotFound` に、一意制約違反を `domain.ErrConflict` に包み直して返す(`error-handling.md`)。
