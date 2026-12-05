@@ -117,7 +117,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** メンバーを世帯から除外する */
+        /**
+         * メンバーを世帯から除外する
+         * @description revokeInvitations が true なら、同じトランザクションで世帯の有効な招待もすべて失効させる(外した人が手元のコードで再参加できないように)。
+         */
         delete: operations["removeMember"];
         options?: never;
         head?: never;
@@ -916,7 +919,9 @@ export interface operations {
     };
     removeMember: {
         parameters: {
-            query?: never;
+            query?: {
+                revokeInvitations?: boolean;
+            };
             header?: never;
             path: {
                 householdId: components["parameters"]["HouseholdId"];

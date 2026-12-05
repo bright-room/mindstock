@@ -106,14 +106,53 @@ func (s *Service) ChangeRole(ctx context.Context, actor dresident.ID, hid dhouse
 }
 
 func (s *Service) RemoveMember(ctx context.Context, actor dresident.ID, hid dhousehold.ID, target dresident.ID) (dhousehold.Household, error) {
-	h, err := s.update(ctx, hid, func(h dhousehold.Household) (dhousehold.Household, error) {
-		return h.RemoveMember(actor, target)
+	return s.removeMember(ctx, actor, hid, target, false)
+}
+
+// RemoveMemberAndRevokeInvitations はメンバーを外し、同じトランザクションで世帯の有効な招待もすべて失効させる。
+// 外した人が手元の古いコードで再参加できないようにするため。
+func (s *Service) RemoveMemberAndRevokeInvitations(ctx context.Context, actor dresident.ID, hid dhousehold.ID, target dresident.ID) (dhousehold.Household, error) {
+	return s.removeMember(ctx, actor, hid, target, true)
+}
+
+func (s *Service) removeMember(ctx context.Context, actor dresident.ID, hid dhousehold.ID, target dresident.ID, revokeInvitations bool) (dhousehold.Household, error) {
+	var removed dhousehold.Household
+	err := s.tx.InTx(ctx, func(ctx context.Context) error {
+		current, err := s.households.FindByIDForUpdate(ctx, hid)
+		if err != nil {
+			return err
+		}
+		removed, err = current.RemoveMember(actor, target)
+		if err != nil {
+			return err
+		}
+		if err := s.households.Save(ctx, removed); err != nil {
+			return err
+		}
+		if !revokeInvitations {
+			return nil
+		}
+		invs, err := s.invitations.ListUsable(ctx, hid)
+		if err != nil {
+			return err
+		}
+		for _, inv := range invs {
+			revoked, err := removed.RevokeInvitation(actor, inv)
+			if err != nil {
+				return err
+			}
+			if err := s.invitations.Save(ctx, revoked); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return dhousehold.Household{}, err
 	}
+	s.pub.Publish(app.HouseholdChanged{Household: hid})
 	s.pub.Publish(app.MembershipRevoked{Household: hid, Resident: target})
-	return h, nil
+	return removed, nil
 }
 
 // IssueInvitation は招待を発行する。コードが衝突したら再採番し、最大 3 回試す。

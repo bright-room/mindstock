@@ -194,6 +194,23 @@ func TestRemoveMember(t *testing.T) {
 	}
 }
 
+// revokeInvitations=true なら、外すと同時に世帯の有効な招待も失効する。指定が無ければ招待は残る。
+func TestRemoveMember_RevokeInvitations(t *testing.T) {
+	env := newHouseholdEnv(t)
+	hh := env.createHousehold(t, tokOwner)
+	env.join(t, hh, "member", dhousehold.RoleMember)
+	member := env.resident(t, "member")
+	inv := env.issue(t, hh, tokOwner, "viewer")
+	path := "/api/households/" + hh.Id.String() + "/members/" + member.ID.String()
+
+	w := do(env.e, "DELETE", path+"?revokeInvitations=true", tokOwner, "")
+	if w.Code != 204 {
+		t.Fatalf("status = %d %s", w.Code, w.Body.String())
+	}
+	wantError(t, do(env.e, "GET", "/api/invitations/"+inv.Code, tokOther, ""), 409, api.ErrorCodeConflict)
+	wantError(t, do(env.e, "DELETE", path+"?revokeInvitations=yes", tokOwner, ""), 400, api.ErrorCodeValidation)
+}
+
 func TestHouseholdID_Malformed(t *testing.T) {
 	env := newHouseholdEnv(t)
 	wantError(t, do(env.e, "PATCH", "/api/households/not-a-uuid", tokOwner, `{"name":"x"}`), 400, api.ErrorCodeValidation)

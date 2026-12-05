@@ -214,11 +214,18 @@ paths:
     delete:
       operationId: removeMember
       summary: メンバーを世帯から除外する
+      description: revokeInvitations が true なら、同じトランザクションで世帯の有効な招待もすべて失効させる(外した人が手元のコードで再参加できないように)。
       security:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/HouseholdId'
         - $ref: '#/components/parameters/ResidentId'
+        - name: revokeInvitations
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
       responses:
         '204':
           description: 除外した

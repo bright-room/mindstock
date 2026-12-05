@@ -6,6 +6,7 @@ import { useApp } from "../../app/AppProviders";
 import { showNotice } from "../../app/notice";
 import { Avatar } from "../../ui/Avatar";
 import { Button } from "../../ui/Button";
+import { Checkbox } from "../../ui/Checkbox";
 import { Dialog } from "../../ui/Dialog";
 import { RadioGroup } from "../../ui/RadioGroup";
 import type { Household } from "./activeHousehold";
@@ -22,6 +23,8 @@ function MemberBody({ household, member, onClose }: Omit<Props, "open">) {
   const { api } = useApp();
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
+  // 外した人が手元の古いコードで再参加できないよう、既定で招待も失効させる
+  const [revokeInvitations, setRevokeInvitations] = useState(true);
   const [pending, setPending] = useState(false);
 
   const params = { path: { householdId: household.id, residentId: member.residentId } };
@@ -60,8 +63,13 @@ function MemberBody({ household, member, onClose }: Omit<Props, "open">) {
     setConfirming(false);
     setPending(true);
     try {
-      await api.DELETE("/api/households/{householdId}/members/{residentId}", { params });
-      await queryClient.invalidateQueries({ queryKey: ["households"] });
+      await api.DELETE("/api/households/{householdId}/members/{residentId}", {
+        params: revokeInvitations ? { ...params, query: { revokeInvitations: true } } : params,
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["households"] }),
+        queryClient.invalidateQueries({ queryKey: ["invitations", household.id] }),
+      ]);
       onClose();
     } catch (error) {
       await fail(error, "オーナーは外せません。", "世帯から外せませんでした");
@@ -137,7 +145,18 @@ function MemberBody({ household, member, onClose }: Omit<Props, "open">) {
             </Button>
           </>
         }
-      />
+      >
+        <div className="flex flex-col gap-1">
+          <Checkbox
+            checked={revokeInvitations}
+            onCheckedChange={setRevokeInvitations}
+            label="有効な招待コードもすべて失効させる"
+          />
+          <p className="m-0 text-sm text-ink-sub">
+            外した人が手元の招待コードで再び参加できないようにします。まだ使っていない招待コードも使えなくなります。
+          </p>
+        </div>
+      </Dialog>
     </>
   );
 }

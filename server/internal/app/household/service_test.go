@@ -421,6 +421,62 @@ func TestRemoveMember_PublishesChangedThenRevoked(t *testing.T) {
 	)
 }
 
+// 外すときに失効させると、その世帯の有効な招待だけがすべて失効し、外した人は古いコードで再参加できない。
+func TestRemoveMemberAndRevokeInvitations(t *testing.T) {
+	e := newEnv()
+	ctx := context.Background()
+	owner, member, other := newResident(t, "owner"), newResident(t, "member"), newResident(t, "other")
+	h := e.create(t, owner)
+	inv := e.issue(t, owner, h, dhousehold.RoleMember)
+	if _, err := e.svc.Join(ctx, member, inv.Code); err != nil {
+		t.Fatal(err)
+	}
+	second := e.issue(t, owner, h, dhousehold.RoleViewer)
+	otherH := e.create(t, other)
+	otherInv := e.issue(t, other, otherH, dhousehold.RoleMember)
+
+	if _, err := e.svc.RemoveMemberAndRevokeInvitations(ctx, member.ID, h.ID, owner.ID); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("err = %v, want ErrForbidden", err)
+	}
+	if _, err := e.svc.PreviewInvitation(ctx, owner.ID, inv.Code); err != nil {
+		t.Fatalf("invitation must stay usable after a failed removal: %v", err)
+	}
+
+	got, err := e.svc.RemoveMemberAndRevokeInvitations(ctx, owner.ID, h.ID, member.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Members) != 1 {
+		t.Errorf("members = %d, want 1", len(got.Members))
+	}
+	for _, c := range []dhousehold.Code{inv.Code, second.Code} {
+		if _, err := e.svc.Join(ctx, member, c); !errors.Is(err, domain.ErrConflict) {
+			t.Errorf("join with %s err = %v, want ErrConflict", c, err)
+		}
+	}
+	if _, err := e.svc.PreviewInvitation(ctx, other.ID, otherInv.Code); err != nil {
+		t.Errorf("other household's invitation must stay usable: %v", err)
+	}
+}
+
+// 失効させずに外すと、外した人は古いコードで再参加できる(これまでどおり)。
+func TestRemoveMember_KeepsInvitations(t *testing.T) {
+	e := newEnv()
+	ctx := context.Background()
+	owner, member := newResident(t, "owner"), newResident(t, "member")
+	h := e.create(t, owner)
+	inv := e.issue(t, owner, h, dhousehold.RoleMember)
+	if _, err := e.svc.Join(ctx, member, inv.Code); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.RemoveMember(ctx, owner.ID, h.ID, member.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Join(ctx, member, inv.Code); err != nil {
+		t.Errorf("rejoin err = %v", err)
+	}
+}
+
 func TestLeave_PublishesRevokedForActor(t *testing.T) {
 	e := newEnv()
 	ctx := context.Background()

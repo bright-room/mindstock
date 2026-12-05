@@ -84,18 +84,38 @@ describe("MemberDialog", () => {
     expect(screen.queryByRole("button", { name: "世帯から外す" })).toBeNull();
   });
 
-  it("外すを確認すると DELETE し、世帯一覧を無効化して閉じる", async () => {
+  it("外すを確認すると、既定では招待の失効も指定して DELETE し、世帯一覧と招待一覧を無効化して閉じる", async () => {
     const { del, invalidate, onClose } = setup({ myRole: "owner", member: hanako });
     await userEvent.click(screen.getByRole("button", { name: "世帯から外す" }));
     expect(
       screen.getByText("はなこ さんを世帯から外しますか? 共有はすぐに解除されます。"),
     ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("checkbox", { name: "有効な招待コードもすべて失効させる" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    await userEvent.click(screen.getByRole("button", { name: "外す" }));
+    await waitFor(() =>
+      expect(del).toHaveBeenCalledWith("/api/households/{householdId}/members/{residentId}", {
+        params: { ...path.params, query: { revokeInvitations: true } },
+      }),
+    );
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["households"] }));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["invitations", "h1"] });
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("招待の失効を外すと、招待を残したまま DELETE する", async () => {
+    const { del } = setup({ myRole: "owner", member: hanako });
+    await userEvent.click(screen.getByRole("button", { name: "世帯から外す" }));
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: "有効な招待コードもすべて失効させる" }),
+    );
     await userEvent.click(screen.getByRole("button", { name: "外す" }));
     await waitFor(() =>
       expect(del).toHaveBeenCalledWith("/api/households/{householdId}/members/{residentId}", path),
     );
-    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["households"] }));
-    expect(onClose).toHaveBeenCalled();
   });
 
   it("確認で「やめる」なら DELETE しない", async () => {
