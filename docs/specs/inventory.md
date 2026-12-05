@@ -33,9 +33,9 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
   2. 利用者が商品名・単位・最低在庫を入力して確定する。商品名は編集できる入力欄で、初期値はカタログ商品名。画面は商品名が trim 後 1〜150 文字、単位が trim 後 1〜10 文字、最低在庫が 0 以上の整数でないと確定できない。単位は候補(`COMMON_UNITS`)から選ぶか自由に入力する。
   3. フロントエンドが `POST /api/households/{householdId}/products/adoptions` に `{catalogItemId, name, unit, minimumStock}` を送る。
   4. `Handler.AdoptProduct` が `RequireRegistered` で操作者を取り出し、`product.NewName` / `product.NewUnit` / `product.NewMinimumStock` で入力を検証する。
-  5. `product.Service.Adopt` が世帯を読み `Household.RequireCanEditStock` で認可し、`catalog.Repository.FindByID` でカタログ商品を引く。
+  5. `product.Service.Adopt` がトランザクション内で世帯を共有ロックして読み(`FindByIDForShare`)、`Household.RequireCanEditStock` で認可し、`catalog.Repository.FindByID` でカタログ商品を引く。
   6. `product.Adopt` が商品を作る。名前は指定されたものを使い(直した名前は世帯の商品にだけ残り、カタログには書き戻さない)、JAN はカタログ商品からコピーし、由来としてカタログ商品 ID を持つ。状態は `active`、画像なし、手動希望なし。
-  7. トランザクション内で `ProductRepository.Create` が `products` に 1 行登録する。コミット後に `product.changed` を発行する。
+  7. 同じトランザクション内で `ProductRepository.Create` が `products` に 1 行登録する。コミット後に `product.changed` を発行する。
   8. `201` と `Product` が返る。画面は `["stocks", householdId]` を無効化して在庫一覧を取り直す。
 - **代替・例外フロー**:
   - カタログ商品 ID が存在しない → `domain.ErrNotFound` → `404`。
@@ -52,7 +52,7 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
   1. 利用者が商品追加画面で名前・単位・最低在庫を入力する。JAN 照会が `404` だった場合は、その JAN を読み取り専用で引き継ぐ。
   2. フロントエンドが `POST /api/households/{householdId}/products` に `{name, unit, minimumStock, jan?}` を送る。
   3. `Handler.AddCustomProduct` が `product.NewName`、`jan` があれば `barcode.NewJAN`、単位と最低在庫を検証する。`jan` が無ければ `barcode.Unlinked()`。
-  4. `product.Service.AddCustom` が `RequireCanEditStock` で認可し、`product.AddCustom` で商品を作る。由来は独自追加(カタログ商品 ID なし)。
+  4. `product.Service.AddCustom` がトランザクション内で世帯を共有ロックして読み、`RequireCanEditStock` で認可し、`product.AddCustom` で商品を作る。由来は独自追加(カタログ商品 ID なし)。
   5. `ProductRepository.Create` が `products` に登録し、コミット後に `product.changed` を発行する。`201` と `Product` が返る。
 - **代替・例外フロー**:
   - 名前が trim 後 1〜150 文字でない → `400`。
@@ -68,7 +68,7 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
   1. 利用者が商品詳細の「商品の設定」(`ProductSettingsDialog`)で商品名・JAN・単位・最低在庫を変え、保存する。JAN の欄は `parseJan` で即時に確かめ、正しくなければ「JANコードが正しくありません」を出す。欄を空にすると JAN なしになる。画面は値が有効で、いずれかが変わったときだけ保存できる。
   2. フロントエンドが `PUT /api/products/{productId}/settings` に `{name, unit, minimumStock, jan?}` を送る(まとめて 1 回で送る)。JAN があるときだけ `jan` を加え、省くと JAN なしにする。
   3. ハンドラが `jan` があれば `barcode.NewJAN` で検証して `barcode.LinkedTo`、無ければ `barcode.Unlinked()` を組み立てる。
-  4. `product.Service.ChangeSettings` がトランザクション内で `FindByIDForUpdate`(商品行をロック)→ `RequireCanManageMaster` → `Product.ChangeSettings` → `ProductRepository.Save` を行う。コミット後に `product.changed` を発行する。
+  4. `product.Service.ChangeSettings` がトランザクション内で `FindByIDForUpdate`(商品行をロック)→ 世帯を共有ロックして `RequireCanManageMaster` → `Product.ChangeSettings` → `ProductRepository.Save` を行う。コミット後に `product.changed` を発行する。
   5. `200` と更新後の `Product` が返る。画面(`useChangeProductSettings`)は返った商品で `["stocks", householdId]` の該当行を差し替えたうえで、在庫状態・要否をサーバで計算し直した値に揃えるため `["stocks", householdId]` と `["activity", householdId]` を無効化して取り直す。
 - **代替・例外フロー**:
   - 商品が無い、または非メンバー → `404`。メンバーだが `owner` でない → `403`。
@@ -87,8 +87,8 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
   3. フロントエンドが `PUT /api/products/{productId}/image` に multipart(フィールド `image`)で送る。
   4. ルータ(`limitImageUpload`)がこの経路の本文を 8 MiB + 64 KiB までに制限する。`imagePart` が `image` パートを探す。
   5. `product.Service.UploadImage` が商品を読み、保存の前に `RequireCanManageMaster` で認可する(権限の無い人にストレージを使わせない)。
-  6. `ImageStorage.Store`(`infra/storage` の `S3`)が画像を加工して保存する。加工は 8 MiB 以下・40 メガピクセル以下の JPEG / PNG / GIF / WebP をデコードし、白地に描いて最大辺 512px に縮小(縦横比を保ち、小さい画像は拡大しない)し、品質 85 の JPEG に作り直す。保存キーは出力 JPEG の sha256(小文字 16 進 64 文字)で、S3 互換ストレージに `image/jpeg` として PUT する。
-  7. トランザクション内で商品をロックして読み直し、もう一度認可して、`Product.ChangeImage` → `Save` で `products.image_key` を更新する。コミット後に `product.changed` を発行する。
+  6. `ImageStorage.Store`(`infra/storage` の `S3`)が画像を加工して保存する。加工は 8 MiB 以下・40 メガピクセル以下の JPEG / PNG / GIF / WebP をデコードし、白地に描いて最大辺 512px に縮小(縦横比を保ち、小さい画像は拡大しない)し、品質 85 の JPEG に作り直す。デコードと縮小はサーバのプロセスごとに同時 1 件までで、重なった分は前の処理が終わるのを待つ。保存キーは出力 JPEG の sha256(小文字 16 進 64 文字)で、S3 互換ストレージに `image/jpeg` として PUT する。
+  7. トランザクション内で商品をロックして読み直し、世帯を共有ロックしてもう一度認可して、`Product.ChangeImage` → `Save` で `products.image_key` を更新する。コミット後に `product.changed` を発行する。
   8. `200` と、署名付き URL(`imageUrl`)を含む更新後の `Product` が返る。画面は在庫一覧のキャッシュの該当行を差し替える。
 - **基本フロー(取り外し)**:
   1. 利用者が画像欄で取り外す。フロントエンドが `DELETE /api/products/{productId}/image` を呼ぶ。
@@ -118,7 +118,7 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
   1. 利用者が商品詳細(`ProductDetailPage`)の「補充」、または買い物リストの「補充」から補充シート(`MoveSheet`)を開き、数量・メモ・日付を指定する。日付は「今日」「昨日」「おととい」の選択肢か日付入力で選び、未来日は今日に丸める。
   2. フロントエンドが `POST /api/products/{productId}/replenishments` に `{quantity, occurredAt, note?}` を送る。`occurredAt` は「選んだ日付(ブラウザのローカル日付)+ 送信時の時・分・秒」を ISO 8601 にしたもの(`occurredAtOf`)。買い物リストからの補充は日付欄を出さず、送信時の現在時刻を送る。
   3. `Handler.Replenish` が `moveInput` で `stock.NewQuantity` / `stock.NewNote` を検証する(`note` を省けば空文字)。
-  4. `stock.Service.Replenish` がトランザクション内で商品行をロックして読み(`FindByIDForUpdate`)、`RequireCanEditStock` で認可し、変動を読んで在庫集約を組み立てる。
+  4. `stock.Service.Replenish` がトランザクション内で商品行をロックして読み(`FindByIDForUpdate`)、世帯を共有ロックして読み(`FindByIDForShare`)、`RequireCanEditStock` で認可し、変動を読んで在庫集約を組み立てる。
   5. `Stock.Replenish` が、商品がアーカイブ済みでないことを確かめて補充の変動を作る。実行者は操作者。
   6. `MovementRepository.Append` が `stock_movements` に 1 行追記し、同じトランザクションで `WantedRepository.Set` が手動希望を外す。コミット後に `stock.changed` を発行する。
   7. `204` が返る。画面は在庫一覧・その商品の履歴・活動履歴を取り直す。
@@ -232,7 +232,7 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
      - 買い物リストの「リストから外す」
      - 買い物リストの「在庫から探して追加」(`AddToListSheet`。`need=none` の商品を名前で絞り込んで選ぶ)
   2. フロントエンドが `PUT /api/products/{productId}/wanted` に `{wanted}` を送る。世帯 ID は送らない。
-  3. `stock.Service.SetWanted` がトランザクション内で商品行をロックし(補充と直列化する)、`RequireCanEditStock` で認可する。
+  3. `stock.Service.SetWanted` がトランザクション内で商品行をロックし(補充と直列化する)、世帯を共有ロックして `RequireCanEditStock` で認可する。
   4. `wanted=true` かつ商品がアーカイブ済みなら拒む。それ以外は `WantedRepository.Set` が `products.wanted` を上書きする。コミット後に `stock.changed` を発行し、`204` を返す。
   5. 画面は在庫一覧を取り直す。
 - **代替・例外フロー**:
@@ -249,7 +249,7 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
 - **基本フロー(アーカイブ)**:
   1. 利用者が商品の設定ダイアログの「この商品をアーカイブ」を押す。数量が 0 でなければボタンを無効にし、残数と「アーカイブは在庫が 0 のときだけできます」を出す。確認のダイアログは無い。
   2. フロントエンドが `POST /api/products/{productId}/archive` を呼ぶ。
-  3. `stock.Service.Archive` がトランザクション内で商品行をロックし、`RequireCanManageMaster` で認可し、変動を読んで在庫集約を組む。
+  3. `stock.Service.Archive` がトランザクション内で商品行をロックし、世帯を共有ロックして `RequireCanManageMaster` で認可し、変動を読んで在庫集約を組む。
   4. `Stock.Archive` が、正味数量がちょうど 0 であることを確かめて状態を `archived` にする。`ProductRepository.Save` で状態を更新し、手動希望を外す。コミット後に `product.changed` を発行し、`204` を返す。
   5. 画面は在庫一覧・アーカイブ済み一覧・活動履歴を取り直し、商品詳細から戻る。
 - **基本フロー(アーカイブ済み一覧と復元)**:
@@ -292,7 +292,7 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
   - 対象が無い → 「お知らせはありません」と出す。
   - 既読の管理は無い。在庫一覧が変われば、お知らせもすぐ変わる。
   - 端末への通知(プッシュ通知)は無い。
-  - 在庫一覧の取り直しに失敗しても、直前に取れたデータでお知らせと赤い点が残る。
+  - 在庫一覧の取り直しに失敗したら、直前に取れたデータでお知らせを出し続けない。赤い点を消し、シートには「お知らせを読み込めませんでした」と再試行を出す。
   - アクティブ世帯が切り替わると、開いていたシートは閉じる。
 
 ### UC-INV-17: アーカイブ済みの商品と JAN が重なったら復元へ誘導する
@@ -566,9 +566,9 @@ Stock
 | メソッド | 認可 | 説明 |
 |---|---|---|
 | `List(ctx, actor, hid, status)` | `RequireMember` | 商品(画像 URL 付きの `View`)を作成順に返す |
-| `Adopt` / `AddCustom` | `RequireCanEditStock` | 商品を作って `Create`。コミット後に `ProductChanged` |
-| `ChangeSettings` / `RemoveImage` | `RequireCanManageMaster` | 商品をロック → 認可 → 更新 → `Save`。コミット後に `ProductChanged` |
-| `UploadImage` | `RequireCanManageMaster` | 認可 → `ImageStorage.Store` → ロックして再認可 → `Save`。コミット後に `ProductChanged` |
+| `Adopt` / `AddCustom` | `RequireCanEditStock` | 世帯を共有ロック → 認可 → 商品を作って `Create`。コミット後に `ProductChanged` |
+| `ChangeSettings` / `RemoveImage` | `RequireCanManageMaster` | 商品をロック → 世帯を共有ロックして認可 → 更新 → `Save`。コミット後に `ProductChanged` |
+| `UploadImage` | `RequireCanManageMaster` | 認可 → `ImageStorage.Store` → 商品をロックし、世帯を共有ロックして再認可 → `Save`。コミット後に `ProductChanged` |
 
 `server/internal/app/stock/service.go` の `Service`(現在時刻 `now` を外から受け取る)
 
@@ -577,10 +577,10 @@ Stock
 | `List(ctx, actor, hid)` | `RequireMember` | 採用中の在庫を作成順に返す(`StockView`: 商品・数量・状態・手動希望・要否・予測) |
 | `History(ctx, actor, pid)` | `RequireMember` | 補充・消費の行(`HistoryRow`)を新しい順に返す |
 | `Activity(ctx, actor, hid)` | `RequireMember` | 採用中の商品の行(`ActivityRow`)を新しい順に返す |
-| `Replenish` / `Consume` | `RequireCanEditStock` | 商品をロック → 認可 → 集約で変動を作る → 追記(補充は手動希望も外す)。コミット後に `StockChanged` |
+| `Replenish` / `Consume` | `RequireCanEditStock` | 商品をロック → 世帯を共有ロックして認可 → 集約で変動を作る → 追記(補充は手動希望も外す)。コミット後に `StockChanged` |
 | `Correct(ctx, actor, target, q, reason)` | `RequireCanEditStock` | `ProductOf` → 補充・消費と同じ流れ。発生時刻は `now()` |
-| `SetWanted(ctx, actor, pid, w)` | `RequireCanEditStock` | 商品をロック → 認可 → アーカイブ済みへの `true` を拒む → `Set`。コミット後に `StockChanged` |
-| `Archive` / `Unarchive` | `RequireCanManageMaster` | 商品をロック → 認可 → 集約で状態を変える → `Save` → 手動希望を外す。コミット後に `ProductChanged` |
+| `SetWanted(ctx, actor, pid, w)` | `RequireCanEditStock` | 商品をロック → 世帯を共有ロックして認可 → アーカイブ済みへの `true` を拒む → `Set`。コミット後に `StockChanged` |
+| `Archive` / `Unarchive` | `RequireCanManageMaster` | 商品をロック → 世帯を共有ロックして認可 → 集約で状態を変える → `Save` → 手動希望を外す。コミット後に `ProductChanged` |
 
 ### フロントエンド
 
@@ -661,11 +661,7 @@ inventory 専用のエラー型は無い。実行者の居住者が見つから�
 - 入力の検証がメンバー確認より先に走る。非メンバーが不正な値を送ると `404` ではなく `400` になる。
 - 数量・最低在庫・正味数量の上限は 999,999(int32 のあふれを防ぐため)。上限を設ける前に保存された値は DB から読むときに拒まない(`RestoreQuantity` / `RestoreMinimumStock` は下限だけを確かめる)。上限を超えた在庫でも、減らす訂正は通る。
 - 画面: 数量のステッパーは 999,999 で「増やす」が押せない。補充シートは補充後に上限を超えるなら「在庫の上限(999,999)を超えます」と出して確定させない。訂正の `409` は「訂正すると在庫がマイナスか上限超えになります」。最低在庫の入力欄は 999,999 を超えると確定できない。
+- 商品・在庫の更新(商品の作成・設定・画像、補充・消費・訂正、手動希望、アーカイブ・復元)は、認可に使う世帯の行を共有ロック(`FOR SHARE`)で読む。役割の変更・除外(世帯を `FOR UPDATE`)と重なると、そのコミットを待ってから新しい役割で判定する。更新どうしは待ち合わせない。
+- 画像のデコードは 40 メガピクセルまで許す(展開すると 160MB ほど)。代わりにサーバのプロセスごとに同時 1 件までにして、メモリを使い切らないようにしている。サーバは EXIF の向きを見ない。向きはクライアントの縮小で反映し、縮小に失敗して原ファイルを送ったときだけ向きがずれうる。
+- コミット後の画像 URL の発行に失敗すると、更新は済んでいるのに `500` を返す。発行はサーバ内での署名だけで通信をしないので、失敗するのは資格情報などの設定が誤っているときに限られ、その場合はどの画面の画像も出ない。
 - どの商品からも参照されなくなった画像の実体は消さない(取り外し・差し替えでも残る)。保存キーは内容のハッシュで、同じ実体を複数の商品が共有しうるため、消すには参照の有無を確かめる必要があり、掃除が複雑になる。
-
-### 後続で対応する(フェーズ 3・4a・4b・5 申し送り)
-
-- 商品・在庫の更新は商品の行だけをロックし、世帯の行はロックしない。役割の降格や除外と並行すると、変更前の権限で更新が通りうる(関連コンテキスト参照: household)。
-- 画像のデコードは 40 メガピクセルまで許し、1 リクエストで大きなメモリを使いうる。同時実行の制限は無い。サーバは EXIF の向きを見ない(クライアントの縮小が失敗したときだけ影響する)。
-- コミット後の画像 URL の発行に失敗すると、更新は済んでいるのに `500` を返す。
-- 在庫一覧の取り直しが失敗しても、直前のデータでお知らせと赤い点が残る。
