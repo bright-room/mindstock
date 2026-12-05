@@ -1,3 +1,4 @@
+// mindstock は家庭の在庫管理サーバ。API と SPA を 1 つのバイナリで配信する。
 package main
 
 import (

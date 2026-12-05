@@ -1,3 +1,4 @@
+// Package barcode は商品のバーコード(JAN)を表す値オブジェクトを提供する。
 package barcode
 
 import (

@@ -31,10 +31,10 @@ func NewCode(raw string) (Code, error) {
 
 // GenerateCode は文字集合から一様に 6 文字を採番する。
 func GenerateCode() Code {
-	max := big.NewInt(int64(len(codeAlphabet)))
+	limit := big.NewInt(int64(len(codeAlphabet)))
 	b := make([]byte, codeLength)
 	for i := range b {
-		n, err := rand.Int(rand.Reader, max)
+		n, err := rand.Int(rand.Reader, limit)
 		if err != nil {
 			panic(fmt.Sprintf("crypto/rand failed: %v", err))
 		}

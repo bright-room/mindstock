@@ -1,3 +1,4 @@
+// Package catalog は商品カタログの品目を表すドメインモデル。
 package catalog
 
 import (

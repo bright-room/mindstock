@@ -1,3 +1,4 @@
+// Package product は商品と商品画像のユースケース。
 package product
 
 import (
@@ -94,7 +95,7 @@ func (s *Service) create(ctx context.Context, p dproduct.Product) (View, error) 
 }
 
 // Adopt はカタログ商品を世帯の商品として採用する。
-func (s *Service) Adopt(ctx context.Context, actor dresident.ID, hid dhousehold.ID, item dcatalog.ItemID, unit dproduct.Unit, min dproduct.MinimumStock) (View, error) {
+func (s *Service) Adopt(ctx context.Context, actor dresident.ID, hid dhousehold.ID, item dcatalog.ItemID, unit dproduct.Unit, minimum dproduct.MinimumStock) (View, error) {
 	err := s.authorize(ctx, hid, func(h dhousehold.Household) error { return h.RequireCanEditStock(actor) })
 	if err != nil {
 		return View{}, err
@@ -103,16 +104,16 @@ func (s *Service) Adopt(ctx context.Context, actor dresident.ID, hid dhousehold.
 	if err != nil {
 		return View{}, err
 	}
-	return s.create(ctx, dproduct.Adopt(hid, it, unit, min))
+	return s.create(ctx, dproduct.Adopt(hid, it, unit, minimum))
 }
 
 // AddCustom はカタログに依らず独自の商品を追加する。
-func (s *Service) AddCustom(ctx context.Context, actor dresident.ID, hid dhousehold.ID, name dproduct.Name, bc barcode.Barcode, unit dproduct.Unit, min dproduct.MinimumStock) (View, error) {
+func (s *Service) AddCustom(ctx context.Context, actor dresident.ID, hid dhousehold.ID, name dproduct.Name, bc barcode.Barcode, unit dproduct.Unit, minimum dproduct.MinimumStock) (View, error) {
 	err := s.authorize(ctx, hid, func(h dhousehold.Household) error { return h.RequireCanEditStock(actor) })
 	if err != nil {
 		return View{}, err
 	}
-	return s.create(ctx, dproduct.AddCustom(hid, name, bc, unit, min))
+	return s.create(ctx, dproduct.AddCustom(hid, name, bc, unit, minimum))
 }
 
 // requireMasterManager は商品が属する世帯で actor がマスタを管理できることを確認する。
@@ -141,9 +142,9 @@ func (s *Service) update(ctx context.Context, actor dresident.ID, pid dproduct.I
 	return NewView(ctx, s.images, updated)
 }
 
-func (s *Service) ChangeSettings(ctx context.Context, actor dresident.ID, pid dproduct.ID, unit dproduct.Unit, min dproduct.MinimumStock) (View, error) {
+func (s *Service) ChangeSettings(ctx context.Context, actor dresident.ID, pid dproduct.ID, unit dproduct.Unit, minimum dproduct.MinimumStock) (View, error) {
 	return s.update(ctx, actor, pid, func(p dproduct.Product) dproduct.Product {
-		return p.ChangeSettings(unit, min)
+		return p.ChangeSettings(unit, minimum)
 	})
 }
 

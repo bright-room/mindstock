@@ -77,7 +77,7 @@ func (row productRow) toDomain() (product.Product, error) {
 	if err != nil {
 		return corrupt(err)
 	}
-	min, err := product.RestoreMinimumStock(row.MinimumStock)
+	minimum, err := product.RestoreMinimumStock(row.MinimumStock)
 	if err != nil {
 		return corrupt(err)
 	}
@@ -112,7 +112,7 @@ func (row productRow) toDomain() (product.Product, error) {
 		Barcode:      bc,
 		Origin:       origin,
 		Unit:         unit,
-		MinimumStock: min,
+		MinimumStock: minimum,
 		Image:        image,
 		Status:       status,
 	}, nil
