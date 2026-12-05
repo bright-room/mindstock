@@ -6,34 +6,9 @@
 
 **ユーザとのやり取りは全て日本語で行う。** 応答・説明・質問・PR/commit メッセージ・コードコメントを含め、ユーザ向けの文章は日本語で書く(英語で返さない)。
 
-## 技術スタック
+## 参照先
 
-- Go / Gin / GORM(AutoMigrate。SQL マイグレーションは持たない)
-- oapi-codegen(gin server、strict モード)/ openapi-typescript + openapi-fetch
-- React / Vite / TypeScript / Tailwind CSS v4 / Radix UI / TanStack Query・Router
-- oidc-client-ts(Authorization Code + PKCE)/ fetch ベースの SSE
-- PostgreSQL / S3 互換ストレージ(Garage)/ Zitadel OIDC
-- テスト: Go は `testing` + testcontainers-go、web は Vitest + Testing Library + Storybook
-
-(バージョンは `server/go.mod` / `web/package.json` / `mise.toml` を参照。本ファイルには記載しない)
-
-## ディレクトリ構成
-
-- `api/openapi.yaml` — API 契約(正本)
-- `server/` — Go サーバ。`cmd/mindstock`(起動)、`internal/{domain,app,infra,http,events,config}`、`web/`(ビルド済み SPA の embed 先)
-- `web/` — React + Vite + TS。`src/{api,app,features,ui,theme,testing}`
-- `docker/` / `compose.yml` — ローカル依存(Postgres / Zitadel / Garage)
 - `docs/specs/` / `docs/knowledge/` — 仕様書 / 業務知識
-
-## 主要コマンド
-
-- 依存起動: `mise run up`(停止は `mise run down`)
-- サーバ起動: `mise run server`(:8090)
-- web dev server: `mise run web`(:8080)
-- コード生成: `mise run gen`(OpenAPI から Go / TS を再生成)
-- server: `cd server && go test ./... && golangci-lint run ./...`
-- web: `cd web && npm test` / `npm run lint` / `npm run build` / `npm run storybook`
-- イメージ: `docker build .`
 
 ## 絶対に守る原則
 
