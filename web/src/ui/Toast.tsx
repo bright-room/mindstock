@@ -15,7 +15,7 @@ export function Toast({ message, onClose }: ToastProps) {
       >
         <RadixToast.Description>{message}</RadixToast.Description>
       </RadixToast.Root>
-      <RadixToast.Viewport label="お知らせ ({hotkey})" className="fixed inset-x-0 bottom-[calc(96px+env(safe-area-inset-bottom))] z-60 m-0 flex list-none flex-col items-center p-0 px-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink min-[840px]:bottom-6" />
+      <RadixToast.Viewport label="お知らせ ({hotkey})" className="fixed inset-x-0 bottom-[calc(96px+env(safe-area-inset-bottom))] z-60 m-0 flex list-none flex-col items-center p-0 px-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-ink" />
     </RadixToast.Provider>
   );
 }
