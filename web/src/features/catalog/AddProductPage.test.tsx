@@ -149,6 +149,17 @@ describe("AddProductPage", () => {
     expect(showNotice).toHaveBeenCalledWith("「緑茶」を追加しました");
   });
 
+  it("検索欄は 60 文字までしか入らない", async () => {
+    const { get } = setup();
+    await userEvent.type(searchBox(), "茶".repeat(61));
+    expect((searchBox() as HTMLInputElement).value).toBe("茶".repeat(60));
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith("/api/catalog/items", {
+        params: { query: { q: "茶".repeat(60), limit: 20 } },
+      }),
+    );
+  });
+
   it("409 で相手がアーカイブ済みでなければ通知を出し、フォームを残す", async () => {
     const post = vi.fn().mockRejectedValue(new ApiError(409, "conflict", "dup"));
     const { onDone } = setup({ get: conflictGet("owner", []), post });
