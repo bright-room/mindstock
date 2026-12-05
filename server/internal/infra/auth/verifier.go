@@ -7,11 +7,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jwx-go/jwkfetch/v4"
 	"github.com/lestrrat-go/httprc/v3"
-	"github.com/lestrrat-go/jwx/v3/jwa"
-	"github.com/lestrrat-go/jwx/v3/jwk"
-	"github.com/lestrrat-go/jwx/v3/jws"
-	"github.com/lestrrat-go/jwx/v3/jwt"
+	"github.com/lestrrat-go/jwx/v4/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwk"
+	"github.com/lestrrat-go/jwx/v4/jws"
+	"github.com/lestrrat-go/jwx/v4/jwt"
 
 	"github.com/bright-room/mindstock/server/internal/domain"
 	"github.com/bright-room/mindstock/server/internal/domain/resident"
@@ -30,7 +31,7 @@ var ErrInvalidToken = fmt.Errorf("invalid token: %w", domain.ErrUnauthenticated)
 
 // Verifier は JWKS をキャッシュして RS256 の JWT を検証する。
 type Verifier struct {
-	cache    *jwk.Cache
+	cache    *jwkfetch.Cache
 	jwksURL  string
 	issuer   string
 	audience string
@@ -42,11 +43,11 @@ type Verifier struct {
 // NewVerifier は JWKS を登録して初回取得まで行う。取得に失敗したらエラーを返す。
 // ctx はバックグラウンドの JWKS 更新処理の寿命を決めるため、プロセス寿命の context を渡すこと。
 func NewVerifier(ctx context.Context, jwksURL, issuer, audience string) (*Verifier, error) {
-	cache, err := jwk.NewCache(ctx, httprc.NewClient())
+	cache, err := jwkfetch.NewCache(ctx, httprc.NewClient())
 	if err != nil {
 		return nil, fmt.Errorf("create jwks cache: %w", err)
 	}
-	if err := cache.Register(ctx, jwksURL, jwk.WithMinInterval(jwksMinRefreshInterval)); err != nil {
+	if err := cache.Register(ctx, jwksURL, jwkfetch.WithMinInterval(jwksMinRefreshInterval)); err != nil {
 		return nil, fmt.Errorf("register jwks %q: %w", jwksURL, err)
 	}
 	return &Verifier{cache: cache, jwksURL: jwksURL, issuer: issuer, audience: audience}, nil

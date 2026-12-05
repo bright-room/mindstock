@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lestrrat-go/jwx/v3/jwa"
-	"github.com/lestrrat-go/jwx/v3/jwk"
-	"github.com/lestrrat-go/jwx/v3/jws"
-	"github.com/lestrrat-go/jwx/v3/jwt"
+	"github.com/lestrrat-go/jwx/v4/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwk"
+	"github.com/lestrrat-go/jwx/v4/jws"
+	"github.com/lestrrat-go/jwx/v4/jwt"
 
 	"github.com/bright-room/mindstock/server/internal/domain"
 )
@@ -48,7 +48,7 @@ func (f *fixture) addKey(t *testing.T, kid string) *rsa.PrivateKey {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pub, err := jwk.Import(priv.Public())
+	pub, err := jwk.Import[jwk.Key](priv.Public())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pub, err := jwk.Import(priv.Public())
+	pub, err := jwk.Import[jwk.Key](priv.Public())
 	if err != nil {
 		t.Fatal(err)
 	}
