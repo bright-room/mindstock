@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/Button";
-import { Dialog } from "../../ui/Dialog";
+import { Sheet } from "../../ui/Sheet";
 import { parseJan } from "../catalog/jan";
 import { createJanDetector } from "./detector";
 
@@ -66,7 +66,8 @@ export function ScanDialog({ open, onClose, onDetected }: Props) {
         const video = videoRef.current;
         if (video) {
           video.srcObject = s;
-          await video.play();
+          // 再生の失敗はカメラの権限とは別物。autoPlay に任せて無視する
+          void video.play().catch(() => {});
         }
         const detector = await createJanDetector();
         const tick = async () => {
@@ -104,30 +105,32 @@ export function ScanDialog({ open, onClose, onDetected }: Props) {
   }, [open]);
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title="バーコードを読み取る"
-      actions={
-        <Button variant="ghost" onClick={onClose}>
-          閉じる
-        </Button>
-      }
-    >
+    <Sheet open={open} onClose={onClose} title="バーコードを読み取る">
       {error ? (
         <p className="text-sm text-status-out">{error}</p>
       ) : (
         <>
-          <video
-            ref={videoRef}
-            autoPlay
-            muted
-            playsInline
-            className="aspect-video w-full rounded-card bg-ink object-cover"
-          />
+          <div className="relative">
+            <video
+              ref={videoRef}
+              autoPlay
+              muted
+              playsInline
+              className="aspect-[3/4] max-h-[60vh] w-full rounded-card bg-ink object-cover"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute left-1/2 top-1/2 h-1/4 w-4/5 -translate-x-1/2 -translate-y-1/2 rounded-card border-2 border-white"
+            />
+          </div>
           <p className="mt-2 text-sm text-ink-sub">バーコードを枠に合わせてください</p>
         </>
       )}
-    </Dialog>
+      <div className="mt-4 flex justify-end">
+        <Button variant="ghost" onClick={onClose}>
+          閉じる
+        </Button>
+      </div>
+    </Sheet>
   );
 }

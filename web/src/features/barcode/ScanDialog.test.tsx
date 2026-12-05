@@ -2,10 +2,11 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScanDialog } from "./ScanDialog";
+import { createJanDetector } from "./detector";
 
 const detect = vi.fn();
 vi.mock("./detector", () => ({
-  createJanDetector: async () => ({ detect }),
+  createJanDetector: vi.fn(async () => ({ detect })),
 }));
 
 const stop = vi.fn();
@@ -117,6 +118,30 @@ describe("ScanDialog", () => {
     await advance(100);
 
     expect(screen.getByText(message)).toBeTruthy();
+  });
+
+  it("play() が NotAllowedError で失敗しても権限の文言は出さない", async () => {
+    HTMLMediaElement.prototype.play = vi
+      .fn()
+      .mockRejectedValue(new DOMException("", "NotAllowedError"));
+    detect.mockResolvedValue([]);
+    render(<ScanDialog open onClose={() => {}} onDetected={() => {}} />);
+
+    await advance(500);
+
+    expect(screen.queryByText("カメラの使用が許可されていません")).toBeNull();
+    expect(screen.queryByText("カメラを起動できませんでした")).toBeNull();
+    expect(detect).toHaveBeenCalled();
+  });
+
+  it("検出器の作成に失敗したら起動できない旨を表示する", async () => {
+    vi.mocked(createJanDetector).mockRejectedValueOnce(new Error("wasm"));
+    render(<ScanDialog open onClose={() => {}} onDetected={() => {}} />);
+
+    await advance(100);
+
+    expect(screen.getByText("カメラを起動できませんでした")).toBeTruthy();
+    expect(stop).toHaveBeenCalled();
   });
 
   it("navigator.mediaDevices が無ければ起動できない旨を表示する", async () => {

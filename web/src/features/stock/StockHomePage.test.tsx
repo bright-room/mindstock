@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "../../api/client";
@@ -19,6 +19,9 @@ vi.mock("../barcode/ScanDialog", () => ({
         </button>
         <button type="button" onClick={() => onDetected("4900000000000")}>
           未登録を検出
+        </button>
+        <button type="button" onClick={() => onDetected("4902222222222")}>
+          別の登録済みを検出
         </button>
       </>
     ) : null,
@@ -288,6 +291,36 @@ describe("StockHomePage", () => {
       await userEvent.click(within(dialog).getByRole("button", { name: "使った" }));
       expect(await screen.findByRole("dialog", { name: "消費する" })).toBeTruthy();
       expect(screen.queryByRole("dialog", { name: "緑茶 500ml" })).toBeNull();
+    });
+
+    it("MoveSheet を開いたまま商品が消えても、次の読み取りは結果シートから始まる", async () => {
+      const coffee = {
+        ...tea,
+        product: { ...tea.product, id: "p4", name: "コーヒー", jan: "4902222222222" },
+      };
+      const { get, client } = setup("h1", { stocks: [tea, coffee] });
+      await screen.findByText("緑茶 500ml");
+      await userEvent.click(screen.getByRole("button", { name: "バーコードを読み取る" }));
+      await userEvent.click(screen.getByRole("button", { name: "登録済みを検出" }));
+      const dialog = await screen.findByRole("dialog", { name: "緑茶 500ml" });
+      await userEvent.click(within(dialog).getByRole("button", { name: "使った" }));
+      expect(await screen.findByRole("dialog", { name: "消費する" })).toBeTruthy();
+
+      // 緑茶が一覧から消える
+      get.mockImplementation(async (path: string) =>
+        path === "/api/households"
+          ? { data: { households } }
+          : { data: { stocks: [coffee] } },
+      );
+      await act(async () => {
+        await client.invalidateQueries();
+      });
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "消費する" })).toBeNull());
+
+      await userEvent.click(screen.getByRole("button", { name: "バーコードを読み取る" }));
+      await userEvent.click(screen.getByRole("button", { name: "別の登録済みを検出" }));
+      expect(await screen.findByRole("dialog", { name: "コーヒー" })).toBeTruthy();
+      expect(screen.queryByRole("dialog", { name: "消費する" })).toBeNull();
     });
 
     it("未登録の JAN は owner なら onScanUnknown", async () => {

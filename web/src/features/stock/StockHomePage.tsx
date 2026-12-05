@@ -81,9 +81,15 @@ export function StockHomePage({
 
   const canEdit = household !== undefined && canEditStock(household.myRole);
   const scanned = items.find((s) => s.product.id === scannedId) ?? null;
+  // 読み取った商品が一覧から消えたら、開きかけの状態を残さない
+  if (scannedId !== null && scanned === null) {
+    setScannedId(null);
+    setMoveMode(null);
+  }
 
   const onDetected = (jan: string) => {
     setScanning(false);
+    setMoveMode(null);
     const found = findStockByJan(items, jan);
     if (found !== undefined) {
       setScannedId(found.product.id);

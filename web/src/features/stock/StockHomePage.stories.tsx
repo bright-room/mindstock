@@ -37,6 +37,7 @@ const meta: Meta<typeof StockHomePage> = {
     onOpenProduct: () => {},
     onAddProduct: () => {},
     onOpenShopping: () => {},
+    onScanUnknown: () => {},
   },
   decorators: [
     (Story) => (
