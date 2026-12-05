@@ -1,3 +1,4 @@
+// Package household は世帯集約(メンバー・役割・招待)のドメインモデル。
 package household
 
 import (

@@ -1,6 +1,7 @@
 [tools]
 go = "1.27"
 node = "26"
+"github:gotestyourself/gotestsum" = "1.13.0"
 
 [env]
 # Go サーバの dev port(web dev server は 8080)

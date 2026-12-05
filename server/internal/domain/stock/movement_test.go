@@ -143,7 +143,7 @@ func TestNetQuantity_Predicates(t *testing.T) {
 	if !NetQuantityOf(3).AtLeast(q) || NetQuantityOf(2).AtLeast(q) {
 		t.Error("AtLeast")
 	}
-	if !NetQuantityOf(MaxQuantity + 1).ExceedsMax() || NetQuantityOf(MaxQuantity).ExceedsMax() {
+	if !NetQuantityOf(MaxQuantity+1).ExceedsMax() || NetQuantityOf(MaxQuantity).ExceedsMax() {
 		t.Error("ExceedsMax")
 	}
 	if !NetQuantityOf(3).GreaterThan(NetQuantityOf(2)) || NetQuantityOf(2).GreaterThan(NetQuantityOf(2)) {

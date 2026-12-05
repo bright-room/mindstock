@@ -1,3 +1,4 @@
+// Package httpapi は REST API と SSE の HTTP ハンドラ・認証ミドルウェア・SPA 配信を提供する。
 package httpapi
 
 import (

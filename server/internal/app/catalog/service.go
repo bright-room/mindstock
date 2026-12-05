@@ -1,3 +1,4 @@
+// Package catalog は商品カタログ(初期候補)のユースケース。
 package catalog
 
 import (

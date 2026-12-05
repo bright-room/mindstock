@@ -1,3 +1,4 @@
+// Package domain は全コンテキストで共有するドメインエラーを定義する。
 package domain
 
 import "errors"

@@ -1,3 +1,4 @@
+// Package resident は居住者(利用者)の登録とセッションのユースケース。
 package resident
 
 import (

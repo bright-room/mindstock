@@ -1,3 +1,4 @@
+// Package household は世帯・メンバー・招待のユースケース。
 package household
 
 import (
