@@ -309,6 +309,18 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
   - 同じ JAN のアーカイブ済み商品が無い(使用中の商品と重なった)、または一覧の取得に失敗した → これまでどおり「このJANコードの商品はすでに在庫にあります。」と通知する。
   - 復元に失敗した → 「エラーが発生しました」と通知し、確認ダイアログを残す。
 
+### UC-INV-18: 在庫ホームでバーコードを読み取って在庫を呼び出す
+
+- **アクター**: 対象世帯のメンバー(`viewer` を含む)。補充・消費は `owner` / `member`
+- **基本フロー**:
+  1. 在庫ホーム(`StockHomePage`)のカメラボタンを押す。在庫一覧(UC-INV-9)の取得に成功するまで(読み込み中・失敗中)ボタンは押せない。
+  2. 読み取りダイアログ(`ScanDialog`。詳細は [barcode.md](barcode.md) の UC-4)が JAN を読み取る。
+  3. 画面が、読み込み済みの在庫一覧の各行の `product.jan` と読み取った JAN を突き合わせる。サーバへは問い合わせず、新しい API も無い。
+  4. 一致すると結果シート(`ScanResultSheet`)が商品名と「残り N 単位」を出す。`owner` / `member` には「使った」「補充した」を出し、押すと既存の補充・消費シート(`MoveSheet`。UC-INV-6 / UC-INV-7)を開く。全員に「詳細を見る」を出し、商品詳細へ進む。
+- **代替・例外フロー**:
+  - 一致する商品が無い → `owner` / `member` は `/products/new?jan=<JAN>` へ進み、商品追加の照会(barcode の UC-1)が自動で走る。`viewer` は商品を追加できないので「この世帯に見つかりませんでした」と通知するだけ。
+  - アーカイブ済みの商品は在庫一覧に含まれないため一致せず、商品追加へ進む。そこで JAN の重複(`409`)になれば、既存の復元への誘導(UC-INV-17)が働く。
+
 ## API
 
 実装: `server/internal/http`(`product_handler.go` / `stock_handler.go` / `events_handler.go` / `errors.go`)。定義: `api/openapi.yaml`。認証はすべて Bearer JWT で、すべての操作が `RequireRegistered` を通る(未登録は `403 not_registered`)。操作者は常にセッションから取り、リクエストには現れない。
@@ -590,6 +602,7 @@ Stock
 | 在庫状態・予測の表示、絞り込み、最小予測 | `web/src/features/stock/stockLabels.ts`(`statusLabel` / `forecastLabel` / `relativeTime` / `matchesQuery` / `soonestForecast`) |
 | 発生時刻の組み立て | `web/src/features/stock/occurredAt.ts`(`occurredAtOf`) |
 | 在庫ホーム・商品詳細・補充/消費シート・訂正 | `StockHomePage` / `ProductDetailPage` / `MoveSheet` / `CorrectDialog`(`web/src/features/stock/`) |
+| バーコードの読み取り | `ScanDialog` / `detector.ts`(`web/src/features/barcode/`)、`ScanResultSheet`(`web/src/features/stock/`) |
 | 商品の追加・設定・画像・アーカイブ | `web/src/features/catalog/useProducts.ts`(`useAdoptProduct` / `useAddCustomProduct` / `useChangeProductSettings` / `useUploadProductImage` / `useRemoveProductImage` / `useArchiveProduct` / `useUnarchiveProduct` / `useArchivedProducts`)、`prepareImage.ts`、`productInput.ts` |
 | 画面(商品) | `AddProductPage` / `ProductSettingsDialog` / `ImageField` / `ProductMasterPage` / `ArchivedPage`(`web/src/features/catalog/`) |
 | 買い物リスト | `web/src/features/shopping/shopping.ts`(`splitShopping`)、`ShoppingPage` / `AddToListSheet` |

@@ -9,6 +9,15 @@ import { showNotice } from "../../app/notice";
 import { AddProductPage } from "./AddProductPage";
 
 vi.mock("../../app/notice", () => ({ showNotice: vi.fn() }));
+// カメラは使えないので、開いている間は検出を起こすボタンだけを出す差し替えにする
+vi.mock("../barcode/ScanDialog", () => ({
+  ScanDialog: ({ open, onDetected }: { open: boolean; onDetected: (jan: string) => void }) =>
+    open ? (
+      <button type="button" onClick={() => onDetected("4901234567894")}>
+        検出する
+      </button>
+    ) : null,
+}));
 
 afterEach(() => {
   cleanup();
@@ -29,7 +38,7 @@ type Mocks = {
   post?: ReturnType<typeof vi.fn>;
 };
 
-function setup({ get, post }: Mocks = {}) {
+function setup({ get, post }: Mocks = {}, initialJan?: string) {
   const getMock =
     get ??
     vi.fn().mockImplementation(async (path: string) => {
@@ -44,7 +53,7 @@ function setup({ get, post }: Mocks = {}) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <AppContextProvider api={api} auth={{ getToken: vi.fn().mockResolvedValue("t") } as unknown as Auth}>
-        <AddProductPage householdId="h1" onBack={vi.fn()} onDone={onDone} />
+        <AddProductPage householdId="h1" onBack={vi.fn()} onDone={onDone} initialJan={initialJan} />
       </AppContextProvider>
     </QueryClientProvider>,
   );
@@ -235,5 +244,40 @@ describe("AddProductPage", () => {
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);
+  });
+
+  it("カメラで読み取ると、確認の行を押さなくても JAN で照会して採用フォームを出す", async () => {
+    const get = vi.fn().mockImplementation(async (path: string) => {
+      if (path === "/api/catalog/items/by-jan/{jan}") {
+        return { data: tea };
+      }
+      throw new ApiError(404, "not_found", "not found");
+    });
+    setup({ get });
+    await userEvent.click(screen.getByRole("button", { name: "バーコードを読み取る" }));
+    await userEvent.click(await screen.findByRole("button", { name: "検出する" }));
+    expect(await screen.findByDisplayValue("緑茶 500ml")).toBeTruthy();
+    expect(get).toHaveBeenCalledWith("/api/catalog/items/by-jan/{jan}", {
+      params: { path: { jan: "4901234567894" } },
+    });
+  });
+
+  it("読み取った後に「検索に戻る」と、検索欄に JAN が残っている", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "バーコードを読み取る" }));
+    await userEvent.click(await screen.findByRole("button", { name: "検出する" }));
+    await userEvent.click(await screen.findByRole("button", { name: "検索に戻る" }));
+    expect((searchBox() as HTMLInputElement).value).toBe("4901234567894");
+  });
+
+  it("initialJan があれば開いた時点で 1 回だけ照会し、見つからなければ JAN を引き継いだ独自追加フォームを出す", async () => {
+    const { get } = setup({}, "4901234567894");
+    expect(await screen.findByText("世帯に追加する")).toBeTruthy();
+    expect(screen.getByText("4901234567894")).toBeTruthy();
+    // 独自追加フォームの useJanConflict が /api/session を引くので、JAN の照会だけを数える
+    const lookups = get.mock.calls.filter(([path]) => path === "/api/catalog/items/by-jan/{jan}");
+    expect(lookups).toEqual([
+      ["/api/catalog/items/by-jan/{jan}", { params: { path: { jan: "4901234567894" } } }],
+    ]);
   });
 });

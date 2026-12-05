@@ -11,7 +11,7 @@ paths:
 
 ### ディレクトリ
 
-- `features/<ctx>/`: 画面(`*Page.tsx`・`*Dialog.tsx`・`*Sheet.tsx`)と、その画面のデータ取得 hooks(`useStocks.ts` 等)・純粋な補助関数。今ある ctx は `stock` / `shopping` / `activity` / `catalog` / `household` / `settings` / `onboarding` / `notification` / `session` / `welcome`。一緒に変わるものを一緒に置く。
+- `features/<ctx>/`: 画面(`*Page.tsx`・`*Dialog.tsx`・`*Sheet.tsx`)と、その画面のデータ取得 hooks(`useStocks.ts` 等)・純粋な補助関数。今ある ctx は `stock` / `shopping` / `activity` / `catalog` / `household` / `settings` / `onboarding` / `notification` / `session` / `welcome` / `barcode`。一緒に変わるものを一緒に置く。
 - `app/`: 画面をまたぐもの。シェル(`AppShell.tsx`)、ルーティング(`router.tsx` の `createAppRouter`、TanStack Router)、認証(`auth.ts`、oidc-client-ts)、SSE(`householdEvents.ts` / `useHouseholdEvents.ts`)、通知(`notice.ts` / `NoticeHost.tsx`)、依存の注入(`AppProviders.tsx`)。
 - `api/`: 生成型 `schema.gen.ts`(手で直さない。`server-http-api.md`)と、openapi-fetch のクライアント `client.ts`(`createApi`・`ApiError`)。
 - `ui/`・`theme/`: 部品とデザイントークン(`web-ui.md`)。`testing/`: テストと Story で共有する偽の `Api`(`fakeApi.ts`)とサンプルデータ。
