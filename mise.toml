@@ -8,17 +8,17 @@ PORT = "8090"
 # Zitadel の AUTH_*(AUTH_ISSUER / AUTH_CLIENT_ID / AUTH_AUDIENCE / AUTH_PROJECT_ID /
 # AUTH_REDIRECT_URI / AUTH_POST_LOGOUT_REDIRECT_URI / AUTH_JWKS_URL)は
 # `docker compose up` が生成する .env.zitadel から読む(直書きしない)。
-# DATABASE_URL / STORAGE_* は server/internal/config/config.go に dev 用の既定値がある
-# (docker compose up で Postgres / Garage が立ち上がっていれば環境変数は不要)。
+# DATABASE_URL / STORAGE_* / EVENT_BUS_URL は server/internal/config/config.go に dev 用の既定値がある
+# (docker compose up で Postgres / Garage / NATS が立ち上がっていれば環境変数は不要)。
 _.file = ".env.zitadel"
 
 # --- ローカル開発タスク(`mise run <name>`) ---
 
 [tasks.up]
-description = "依存を起動し初期化(Postgres/Zitadel/Garage + .env.zitadel 生成・Garage 固定キー import)"
+description = "依存を起動し初期化(Postgres/Zitadel/Garage/NATS + .env.zitadel 生成・Garage 固定キー import)"
 # 初期化(zitadel-init / garage-init)を foreground で完了させてから戻る。完了後に server/web を起動できる。
 run = """
-docker compose up -d --wait postgres zitadel garage
+docker compose up -d --wait postgres zitadel garage nats
 docker compose run --rm zitadel-init
 docker compose run --rm garage-init
 """

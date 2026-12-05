@@ -18,7 +18,7 @@ http(Gin handler・SSE・エラー変換・SPA 配信)
 app(ユースケース = Service、Repository / 外部境界の interface、Event / Publisher / TxRunner)
   ▲
   │
-infra(db = GORM、storage = S3、auth = JWKS)      events(SSE ブローカー。app.Publisher の実装)
+infra(db = GORM、storage = S3、auth = JWKS、eventbus = メッセージ基盤)      events(SSE ブローカー + Relay。Relay が app.Publisher の実装)
 
 domain(集約・値オブジェクト・ドメインエラー)← どの層からも参照してよい
 config(環境変数の読込)← main と infra が参照する
@@ -27,6 +27,7 @@ config(環境変数の読込)← main と infra が参照する
 - 依存は `http → app ← infra`。`domain` は `domain` 自身と標準ライブラリ・`github.com/google/uuid` 以外を import しない。server 内のパッケージでは、`app` は `domain` と `app` だけを import する。
 - `app` は `infra` / `http` / `events` を import しない。`domain` は他のどの層も import しない。
 - `events` は `app` の `Event` / `Publisher` に依存し、`http` は SSE のために `events` の `Broker` を使う。
+- Service に渡す `app.Publisher` は `events.Relay`。Relay はイベントをメッセージ基盤へ送り、基盤から届いたもの(自 Pod の発行分も含む)を手元の `Broker` へ配る。これで複数 Pod のどこで発行しても全 Pod の SSE 購読者に届く。
 
 ### Service(`app/<ctx>/service.go`)
 
@@ -53,11 +54,12 @@ config(環境変数の読込)← main と infra が参照する
 - DB の実装は `infra/db`(`NewProductRepository` 等)。GORM のモデル(`productRow` のような非公開の `xxxRow`)は `infra/db` に閉じ込め、`domain` の型と相互に変換する。`app` / `http` に GORM の型を出さない。
 - 外部ストレージは interface を `app`(`product.ImageStorage`)、実装を `infra/storage`(`S3`)に置く。
 - JWT 検証は `http` の認証ミドルウェアだけが使うため、interface `TokenVerifier` を `http/middleware.go` に、実装 `Verifier` を `infra/auth` に置く。
+- メッセージ基盤は interface `events.MessageBus` を `events` に、実装を `infra/eventbus` に置く(`eventbus.Open` が `EVENT_BUS_URL` のスキームで実装を選ぶ。現在は `nats://` のみ)。基盤固有の型・名前(NATS 等)を `infra/eventbus` の外に出さない。基盤を替えるときは `infra/eventbus` に実装を足すだけにする。
 - 不在は Repository 実装が `gorm.ErrRecordNotFound` を `domain.ErrNotFound` に、一意制約違反を `domain.ErrConflict` に包み直して返す(`error-handling.md`)。
 
 ### DI
 
-- 配線は `server/cmd/mindstock/main.go` の手書きコンストラクタ注入だけで行う(`NewService(...)` に Repository・`db.Tx`・`Broker` を渡す)。DI コンテナやグローバル変数は使わない。
+- 配線は `server/cmd/mindstock/main.go` の手書きコンストラクタ注入だけで行う(`NewService(...)` に Repository・`db.Tx`・`Relay` を渡す)。DI コンテナやグローバル変数は使わない。
 - 現在時刻は `now func() time.Time` のように注入し、テストで固定できるようにする。
 
 ## Why

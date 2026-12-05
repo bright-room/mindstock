@@ -37,6 +37,7 @@ mindstock のテスト方針。**意味のあるテストだけを書く**。テ
 - 行ロックや同時実行など実 DB でしか確かめられない振る舞いは、実 Postgres で確かめる(`app/stock/service_pg_test.go`)。
 - infra/db: `dbtest.New(t)`(`infra/db/dbtest`)が testcontainers で Postgres を起動し、呼ぶたびに全テーブルを空にする。同じ DB を使い回すので `t.Parallel()` と併用しない。
 - infra/storage: `s3_test.go` が testcontainers で Garage を起動して S3 実装を確かめる。
+- infra/eventbus: `eventbus_test.go` が testcontainers で NATS を起動し、2 つの接続(Pod 2 台相当)の間でイベントが届くことを確かめる。
 - http: `net/http/httptest` とフェイクの Service 依存で、ステータス・`code`・レスポンス形を確かめる。ロジックの無い委譲だけの handler には個別のテストを書かない。
 - テストの実行には Docker が要る(testcontainers)。
 
