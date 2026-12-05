@@ -17,6 +17,7 @@ import (
 	_ "image/png"
 
 	xdraw "golang.org/x/image/draw"
+	// WebP の入力デコーダ登録。
 	_ "golang.org/x/image/webp"
 
 	"github.com/bright-room/mindstock/server/internal/domain"

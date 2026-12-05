@@ -1,3 +1,4 @@
+// Package app はユースケース層の共通部品(イベント・Publisher・TxRunner)を提供する。
 package app
 
 import (

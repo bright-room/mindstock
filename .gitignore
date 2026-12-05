@@ -68,3 +68,7 @@ server/web/dist/*
 !server/web/dist/.gitkeep
 
 storybook-static/
+
+### Go test outputs
+coverage.out
+test-report.xml

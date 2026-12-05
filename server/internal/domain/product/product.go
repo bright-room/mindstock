@@ -1,3 +1,4 @@
+// Package product は商品集約(名前・単位・最低在庫・画像)のドメインモデル。
 package product
 
 import (
@@ -36,11 +37,11 @@ func (id ID) String() string {
 	return uuid.UUID(id).String()
 }
 
-func trimmed(raw, label string, max int) (string, error) {
+func trimmed(raw, label string, maxLen int) (string, error) {
 	v := strings.TrimSpace(raw)
 	n := utf8.RuneCountInString(v)
-	if n < 1 || n > max {
-		return "", fmt.Errorf("%w: %s must be 1-%d characters", domain.ErrValidation, label, max)
+	if n < 1 || n > maxLen {
+		return "", fmt.Errorf("%w: %s must be 1-%d characters", domain.ErrValidation, label, maxLen)
 	}
 	return v, nil
 }
@@ -163,7 +164,7 @@ type Product struct {
 }
 
 // Adopt はカタログ商品を世帯の商品として採用する。
-func Adopt(hid household.ID, item catalog.Item, unit Unit, min MinimumStock) Product {
+func Adopt(hid household.ID, item catalog.Item, unit Unit, minimum MinimumStock) Product {
 	// カタログ商品名は商品名と同じ 1〜60 文字の規則なので、ここで失敗するのは不変条件の破れ。
 	name, err := NewName(item.Name.String())
 	if err != nil {
@@ -176,14 +177,14 @@ func Adopt(hid household.ID, item catalog.Item, unit Unit, min MinimumStock) Pro
 		Barcode:      barcode.LinkedTo(item.JAN),
 		Origin:       FromCatalog(item.ID),
 		Unit:         unit,
-		MinimumStock: min,
+		MinimumStock: minimum,
 		Image:        NoImage(),
 		Status:       StatusActive,
 	}
 }
 
 // AddCustom はカタログに依らず独自の商品を追加する。
-func AddCustom(hid household.ID, name Name, bc barcode.Barcode, unit Unit, min MinimumStock) Product {
+func AddCustom(hid household.ID, name Name, bc barcode.Barcode, unit Unit, minimum MinimumStock) Product {
 	return Product{
 		ID:           NewID(),
 		HouseholdID:  hid,
@@ -191,15 +192,15 @@ func AddCustom(hid household.ID, name Name, bc barcode.Barcode, unit Unit, min M
 		Barcode:      bc,
 		Origin:       Custom(),
 		Unit:         unit,
-		MinimumStock: min,
+		MinimumStock: minimum,
 		Image:        NoImage(),
 		Status:       StatusActive,
 	}
 }
 
-func (p Product) ChangeSettings(unit Unit, min MinimumStock) Product {
+func (p Product) ChangeSettings(unit Unit, minimum MinimumStock) Product {
 	p.Unit = unit
-	p.MinimumStock = min
+	p.MinimumStock = minimum
 	return p
 }
 

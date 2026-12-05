@@ -1,3 +1,4 @@
+// Package config は環境変数からサーバの設定を読み込む。
 package config
 
 import "fmt"

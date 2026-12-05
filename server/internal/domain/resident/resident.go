@@ -1,3 +1,4 @@
+// Package resident は居住者(利用者)のドメインモデル。
 package resident
 
 import (

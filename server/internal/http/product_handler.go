@@ -55,11 +55,11 @@ func (h *Handler) AdoptProduct(ctx context.Context, req api.AdoptProductRequestO
 	if req.Body == nil {
 		return nil, fmt.Errorf("%w: request body is required", domain.ErrValidation)
 	}
-	unit, min, err := productSettings(req.Body.Unit, req.Body.MinimumStock)
+	unit, minimum, err := productSettings(req.Body.Unit, req.Body.MinimumStock)
 	if err != nil {
 		return nil, err
 	}
-	v, err := h.products.Adopt(ctx, me.ID, dhousehold.ID(req.HouseholdId), dcatalog.ItemID(req.Body.CatalogItemId), unit, min)
+	v, err := h.products.Adopt(ctx, me.ID, dhousehold.ID(req.HouseholdId), dcatalog.ItemID(req.Body.CatalogItemId), unit, minimum)
 	if err != nil {
 		return nil, err
 	}
@@ -86,11 +86,11 @@ func (h *Handler) AddCustomProduct(ctx context.Context, req api.AddCustomProduct
 		}
 		bc = barcode.LinkedTo(jan)
 	}
-	unit, min, err := productSettings(req.Body.Unit, req.Body.MinimumStock)
+	unit, minimum, err := productSettings(req.Body.Unit, req.Body.MinimumStock)
 	if err != nil {
 		return nil, err
 	}
-	v, err := h.products.AddCustom(ctx, me.ID, dhousehold.ID(req.HouseholdId), name, bc, unit, min)
+	v, err := h.products.AddCustom(ctx, me.ID, dhousehold.ID(req.HouseholdId), name, bc, unit, minimum)
 	if err != nil {
 		return nil, err
 	}
@@ -105,11 +105,11 @@ func (h *Handler) ChangeProductSettings(ctx context.Context, req api.ChangeProdu
 	if req.Body == nil {
 		return nil, fmt.Errorf("%w: request body is required", domain.ErrValidation)
 	}
-	unit, min, err := productSettings(req.Body.Unit, req.Body.MinimumStock)
+	unit, minimum, err := productSettings(req.Body.Unit, req.Body.MinimumStock)
 	if err != nil {
 		return nil, err
 	}
-	v, err := h.products.ChangeSettings(ctx, me.ID, dproduct.ID(req.ProductId), unit, min)
+	v, err := h.products.ChangeSettings(ctx, me.ID, dproduct.ID(req.ProductId), unit, minimum)
 	if err != nil {
 		return nil, err
 	}
@@ -149,11 +149,11 @@ func productSettings(rawUnit string, rawMin int32) (dproduct.Unit, dproduct.Mini
 	if err != nil {
 		return dproduct.Unit{}, dproduct.MinimumStock{}, err
 	}
-	min, err := dproduct.NewMinimumStock(rawMin)
+	minimum, err := dproduct.NewMinimumStock(rawMin)
 	if err != nil {
 		return dproduct.Unit{}, dproduct.MinimumStock{}, err
 	}
-	return unit, min, nil
+	return unit, minimum, nil
 }
 
 // imagePart は multipart 本文から画像のパートを探して返す。無ければ domain.ErrValidation。

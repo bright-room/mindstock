@@ -1,3 +1,4 @@
+// Package stock は在庫(入出庫の変動・正味数量・在庫状態・消費予測)のドメインモデル。
 package stock
 
 import (

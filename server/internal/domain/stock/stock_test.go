@@ -11,7 +11,7 @@ import (
 	"github.com/bright-room/mindstock/server/internal/domain/product"
 )
 
-func newProduct(t *testing.T, min int32) product.Product {
+func newProduct(t *testing.T, minimum int32) product.Product {
 	t.Helper()
 	name, err := product.NewName("牛乳")
 	if err != nil {
@@ -21,16 +21,16 @@ func newProduct(t *testing.T, min int32) product.Product {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := product.NewMinimumStock(min)
+	m, err := product.NewMinimumStock(minimum)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return product.AddCustom(household.NewID(), name, barcode.Unlinked(), unit, m)
 }
 
-func stockOf(t *testing.T, min int32, s *seq) Stock {
+func stockOf(t *testing.T, minimum int32, s *seq) Stock {
 	t.Helper()
-	return Stock{Product: newProduct(t, min), Movements: s.movements()}
+	return Stock{Product: newProduct(t, minimum), Movements: s.movements()}
 }
 
 func TestStatus(t *testing.T) {
