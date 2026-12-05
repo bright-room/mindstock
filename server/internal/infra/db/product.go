@@ -178,15 +178,21 @@ func (r *ProductRepository) Create(ctx context.Context, p product.Product) error
 	return nil
 }
 
+// Save は世帯内の JAN 重複(部分ユニークインデックス違反)を domain.ErrConflict にする。
 func (r *ProductRepository) Save(ctx context.Context, p product.Product) error {
+	row := newProductRow(p)
 	res := conn(ctx, r.DB).Model(&productRow{}).Where("id = ?", uuid.UUID(p.ID)).Updates(map[string]any{
 		"name":          p.Name.String(),
+		"jan":           row.JAN,
 		"unit":          p.Unit.String(),
 		"minimum_stock": p.MinimumStock.Int32(),
 		"image_key":     imageKeyColumn(p.Image),
 		"status":        p.Status.String(),
 	})
 	if res.Error != nil {
+		if errors.Is(res.Error, gorm.ErrDuplicatedKey) {
+			return fmt.Errorf("%w: product jan already exists", domain.ErrConflict)
+		}
 		return fmt.Errorf("save product: %w", res.Error)
 	}
 	if res.RowsAffected == 0 {

@@ -275,7 +275,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** 商品の単位と最低在庫を変更する */
+        /**
+         * 商品の名前・JAN・単位・最低在庫を変更する
+         * @description jan を省くと JAN なしになる。
+         */
         put: operations["changeProductSettings"];
         post?: never;
         delete?: never;
@@ -557,6 +560,7 @@ export interface components {
             unit: string;
             /** Format: int32 */
             minimumStock: number;
+            jan?: string;
         };
         Error: {
             /** @enum {string} */
@@ -1276,6 +1280,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
         };
     };

@@ -122,6 +122,15 @@ func pname(t *testing.T, raw string) dproduct.Name {
 	return n
 }
 
+func mustJAN(t *testing.T, raw string) barcode.JAN {
+	t.Helper()
+	j, err := barcode.NewJAN(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return j
+}
+
 func (e env) seedItem(t *testing.T, jan, name string) dcatalog.Item {
 	t.Helper()
 	j, err := barcode.NewJAN(jan)
@@ -253,7 +262,7 @@ func TestChangeSettings(t *testing.T) {
 	ctx := context.Background()
 	p := e.addCustom(t, "卵")
 
-	v, err := e.svc.ChangeSettings(ctx, e.owner.ID, p.Product.ID, name(t, "うずら卵"), unit(t, "パック"), minStock(t, 3))
+	v, err := e.svc.ChangeSettings(ctx, e.owner.ID, p.Product.ID, name(t, "うずら卵"), barcode.Unlinked(), unit(t, "パック"), minStock(t, 3))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,14 +274,37 @@ func TestChangeSettings(t *testing.T) {
 		t.Errorf("not saved: %v %v", saved.Name, saved.Unit)
 	}
 
-	if _, err := e.svc.ChangeSettings(ctx, e.member.ID, p.Product.ID, name(t, "牛乳"), unit(t, "個"), minStock(t, 1)); !errors.Is(err, domain.ErrForbidden) {
+	if _, err := e.svc.ChangeSettings(ctx, e.member.ID, p.Product.ID, name(t, "牛乳"), barcode.Unlinked(), unit(t, "個"), minStock(t, 1)); !errors.Is(err, domain.ErrForbidden) {
 		t.Errorf("member err = %v, want ErrForbidden", err)
 	}
-	if _, err := e.svc.ChangeSettings(ctx, e.stranger.ID, p.Product.ID, name(t, "牛乳"), unit(t, "個"), minStock(t, 1)); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := e.svc.ChangeSettings(ctx, e.stranger.ID, p.Product.ID, name(t, "牛乳"), barcode.Unlinked(), unit(t, "個"), minStock(t, 1)); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("stranger err = %v, want ErrNotFound", err)
 	}
-	if _, err := e.svc.ChangeSettings(ctx, e.owner.ID, dproduct.NewID(), name(t, "牛乳"), unit(t, "個"), minStock(t, 1)); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := e.svc.ChangeSettings(ctx, e.owner.ID, dproduct.NewID(), name(t, "牛乳"), barcode.Unlinked(), unit(t, "個"), minStock(t, 1)); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("unknown product err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestChangeSettings_JAN(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	milk := e.addCustom(t, "牛乳")
+	egg := e.addCustom(t, "卵")
+	jan := barcode.LinkedTo(mustJAN(t, "4901234567894"))
+
+	if _, err := e.svc.ChangeSettings(ctx, e.owner.ID, milk.Product.ID, name(t, "牛乳"), jan, unit(t, "個"), minStock(t, 1)); err != nil {
+		t.Fatal(err)
+	}
+	saved, _ := e.products.FindByID(ctx, milk.Product.ID)
+	if saved.Barcode != jan {
+		t.Errorf("jan not saved: %+v", saved.Barcode)
+	}
+	// 自分と同じ JAN のままの保存は重複にならない
+	if _, err := e.svc.ChangeSettings(ctx, e.owner.ID, milk.Product.ID, name(t, "低脂肪乳"), jan, unit(t, "個"), minStock(t, 1)); err != nil {
+		t.Errorf("same jan err = %v", err)
+	}
+	if _, err := e.svc.ChangeSettings(ctx, e.owner.ID, egg.Product.ID, name(t, "卵"), jan, unit(t, "個"), minStock(t, 1)); !errors.Is(err, domain.ErrConflict) {
+		t.Errorf("duplicate jan err = %v, want ErrConflict", err)
 	}
 }
 
@@ -369,11 +401,11 @@ func TestChangeSettings_PublishesProductChanged(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	p := e.addCustom(t, "卵")
-	if _, err := e.svc.ChangeSettings(ctx, e.member.ID, p.Product.ID, name(t, "牛乳"), unit(t, "個"), minStock(t, 1)); !errors.Is(err, domain.ErrForbidden) {
+	if _, err := e.svc.ChangeSettings(ctx, e.member.ID, p.Product.ID, name(t, "牛乳"), barcode.Unlinked(), unit(t, "個"), minStock(t, 1)); !errors.Is(err, domain.ErrForbidden) {
 		t.Fatalf("err = %v, want ErrForbidden", err)
 	}
 	e.wantProductChanged(t, p.Product.ID)
-	if _, err := e.svc.ChangeSettings(ctx, e.owner.ID, p.Product.ID, name(t, "牛乳"), unit(t, "パック"), minStock(t, 3)); err != nil {
+	if _, err := e.svc.ChangeSettings(ctx, e.owner.ID, p.Product.ID, name(t, "牛乳"), barcode.Unlinked(), unit(t, "パック"), minStock(t, 3)); err != nil {
 		t.Fatal(err)
 	}
 	e.wantProductChanged(t, p.Product.ID, p.Product.ID)

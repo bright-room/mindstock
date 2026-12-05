@@ -152,6 +152,40 @@ func TestProductCreateDuplicateJAN(t *testing.T) {
 	})
 }
 
+func TestProductSaveDuplicateJAN(t *testing.T) {
+	ctx := context.Background()
+	gdb := dbtest.New(t)
+	repo := db.NewProductRepository(gdb)
+	hid := newHouseholdID()
+	jan := barcode.LinkedTo(mustJAN(t, "4901234567894"))
+	first := customProduct(t, hid, "一件目", jan)
+	second := customProduct(t, hid, "二件目", barcode.Unlinked())
+	for _, p := range []product.Product{first, second} {
+		if err := repo.Create(ctx, p); err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+	}
+
+	// 本番と同じく、トランザクション内でロックして読んでから保存する
+	err := db.Tx{DB: gdb}.InTx(ctx, func(ctx context.Context) error {
+		current, err := repo.FindByIDForUpdate(ctx, second.ID)
+		if err != nil {
+			return err
+		}
+		return repo.Save(ctx, current.ChangeSettings(current.Name, jan, current.Unit, current.MinimumStock))
+	})
+	if !errors.Is(err, domain.ErrConflict) {
+		t.Errorf("tx error = %v, want ErrConflict", err)
+	}
+	got, err := repo.FindByID(ctx, second.ID)
+	if err != nil {
+		t.Fatalf("FindByID: %v", err)
+	}
+	if got != second {
+		t.Errorf("after failed Save = %+v, want %+v", got, second)
+	}
+}
+
 // 重複 JAN の保証が部分ユニークインデックスによることを確認する。
 func TestProductHouseholdJANIndexIsPartial(t *testing.T) {
 	gdb := dbtest.New(t)
@@ -216,8 +250,8 @@ func TestProductSave(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewImageKey: %v", err)
 	}
-	// 名前の変更も保存される。150 文字の名前が入ること
-	updated := p.ChangeSettings(mustProductName(t, strings.Repeat("乳", 150)), mustUnit(t, "本"), mustMin(t, 5)).ChangeImage(key)
+	// 名前・JAN の変更も保存される。150 文字の名前が入ること
+	updated := p.ChangeSettings(mustProductName(t, strings.Repeat("乳", 150)), barcode.LinkedTo(mustJAN(t, "4901234567894")), mustUnit(t, "本"), mustMin(t, 5)).ChangeImage(key)
 	if err := repo.Save(ctx, updated); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
@@ -229,7 +263,8 @@ func TestProductSave(t *testing.T) {
 		t.Errorf("after Save = %+v, want %+v", got, updated)
 	}
 
-	removed := updated.RemoveImage()
+	// JAN を外すと NULL に戻る
+	removed := updated.RemoveImage().ChangeSettings(updated.Name, barcode.Unlinked(), updated.Unit, updated.MinimumStock)
 	if err := repo.Save(ctx, removed); err != nil {
 		t.Fatalf("Save: %v", err)
 	}

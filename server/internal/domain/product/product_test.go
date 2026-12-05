@@ -201,7 +201,11 @@ func TestChangeSettings(t *testing.T) {
 	p := AddCustom(household.NewID(), name, barcode.Unlinked(), mustUnit(t, "個"), mustMin(t, 1))
 
 	renamed, _ := NewName("低脂肪乳")
-	q := p.ChangeSettings(renamed, mustUnit(t, "本"), mustMin(t, 5))
+	jan, err := barcode.NewJAN("4901234567894")
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := p.ChangeSettings(renamed, barcode.LinkedTo(jan), mustUnit(t, "本"), mustMin(t, 5))
 
 	if p.Name != name || p.Unit.String() != "個" || p.MinimumStock.Int32() != 1 {
 		t.Error("original mutated")
@@ -209,8 +213,35 @@ func TestChangeSettings(t *testing.T) {
 	if q.Name != renamed || q.Unit.String() != "本" || q.MinimumStock.Int32() != 5 {
 		t.Error("new settings not applied")
 	}
+	if got, ok := q.Barcode.JAN(); !ok || got != jan {
+		t.Errorf("jan = %v, %v", got, ok)
+	}
 	if q.ID != p.ID {
 		t.Error("identity changed")
+	}
+}
+
+// 採用した商品の JAN を変えたり外したりしても、由来(採用元のカタログ商品)は残る。
+func TestChangeSettings_KeepsOrigin(t *testing.T) {
+	jan, err := barcode.NewJAN("4901234567894")
+	if err != nil {
+		t.Fatal(err)
+	}
+	itemName, err := catalog.NewItemName("牛乳")
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := catalog.Item{ID: catalog.NewItemID(), JAN: jan, Name: itemName}
+	name, _ := NewName("牛乳")
+	p := Adopt(household.NewID(), item, name, mustUnit(t, "本"), mustMin(t, 1))
+
+	q := p.ChangeSettings(name, barcode.Unlinked(), mustUnit(t, "本"), mustMin(t, 1))
+
+	if _, ok := q.Barcode.JAN(); ok {
+		t.Error("jan should be unlinked")
+	}
+	if got, ok := q.Origin.CatalogItemID(); !ok || got != item.ID {
+		t.Errorf("origin = %v, %v", got, ok)
 	}
 }
 

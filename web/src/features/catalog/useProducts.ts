@@ -76,6 +76,8 @@ export function useAdoptProduct(
 type ChangeProductSettings = {
   productId: string;
   name: string;
+  // null なら JAN なしにする
+  jan: string | null;
   unit: string;
   minimumStock: number;
 };
@@ -88,10 +90,10 @@ export function useChangeProductSettings(
   const queryClient = useQueryClient();
   const updateCache = useUpdateProductCache(householdId);
   return useMutation({
-    mutationFn: async ({ productId, name, unit, minimumStock }): Promise<Product> => {
+    mutationFn: async ({ productId, name, jan, unit, minimumStock }): Promise<Product> => {
       const { data } = await api.PUT("/api/products/{productId}/settings", {
         params: { path: { productId } },
-        body: { name, unit, minimumStock },
+        body: { name, unit, minimumStock, ...(jan === null ? {} : { jan }) },
       });
       if (data === undefined) {
         throw new Error("empty response");

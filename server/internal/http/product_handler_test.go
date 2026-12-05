@@ -188,6 +188,32 @@ func TestChangeProductSettings(t *testing.T) {
 	wantError(t, do(env.e, "PUT", path, tokOther, `{"name":"牛乳","unit":"本","minimumStock":1}`), 404, api.ErrorCodeNotFound)
 	wantError(t, do(env.e, "PUT", path, tokOwner, `{"name":"牛乳","unit":"`+strings.Repeat("あ", 11)+`","minimumStock":1}`), 400, api.ErrorCodeValidation)
 	wantError(t, do(env.e, "PUT", path, tokOwner, `{"name":"  ","unit":"本","minimumStock":1}`), 400, api.ErrorCodeValidation)
+	wantError(t, do(env.e, "PUT", path, tokOwner, `{"name":"牛乳","unit":"本","minimumStock":1,"jan":"4901234567890"}`), 400, api.ErrorCodeValidation)
+
+	t.Run("JAN を付ける・外す", func(t *testing.T) {
+		w := do(env.e, "PUT", path, tokOwner, `{"name":"牛乳","unit":"本","minimumStock":1,"jan":"4901234567894"}`)
+		if w.Code != 200 {
+			t.Fatalf("status = %d %s", w.Code, w.Body.String())
+		}
+		var got api.Product
+		decode(t, w, &got)
+		if got.Jan == nil || *got.Jan != "4901234567894" {
+			t.Fatalf("jan = %v", got.Jan)
+		}
+		w = do(env.e, "PUT", path, tokOwner, `{"name":"牛乳","unit":"本","minimumStock":1}`)
+		if w.Code != 200 {
+			t.Fatalf("status = %d %s", w.Code, w.Body.String())
+		}
+		got = api.Product{}
+		decode(t, w, &got)
+		if got.Jan != nil {
+			t.Fatalf("jan = %v, want none", *got.Jan)
+		}
+	})
+	t.Run("世帯内で JAN が重なると 409", func(t *testing.T) {
+		env.addProduct(t, hh, `{"name":"卵","unit":"個","minimumStock":1,"jan":"4912345678904"}`)
+		wantError(t, do(env.e, "PUT", path, tokOwner, `{"name":"牛乳","unit":"本","minimumStock":1,"jan":"4912345678904"}`), 409, api.ErrorCodeConflict)
+	})
 }
 
 func TestUploadProductImage(t *testing.T) {

@@ -142,9 +142,10 @@ func (s *Service) update(ctx context.Context, actor dresident.ID, pid dproduct.I
 	return NewView(ctx, s.images, updated)
 }
 
-func (s *Service) ChangeSettings(ctx context.Context, actor dresident.ID, pid dproduct.ID, name dproduct.Name, unit dproduct.Unit, minimum dproduct.MinimumStock) (View, error) {
+// ChangeSettings は商品の名前・JAN・単位・最低在庫を変える。世帯内の JAN 重複は保存時に domain.ErrConflict になる。
+func (s *Service) ChangeSettings(ctx context.Context, actor dresident.ID, pid dproduct.ID, name dproduct.Name, bc barcode.Barcode, unit dproduct.Unit, minimum dproduct.MinimumStock) (View, error) {
 	return s.update(ctx, actor, pid, func(p dproduct.Product) dproduct.Product {
-		return p.ChangeSettings(name, unit, minimum)
+		return p.ChangeSettings(name, bc, unit, minimum)
 	})
 }
 

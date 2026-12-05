@@ -61,12 +61,8 @@ func (f *Products) Create(_ context.Context, p dproduct.Product) error {
 	if _, ok := f.byID[p.ID]; ok {
 		return fmt.Errorf("product %s: %w", p.ID, domain.ErrConflict)
 	}
-	if jan, ok := p.Barcode.JAN(); ok {
-		for _, q := range f.byID {
-			if qj, qok := q.Barcode.JAN(); qok && q.HouseholdID == p.HouseholdID && qj == jan {
-				return fmt.Errorf("jan %s: %w", jan, domain.ErrConflict)
-			}
-		}
+	if err := f.requireUniqueJAN(p); err != nil {
+		return err
 	}
 	f.order = append(f.order, p.ID)
 	f.byID[p.ID] = p
@@ -79,7 +75,24 @@ func (f *Products) Save(_ context.Context, p dproduct.Product) error {
 	if _, ok := f.byID[p.ID]; !ok {
 		return fmt.Errorf("product %s: %w", p.ID, domain.ErrNotFound)
 	}
+	if err := f.requireUniqueJAN(p); err != nil {
+		return err
+	}
 	f.byID[p.ID] = p
+	return nil
+}
+
+// requireUniqueJAN は p 以外に同じ世帯・同じ JAN の商品があれば domain.ErrConflict を返す(DB の部分ユニークインデックスの代わり)。
+func (f *Products) requireUniqueJAN(p dproduct.Product) error {
+	jan, ok := p.Barcode.JAN()
+	if !ok {
+		return nil
+	}
+	for _, q := range f.byID {
+		if qj, qok := q.Barcode.JAN(); qok && q.ID != p.ID && q.HouseholdID == p.HouseholdID && qj == jan {
+			return fmt.Errorf("jan %s: %w", jan, domain.ErrConflict)
+		}
+	}
 	return nil
 }
 
