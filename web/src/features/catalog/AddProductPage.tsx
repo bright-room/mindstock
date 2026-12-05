@@ -21,6 +21,8 @@ type CatalogItem = components["schemas"]["CatalogItem"];
 
 const DEBOUNCE_MS = 300;
 const SEARCH_LIMIT = 20;
+// 検索語の上限(サーバの catalog.Query と同じ 60 文字)。超える入力は欄で止める
+const MAX_QUERY_LENGTH = 60;
 const GENERIC_ERROR = "エラーが発生しました";
 // Yahoo!デベロッパーネットワークのクレジット表示ガイドラインが定める HTML(固定の文字列。利用者の入力は含まない)。
 const YAHOO_CREDIT_HTML = `<!-- Begin Yahoo! JAPAN Web Services Attribution Snippet -->
@@ -265,6 +267,7 @@ function SearchStep({
       <SearchField
         value={input}
         onChange={onInputChange}
+        maxLength={MAX_QUERY_LENGTH}
         placeholder="商品名 または JANコードで検索"
         label="商品を検索"
         autoFocus
