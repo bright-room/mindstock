@@ -246,13 +246,17 @@ func (s *Service) Activity(ctx context.Context, actor dresident.ID, hid dhouseho
 	return out, nil
 }
 
-// lockStock は商品行をロックして読み、認可のうえ変動と合わせた在庫集約を返す。トランザクション内で呼ぶ。
+// lockStock は商品行をロックし、世帯行を共有ロックして(並行する役割の変更・除外とすれ違わないように)読み、認可のうえ変動と合わせた在庫集約を返す。トランザクション内で呼ぶ。
 func (s *Service) lockStock(ctx context.Context, pid dproduct.ID, check func(dhousehold.Household) error) (dstock.Stock, error) {
 	p, err := s.products.FindByIDForUpdate(ctx, pid)
 	if err != nil {
 		return dstock.Stock{}, err
 	}
-	if err := s.authorize(ctx, p.HouseholdID, check); err != nil {
+	h, err := s.households.FindByIDForShare(ctx, p.HouseholdID)
+	if err != nil {
+		return dstock.Stock{}, err
+	}
+	if err := check(h); err != nil {
 		return dstock.Stock{}, err
 	}
 	ms, err := s.movements.ListByProduct(ctx, pid)

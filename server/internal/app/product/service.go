@@ -62,6 +62,16 @@ func (s *Service) authorize(ctx context.Context, hid dhousehold.ID, check func(d
 	return check(h)
 }
 
+// authorizeLocked は世帯を共有ロックして読み、check で actor を判定する。トランザクション内で呼ぶ。
+// 並行する役割の変更・除外が終わるのを待つので、変更前の権限で更新が通らない。
+func (s *Service) authorizeLocked(ctx context.Context, hid dhousehold.ID, check func(dhousehold.Household) error) error {
+	h, err := s.households.FindByIDForShare(ctx, hid)
+	if err != nil {
+		return err
+	}
+	return check(h)
+}
+
 // List は世帯の指定した状態の商品を作成順に返す。世帯のメンバーなら誰でも見られる。
 func (s *Service) List(ctx context.Context, actor dresident.ID, hid dhousehold.ID, status dproduct.Status) ([]View, error) {
 	err := s.authorize(ctx, hid, func(h dhousehold.Household) error { return h.RequireMember(actor) })
@@ -83,8 +93,18 @@ func (s *Service) List(ctx context.Context, actor dresident.ID, hid dhousehold.I
 	return out, nil
 }
 
-func (s *Service) create(ctx context.Context, p dproduct.Product) (View, error) {
+// create は在庫を編集できる actor として build で商品を作り、登録する。
+func (s *Service) create(ctx context.Context, actor dresident.ID, hid dhousehold.ID, build func(ctx context.Context) (dproduct.Product, error)) (View, error) {
+	var p dproduct.Product
 	err := s.tx.InTx(ctx, func(ctx context.Context) error {
+		err := s.authorizeLocked(ctx, hid, func(h dhousehold.Household) error { return h.RequireCanEditStock(actor) })
+		if err != nil {
+			return err
+		}
+		p, err = build(ctx)
+		if err != nil {
+			return err
+		}
 		return s.products.Create(ctx, p)
 	})
 	if err != nil {
@@ -96,24 +116,20 @@ func (s *Service) create(ctx context.Context, p dproduct.Product) (View, error) 
 
 // Adopt はカタログ商品を世帯の商品として採用する。
 func (s *Service) Adopt(ctx context.Context, actor dresident.ID, hid dhousehold.ID, item dcatalog.ItemID, name dproduct.Name, unit dproduct.Unit, minimum dproduct.MinimumStock) (View, error) {
-	err := s.authorize(ctx, hid, func(h dhousehold.Household) error { return h.RequireCanEditStock(actor) })
-	if err != nil {
-		return View{}, err
-	}
-	it, err := s.catalog.FindByID(ctx, item)
-	if err != nil {
-		return View{}, err
-	}
-	return s.create(ctx, dproduct.Adopt(hid, it, name, unit, minimum))
+	return s.create(ctx, actor, hid, func(ctx context.Context) (dproduct.Product, error) {
+		it, err := s.catalog.FindByID(ctx, item)
+		if err != nil {
+			return dproduct.Product{}, err
+		}
+		return dproduct.Adopt(hid, it, name, unit, minimum), nil
+	})
 }
 
 // AddCustom はカタログに依らず独自の商品を追加する。
 func (s *Service) AddCustom(ctx context.Context, actor dresident.ID, hid dhousehold.ID, name dproduct.Name, bc barcode.Barcode, unit dproduct.Unit, minimum dproduct.MinimumStock) (View, error) {
-	err := s.authorize(ctx, hid, func(h dhousehold.Household) error { return h.RequireCanEditStock(actor) })
-	if err != nil {
-		return View{}, err
-	}
-	return s.create(ctx, dproduct.AddCustom(hid, name, bc, unit, minimum))
+	return s.create(ctx, actor, hid, func(context.Context) (dproduct.Product, error) {
+		return dproduct.AddCustom(hid, name, bc, unit, minimum), nil
+	})
 }
 
 // requireMasterManager は商品が属する世帯で actor がマスタを管理できることを確認する。
@@ -121,7 +137,7 @@ func (s *Service) requireMasterManager(ctx context.Context, actor dresident.ID, 
 	return s.authorize(ctx, p.HouseholdID, func(h dhousehold.Household) error { return h.RequireCanManageMaster(actor) })
 }
 
-// update は商品をロックして読み、認可のうえ fn で更新した結果を保存して返す。
+// update は商品と世帯をロックして読み、認可のうえ fn で更新した結果を保存して返す。
 func (s *Service) update(ctx context.Context, actor dresident.ID, pid dproduct.ID, fn func(dproduct.Product) dproduct.Product) (View, error) {
 	var updated dproduct.Product
 	err := s.tx.InTx(ctx, func(ctx context.Context) error {
@@ -129,7 +145,8 @@ func (s *Service) update(ctx context.Context, actor dresident.ID, pid dproduct.I
 		if err != nil {
 			return err
 		}
-		if err := s.requireMasterManager(ctx, actor, current); err != nil {
+		err = s.authorizeLocked(ctx, current.HouseholdID, func(h dhousehold.Household) error { return h.RequireCanManageMaster(actor) })
+		if err != nil {
 			return err
 		}
 		updated = fn(current)

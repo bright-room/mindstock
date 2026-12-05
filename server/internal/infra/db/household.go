@@ -61,17 +61,22 @@ func NewHouseholdRepository(db *gorm.DB) *HouseholdRepository {
 }
 
 func (r *HouseholdRepository) FindByID(ctx context.Context, id household.ID) (household.Household, error) {
-	return r.find(ctx, id, false)
+	return r.find(ctx, id, "")
 }
 
 func (r *HouseholdRepository) FindByIDForUpdate(ctx context.Context, id household.ID) (household.Household, error) {
-	return r.find(ctx, id, true)
+	return r.find(ctx, id, "UPDATE")
 }
 
-func (r *HouseholdRepository) find(ctx context.Context, id household.ID, lock bool) (household.Household, error) {
+func (r *HouseholdRepository) FindByIDForShare(ctx context.Context, id household.ID) (household.Household, error) {
+	return r.find(ctx, id, "SHARE")
+}
+
+// find は lock が空でなければ世帯行をその強さ(UPDATE / SHARE)でロックして読む。
+func (r *HouseholdRepository) find(ctx context.Context, id household.ID, lock string) (household.Household, error) {
 	q := conn(ctx, r.DB)
-	if lock {
-		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
+	if lock != "" {
+		q = q.Clauses(clause.Locking{Strength: lock})
 	}
 	var row householdRow
 	if err := q.Where("id = ?", uuid.UUID(id)).Take(&row).Error; err != nil {
@@ -116,7 +121,11 @@ func (r *HouseholdRepository) assemble(ctx context.Context, rows []householdRow)
 		Select("m.household_id, m.resident_id, m.role, r.auth_subject, r.display_name").
 		Joins("JOIN residents r ON r.id = m.resident_id").
 		Where("m.household_id IN ?", ids).
-		Order("(m.role = 'owner') DESC, m.created_at, m.resident_id").
+		Clauses(clause.OrderBy{Expression: clause.Expr{
+			SQL:                "(m.role = ?) DESC, m.created_at, m.resident_id",
+			Vars:               []any{household.RoleOwner.String()},
+			WithoutParentheses: true,
+		}}).
 		Scan(&mrows).Error
 	if err != nil {
 		return nil, fmt.Errorf("load household members: %w", err)

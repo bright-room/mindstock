@@ -31,6 +31,10 @@ const (
 	jpegQuality    = 85
 )
 
+// decodeSlots は画像のデコードと縮小を同時に 1 件までにする。40 メガピクセルの画像は展開すると
+// 160MB ほどになるので、同時に何件も処理してメモリを使い切らないようにする(利用者は家族だけなので 1 件で足りる)。
+var decodeSlots = make(chan struct{}, 1)
+
 // process は原画像を最大辺 512px・品質 85 の JPEG に作り直し、その sha256(16 進)を保存キーとして返す。
 // 透過部分は白で塗る。デコードできない・大きすぎる入力は domain.ErrValidation。
 func process(raw io.Reader) (jpegBytes []byte, key string, err error) {
@@ -41,6 +45,9 @@ func process(raw io.Reader) (jpegBytes []byte, key string, err error) {
 	if len(data) > MaxUploadBytes {
 		return nil, "", fmt.Errorf("%w: image exceeds %d bytes", domain.ErrValidation, MaxUploadBytes)
 	}
+
+	decodeSlots <- struct{}{}
+	defer func() { <-decodeSlots }()
 
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {

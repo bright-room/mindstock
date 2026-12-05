@@ -229,3 +229,47 @@ func TestReplenishAndSetWantedConcurrent(t *testing.T) {
 		t.Errorf("after Replenish -> SetWanted: wanted = %v, want kept", got)
 	}
 }
+
+// 役割の変更が世帯をロックしている間の在庫更新は、変更のコミットを待ってから新しい役割で判定される。
+func TestRecordWaitsForConcurrentRoleChange(t *testing.T) {
+	e := newPGEnv(t)
+	ctx := context.Background()
+	households := db.NewHouseholdRepository(e.gdb)
+	member := newResident(t, "member")
+	if err := db.NewResidentRepository(e.gdb).Create(ctx, member); err != nil {
+		t.Fatal(err)
+	}
+	h, err := households.FindByID(ctx, e.hid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := households.Save(ctx, h.Join(member, dhousehold.RoleMember)); err != nil {
+		t.Fatal(err)
+	}
+
+	locked := make(chan struct{})
+	demoted := make(chan error, 1)
+	go func() {
+		demoted <- db.Tx{DB: e.gdb}.InTx(ctx, func(ctx context.Context) error {
+			cur, err := households.FindByIDForUpdate(ctx, e.hid)
+			if err != nil {
+				return err
+			}
+			close(locked)
+			time.Sleep(300 * time.Millisecond) // 補充が世帯のロック待ちに入る時間
+			next, err := cur.ChangeRole(e.owner.ID, member.ID, dhousehold.RoleViewer)
+			if err != nil {
+				return err
+			}
+			return households.Save(ctx, next)
+		})
+	}()
+	<-locked
+	err = e.svc.Replenish(ctx, member.ID, e.pid, qty(t, 1), now, dstock.Note{})
+	if err := <-demoted; err != nil {
+		t.Fatalf("demote: %v", err)
+	}
+	if !errors.Is(err, domain.ErrForbidden) {
+		t.Errorf("replenish err = %v, want ErrForbidden (judged by the role before the change)", err)
+	}
+}

@@ -13,6 +13,9 @@ type Repository interface {
 	FindByID(ctx context.Context, id dhousehold.ID) (dhousehold.Household, error)
 	// FindByIDForUpdate は世帯行をロックして読む。トランザクション内で呼ぶ。無ければ domain.ErrNotFound。
 	FindByIDForUpdate(ctx context.Context, id dhousehold.ID) (dhousehold.Household, error)
+	// FindByIDForShare は世帯行を共有ロックして読む。トランザクション内で呼ぶ。無ければ domain.ErrNotFound。
+	// 商品・在庫の更新が認可に使い、並行する役割の変更・除外(FindByIDForUpdate)とすれ違わないようにする。
+	FindByIDForShare(ctx context.Context, id dhousehold.ID) (dhousehold.Household, error)
 	// ListByMember は rid が所属する世帯を作成順に返す。0 件なら空スライス。
 	ListByMember(ctx context.Context, rid dresident.ID) ([]dhousehold.Household, error)
 	Create(ctx context.Context, h dhousehold.Household) error
