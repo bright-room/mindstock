@@ -23,6 +23,7 @@ import (
 	httpapi "github.com/bright-room/mindstock/server/internal/http"
 	"github.com/bright-room/mindstock/server/internal/infra/auth"
 	"github.com/bright-room/mindstock/server/internal/infra/db"
+	"github.com/bright-room/mindstock/server/internal/infra/eventbus"
 	"github.com/bright-room/mindstock/server/internal/infra/storage"
 	"github.com/bright-room/mindstock/server/web"
 )
@@ -60,17 +61,28 @@ func run() error {
 		return fmt.Errorf("create storage: %w", err)
 	}
 
+	bus, err := eventbus.Open(cfg.EventBusURL)
+	if err != nil {
+		return fmt.Errorf("open event bus: %w", err)
+	}
+	defer func() { _ = bus.Close() }()
+
 	tx := db.Tx{DB: gdb}
+	// broker は手元の SSE 購読へ配る。relay は発行をメッセージ基盤へ送り、基盤から届いたものを broker へ流す(全 Pod に届く)。
 	broker := events.NewBroker()
+	relay := events.NewRelay(bus, broker)
+	if err := relay.Start(); err != nil {
+		return fmt.Errorf("start event relay: %w", err)
+	}
 	householdRepo := db.NewHouseholdRepository(gdb)
 	catalogRepo := db.NewCatalogRepository(gdb)
 	residentRepo := db.NewResidentRepository(gdb)
-	residents := appresident.NewService(residentRepo, householdRepo, tx, broker)
-	households := apphousehold.NewService(householdRepo, db.NewInvitationRepository(gdb), tx, broker)
+	residents := appresident.NewService(residentRepo, householdRepo, tx, relay)
+	households := apphousehold.NewService(householdRepo, db.NewInvitationRepository(gdb), tx, relay)
 	catalog := appcatalog.NewService(catalogRepo)
 	productRepo := db.NewProductRepository(gdb)
-	products := appproduct.NewService(productRepo, householdRepo, catalogRepo, images, tx, broker)
-	stock := appstock.NewService(productRepo, db.NewMovementRepository(gdb), db.NewWantedRepository(gdb), householdRepo, residentRepo, images, tx, time.Now, broker)
+	products := appproduct.NewService(productRepo, householdRepo, catalogRepo, images, tx, relay)
+	stock := appstock.NewService(productRepo, db.NewMovementRepository(gdb), db.NewWantedRepository(gdb), householdRepo, residentRepo, images, tx, time.Now, relay)
 	router := httpapi.NewRouter(httpapi.RouterDeps{
 		API:  httpapi.NewHandler(residents, households, catalog, products, stock),
 		Auth: httpapi.Authenticate(verifier, residents),
@@ -89,8 +101,13 @@ func run() error {
 	})
 
 	srv := &http.Server{Addr: ":" + cfg.Port, Handler: router, ReadHeaderTimeout: 10 * time.Second}
-	// Shutdown は接続が終わるのを待つので、ブローカーを閉じて SSE のストリームを終わらせる。
-	srv.RegisterOnShutdown(broker.Shutdown)
+	// Shutdown は接続が終わるのを待つので、基盤の購読をやめてからブローカーを閉じ、SSE のストリームを終わらせる。
+	srv.RegisterOnShutdown(func() {
+		if err := relay.Stop(); err != nil {
+			slog.Error("stop event relay", "error", err)
+		}
+		broker.Shutdown()
+	})
 	errCh := make(chan error, 1)
 	go func() {
 		slog.Info("listening", "addr", srv.Addr)

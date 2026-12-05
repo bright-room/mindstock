@@ -131,3 +131,25 @@ func TestBroker_CloseUnsubscribes(t *testing.T) {
 		t.Fatal("Close 後に Done が閉じていない")
 	}
 }
+
+func TestBroker_DisconnectAllKeepsAccepting(t *testing.T) {
+	b := events.NewBroker()
+	a := hid()
+	before := b.Subscribe(a, rid())
+
+	b.DisconnectAll()
+
+	if !closed(before) {
+		t.Fatal("既存の購読が閉じていない")
+	}
+	after := b.Subscribe(a, rid())
+	if closed(after) {
+		t.Fatal("DisconnectAll の後の購読が閉じている")
+	}
+	b.Publish(app.HouseholdChanged{Household: a})
+	select {
+	case <-after.Events():
+	case <-time.After(time.Second):
+		t.Fatal("DisconnectAll の後の購読に届かない")
+	}
+}

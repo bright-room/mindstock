@@ -30,6 +30,9 @@ func TestLoad_Defaults(t *testing.T) {
 	if cfg.DatabaseURL != want {
 		t.Errorf("DatabaseURL = %q, want %q", cfg.DatabaseURL, want)
 	}
+	if cfg.EventBusURL != "nats://localhost:4222" {
+		t.Errorf("EventBusURL = %q, want %q", cfg.EventBusURL, "nats://localhost:4222")
+	}
 }
 
 func TestLoad_ReadsAllValues(t *testing.T) {
@@ -38,6 +41,7 @@ func TestLoad_ReadsAllValues(t *testing.T) {
 	values["AUTH_POST_LOGOUT_REDIRECT_URI"] = "http://localhost:8080/"
 	values["DATABASE_URL"] = "postgres://example/db"
 	values["PORT"] = "9000"
+	values["EVENT_BUS_URL"] = "nats://bus.example:4222"
 
 	cfg, err := Load(envOf(values))
 	if err != nil {
@@ -48,6 +52,9 @@ func TestLoad_ReadsAllValues(t *testing.T) {
 	}
 	if cfg.DatabaseURL != "postgres://example/db" {
 		t.Errorf("DatabaseURL = %q, want %q", cfg.DatabaseURL, "postgres://example/db")
+	}
+	if cfg.EventBusURL != "nats://bus.example:4222" {
+		t.Errorf("EventBusURL = %q", cfg.EventBusURL)
 	}
 	if cfg.Auth.Issuer != "https://auth.example.test" {
 		t.Errorf("Issuer = %q", cfg.Auth.Issuer)

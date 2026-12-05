@@ -12,6 +12,8 @@ const (
 	defaultStorageBucket    = "mindstock-images"
 	defaultStorageAccessKey = "GKdeadbeefdeadbeefdeadbeef"
 	defaultStorageSecretKey = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+
+	defaultEventBusURL = "nats://localhost:4222"
 )
 
 type Config struct {
@@ -19,6 +21,8 @@ type Config struct {
 	DatabaseURL string
 	Auth        AuthConfig
 	Storage     StorageConfig
+	// EventBusURL は Pod 間でイベントを運ぶメッセージ基盤の URL。スキームで実装を選ぶ。
+	EventBusURL string
 }
 
 // StorageConfig は S3 互換ストレージ(Garage 等)への接続設定。
@@ -80,6 +84,7 @@ func Load(getenv func(string) string) (Config, error) {
 			AccessKey: valueOrDefault(getenv("STORAGE_ACCESS_KEY"), defaultStorageAccessKey),
 			SecretKey: valueOrDefault(getenv("STORAGE_SECRET_KEY"), defaultStorageSecretKey),
 		},
+		EventBusURL: valueOrDefault(getenv("EVENT_BUS_URL"), defaultEventBusURL),
 	}
 	return cfg, nil
 }

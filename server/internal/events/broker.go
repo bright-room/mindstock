@@ -108,6 +108,19 @@ func (b *Broker) Shutdown() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.closed = true
+	b.closeAllLocked()
+}
+
+// DisconnectAll は今ある購読を全部閉じる。Shutdown と違い、以後の Subscribe は受け付ける。
+// メッセージ基盤の断などでイベントを取りこぼした可能性があるとき、クライアントに再接続させて取り直させる。
+func (b *Broker) DisconnectAll() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.closeAllLocked()
+}
+
+// closeAllLocked は mu を持った状態で全購読を閉じる。
+func (b *Broker) closeAllLocked() {
 	for _, set := range b.subs {
 		for s := range set {
 			s.once.Do(func() { close(s.done) })
