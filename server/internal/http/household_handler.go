@@ -102,7 +102,12 @@ func (h *Handler) RemoveMember(ctx context.Context, req api.RemoveMemberRequestO
 	if err != nil {
 		return nil, err
 	}
-	if _, err := h.households.RemoveMember(ctx, me.ID, dhousehold.ID(req.HouseholdId), dresident.ID(req.ResidentId)); err != nil {
+	hid, target := dhousehold.ID(req.HouseholdId), dresident.ID(req.ResidentId)
+	remove := h.households.RemoveMember
+	if req.Params.RevokeInvitations != nil && *req.Params.RevokeInvitations {
+		remove = h.households.RemoveMemberAndRevokeInvitations
+	}
+	if _, err := remove(ctx, me.ID, hid, target); err != nil {
 		return nil, err
 	}
 	return api.RemoveMember204Response{}, nil

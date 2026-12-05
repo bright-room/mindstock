@@ -132,11 +132,11 @@ household は同時に、アプリケーション全体の横方向認可(テナ
   5. コミット後、`household.changed` を発行する。
   6. 更新後の世帯が `200` と `Household` で返る。フロントエンドは世帯一覧を取り直す。
 - **基本フロー(除外)**:
-  1. オーナーがメンバーダイアログで「世帯から外す」を押し、確認ダイアログで確定する。
-  2. フロントエンドが `DELETE /api/households/{householdId}/members/{residentId}` を送る。
-  3. `Service.RemoveMember` が `Household.RemoveMember` で同じ検証をして対象をメンバーから外し、`Repository.Save` で保存する(メンバー行を削除する)。
+  1. オーナーがメンバーダイアログで「世帯から外す」を押し、確認ダイアログで確定する。確認ダイアログには「有効な招待コードもすべて失効させる」のチェックがあり、既定でオンになっている(外した人が手元の古いコードで再参加できないように)。
+  2. フロントエンドが `DELETE /api/households/{householdId}/members/{residentId}` を送る。チェックがオンなら `?revokeInvitations=true` を付ける。
+  3. `Service.RemoveMember`(`revokeInvitations=true` なら `Service.RemoveMemberAndRevokeInvitations`)が `Household.RemoveMember` で同じ検証をして対象をメンバーから外し、`Repository.Save` で保存する(メンバー行を削除する)。失効も指定されていれば、同じトランザクションで `InvitationRepository.ListUsable` で世帯の有効な招待を引き、`Household.RevokeInvitation` で 1 件ずつ失効させて `InvitationRepository.Save` で保存する。除外に失敗すれば招待も失効しない。
   4. コミット後、`household.changed` と、外された本人宛ての `membership.revoked` を発行する。外された本人の画面には「この世帯のメンバーではなくなりました」と出て、別の世帯(無ければ「世帯が必要」画面)へ移る。
-  5. `204` が返る。フロントエンドは世帯一覧を取り直し、ダイアログを閉じる。
+  5. `204` が返る。フロントエンドは世帯一覧と招待一覧(`["invitations", householdId]`)を取り直し、ダイアログを閉じる。
 - **代替・例外フロー**(検証の順に):
   - 役割に `owner` または未知の値を指定した(役割変更) → `400`。
   - 世帯が存在しない、または操作者がメンバーでない → `404`。
@@ -169,7 +169,7 @@ household は同時に、アプリケーション全体の横方向認可(テナ
 | `PATCH /api/households/{householdId}` | `renameHousehold` | `HouseholdNameRequest {name}` | `200` `Household` | `400 validation` / `401` / `403 not_registered`・`forbidden`(オーナーでない)/ `404 not_found`(世帯が無い・非メンバー)/ `500` |
 | `POST /api/households/{householdId}/leave` | `leaveHousehold` | なし | `204` | `400 validation`(世帯 ID の形式不正)/ `401` / `403 not_registered` / `404 not_found` / `409 conflict`(オーナーの退出)/ `500` |
 | `PATCH /api/households/{householdId}/members/{residentId}` | `changeMemberRole` | `RoleRequest {role}` | `200` `Household` | `400 validation`(`owner` の指定を含む)/ `401` / `403 not_registered`・`forbidden` / `404 not_found`(世帯が無い・非メンバー・対象がメンバーでない)/ `409 conflict`(対象がオーナー)/ `500` |
-| `DELETE /api/households/{householdId}/members/{residentId}` | `removeMember` | なし | `204` | `400 validation` / `401` / `403 not_registered`・`forbidden` / `404 not_found` / `409 conflict`(対象がオーナー)/ `500` |
+| `DELETE /api/households/{householdId}/members/{residentId}` | `removeMember` | クエリ `revokeInvitations`(任意、既定 `false`。`true` なら世帯の有効な招待もすべて失効させる) | `204` | `400 validation` / `401` / `403 not_registered`・`forbidden` / `404 not_found` / `409 conflict`(対象がオーナー)/ `500` |
 | `GET /api/households/{householdId}/invitations` | `listInvitations` | なし | `200` `InvitationList {invitations}`(未失効のみ、発行順) | `400 validation` / `401` / `403 not_registered`・`forbidden` / `404 not_found` / `500` |
 | `POST /api/households/{householdId}/invitations` | `issueInvitation` | `RoleRequest {role}` | `201` `Invitation` | `400 validation` / `401` / `403 not_registered`・`forbidden` / `404 not_found` / `500`(コードの衝突が 3 回続いた場合を含む) |
 | `DELETE /api/households/{householdId}/invitations/{code}` | `revokeInvitation` | なし | `204` | `400 validation`(コードの形式不正)/ `401` / `403 not_registered`・`forbidden` / `404 not_found`(招待が無い・別の世帯の招待)/ `500` |
@@ -349,6 +349,7 @@ Household
 | `List(ctx, actor)` | `ListByMember` へ素通し |
 | `RequireMember(ctx, actor, hid)` | SSE の接続時に使う。非メンバー・世帯なしは `domain.ErrNotFound` |
 | `Rename` / `ChangeRole` / `RemoveMember` / `Leave` | トランザクション内で `FindByIDForUpdate` → 集約の更新メソッド → `Save`。コミット後に publish |
+| `RemoveMemberAndRevokeInvitations(ctx, actor, hid, target)` | `RemoveMember` と同じ手順の後、同じトランザクションで `ListUsable` → `Household.RevokeInvitation` → `InvitationRepository.Save` を有効な招待すべてに行う。イベントは `RemoveMember` と同じ |
 | `IssueInvitation(ctx, actor, hid, role)` | 世帯をロック → `Household.IssueInvitation` → `InvitationRepository.Create`(衝突時は再採番、最大 3 回) |
 | `ListInvitations(ctx, actor, hid)` | 世帯管理の権限を確かめて `ListUsable` |
 | `RevokeInvitation(ctx, actor, hid, code)` | 世帯をロック → 権限確認 → `FindByCode` → `Household.RevokeInvitation` → `InvitationRepository.Save` |
@@ -423,7 +424,7 @@ household 専用のエラー型は定義されていない。招待コードの�
 ### 仕様として確認できる制約
 
 - 招待に有効期限は無い。失効させるまで何度でも使える。
-- 招待を再発行しても、既存のコードは自動では失効しない。外したメンバーは、失効していない古いコードで再参加できる。
+- 招待を再発行しても、既存のコードは自動では失効しない。メンバーを外すときは、既定で世帯の有効な招待もすべて失効させる(確認ダイアログのチェックを外せば残せる)。残した場合、外したメンバーは失効していない古いコードで再参加できる。
 - 失効した招待を有効に戻す手段は無い。
 - 招待コードは 6 文字・32 種の文字集合で、組み合わせは約 10.7 億通り。総当たり対策として、存在しないコードでの照会・参加の失敗を居住者ごとに数え、直近 1 時間に 10 回に達したら照会も参加も `429` で断る(UC4)。
 - 招待の共有(リンク・QR コード・メール送信)は実装していない。コードをコピーして渡すだけ。
@@ -444,5 +445,4 @@ household 専用のエラー型は定義されていない。招待コードの�
 
 ### 要確認
 
-- **(要確認: 招待の失効を促す UI)** 外したメンバーが古いコードで再参加できるため、除外時にコードの失効を促すかは検討中。
 - **(要確認: 再参加でもイベントを発行する)** 既存メンバーの再参加は何も変えないが、`household.changed` を発行する。他のメンバーの画面が取り直すだけで害は無い。
