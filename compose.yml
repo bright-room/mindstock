@@ -67,7 +67,7 @@ services:
   # Project / API(JWT) / PKCE アプリ(DevMode + AccessToken=JWT + redirect)を作成し、
   # 生成された AUTH_* を repo ルートの .env.zitadel に書き出す。
   zitadel-init:
-    image: "alpine:3.24"
+    image: "alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf"
     container_name: "mindstock-zitadel-init"
     depends_on:
       # zitadel に healthcheck はないため起動済み(service_started)を明示する。
@@ -108,7 +108,7 @@ services:
   # dxflrs/garage は scratch イメージで shell を持たないため、alpine で
   # admin API(:3903)を curl 越しに叩く(zitadel-init と同じ方式)。
   garage-init:
-    image: "alpine:3.24"
+    image: "alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf"
     container_name: "mindstock-garage-init"
     depends_on:
       garage:
@@ -121,7 +121,7 @@ services:
   # Pod 間でリアルタイム通知(SSE)のイベントを運ぶメッセージ基盤。
   # server/internal/config/config.go の EVENT_BUS_URL 既定値(nats://localhost:4222)と一致する。
   nats:
-    image: "nats:2.15.3-alpine"
+    image: "nats:2.15.3-alpine@sha256:558394a23dd3c36f2d3a64b51865fd09908010e80a542cea5e75c2af543ed62a"
     container_name: "mindstock-nats"
     # 8222 は healthcheck 用の監視ポート(コンテナ内からのみ使う)。
     command: ["-m", "8222"]
