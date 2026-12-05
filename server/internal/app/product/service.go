@@ -95,7 +95,7 @@ func (s *Service) create(ctx context.Context, p dproduct.Product) (View, error) 
 }
 
 // Adopt はカタログ商品を世帯の商品として採用する。
-func (s *Service) Adopt(ctx context.Context, actor dresident.ID, hid dhousehold.ID, item dcatalog.ItemID, unit dproduct.Unit, minimum dproduct.MinimumStock) (View, error) {
+func (s *Service) Adopt(ctx context.Context, actor dresident.ID, hid dhousehold.ID, item dcatalog.ItemID, name dproduct.Name, unit dproduct.Unit, minimum dproduct.MinimumStock) (View, error) {
 	err := s.authorize(ctx, hid, func(h dhousehold.Household) error { return h.RequireCanEditStock(actor) })
 	if err != nil {
 		return View{}, err
@@ -104,7 +104,7 @@ func (s *Service) Adopt(ctx context.Context, actor dresident.ID, hid dhousehold.
 	if err != nil {
 		return View{}, err
 	}
-	return s.create(ctx, dproduct.Adopt(hid, it, unit, minimum))
+	return s.create(ctx, dproduct.Adopt(hid, it, name, unit, minimum))
 }
 
 // AddCustom はカタログに依らず独自の商品を追加する。
@@ -142,9 +142,9 @@ func (s *Service) update(ctx context.Context, actor dresident.ID, pid dproduct.I
 	return NewView(ctx, s.images, updated)
 }
 
-func (s *Service) ChangeSettings(ctx context.Context, actor dresident.ID, pid dproduct.ID, unit dproduct.Unit, minimum dproduct.MinimumStock) (View, error) {
+func (s *Service) ChangeSettings(ctx context.Context, actor dresident.ID, pid dproduct.ID, name dproduct.Name, unit dproduct.Unit, minimum dproduct.MinimumStock) (View, error) {
 	return s.update(ctx, actor, pid, func(p dproduct.Product) dproduct.Product {
-		return p.ChangeSettings(unit, minimum)
+		return p.ChangeSettings(name, unit, minimum)
 	})
 }
 

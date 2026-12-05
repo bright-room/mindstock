@@ -22,7 +22,7 @@ import (
 type productRow struct {
 	ID            uuid.UUID  `gorm:"type:uuid;primaryKey"`
 	HouseholdID   uuid.UUID  `gorm:"type:uuid;not null;index;uniqueIndex:products_household_jan,where:jan IS NOT NULL"`
-	Name          string     `gorm:"type:varchar(60);not null"`
+	Name          string     `gorm:"type:varchar(150);not null"`
 	JAN           *string    `gorm:"column:jan;type:varchar(13);uniqueIndex:products_household_jan,where:jan IS NOT NULL"`
 	CatalogItemID *uuid.UUID `gorm:"type:uuid"`
 	Unit          string     `gorm:"type:varchar(10);not null"`
@@ -180,6 +180,7 @@ func (r *ProductRepository) Create(ctx context.Context, p product.Product) error
 
 func (r *ProductRepository) Save(ctx context.Context, p product.Product) error {
 	res := conn(ctx, r.DB).Model(&productRow{}).Where("id = ?", uuid.UUID(p.ID)).Updates(map[string]any{
+		"name":          p.Name.String(),
 		"unit":          p.Unit.String(),
 		"minimum_stock": p.MinimumStock.Int32(),
 		"image_key":     imageKeyColumn(p.Image),

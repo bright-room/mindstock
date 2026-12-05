@@ -6,7 +6,7 @@ import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { TextField } from "../../ui/TextField";
 import { ImageField } from "./ImageField";
-import { isValidUnit, parseMinimumStock } from "./productInput";
+import { isValidName, isValidUnit, parseMinimumStock } from "./productInput";
 import { UnitField } from "./UnitField";
 import { useArchiveProduct, useChangeProductSettings, type Product } from "./useProducts";
 
@@ -32,19 +32,28 @@ export function ProductSettingsDialog({
   const queryClient = useQueryClient();
   const change = useChangeProductSettings(householdId);
   const archive = useArchiveProduct(householdId);
+  const [name, setName] = useState(product.name);
   const [unit, setUnit] = useState(product.unit);
   const [minimumStock, setMinimumStock] = useState(String(product.minimumStock));
 
   const stock = parseMinimumStock(minimumStock);
-  const valid = isValidUnit(unit) && stock !== null;
-  const changed = unit.trim() !== product.unit || stock !== product.minimumStock;
+  const valid = isValidName(name) && isValidUnit(unit) && stock !== null;
+  const changed =
+    name.trim() !== product.name ||
+    unit.trim() !== product.unit ||
+    stock !== product.minimumStock;
 
   const save = async () => {
     if (!valid || stock === null) {
       return;
     }
     try {
-      await change.mutateAsync({ productId: product.id, unit: unit.trim(), minimumStock: stock });
+      await change.mutateAsync({
+        productId: product.id,
+        name: name.trim(),
+        unit: unit.trim(),
+        minimumStock: stock,
+      });
       onClose();
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
@@ -93,7 +102,7 @@ export function ProductSettingsDialog({
       }
     >
       <div className="flex flex-col gap-4">
-        <TextField label="商品名" value={product.name} hint="商品名は変更できません。" readOnly />
+        <TextField label="商品名" value={name} onChange={(event) => setName(event.target.value)} />
         <UnitField value={unit} onChange={setUnit} />
         {/* 画像は product prop(一覧キャッシュの最新)から描く。unit/最低在庫のフォーム状態とは独立 */}
         <ImageField product={product} householdId={householdId} />

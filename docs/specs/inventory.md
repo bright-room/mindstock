@@ -4,14 +4,14 @@
 
 inventory は mindstock の中核機能で、世帯が「何をどれだけ持っているか」を管理する。提供する機能は次の 6 群である。
 
-1. **商品の登録と管理** — カタログからの採用、カタログに無い品目の独自追加、単位・最低在庫・画像の変更、アーカイブと復元
+1. **商品の登録と管理** — カタログからの採用、カタログに無い品目の独自追加、商品名・単位・最低在庫・画像の変更、アーカイブと復元
 2. **在庫の記録** — 補充・消費の記録と、過去の記録の訂正
 3. **在庫の参照** — 世帯の在庫一覧、アーカイブ済み商品の一覧、商品ごとの変動履歴、世帯全体の活動履歴
 4. **買い物リスト** — 在庫状態と手動希望から決まる買い足し候補の一覧と、手動希望の設定・解除
 5. **消費予測** — 消費の記録から推定した「あと約何日で在庫が尽きるか」
 6. **お知らせ** — 在庫切れ・残りわずか・もうすぐ切れそうな商品の一覧(クライアントで導出)
 
-在庫数量は列として保持せず、追記のみの在庫変動(補充・消費・訂正)を畳み込んで導出する。訂正は記録を消さず、訂正の変動を追記して対象の数量を上書きする。一方、商品の設定(単位・最低在庫・画像・状態)と手動希望は `products` 行の現在値を上書きで持ち、変更の履歴は残さない。
+在庫数量は列として保持せず、追記のみの在庫変動(補充・消費・訂正)を畳み込んで導出する。訂正は記録を消さず、訂正の変動を追記して対象の数量を上書きする。一方、商品の設定(商品名・単位・最低在庫・画像・状態)と手動希望は `products` 行の現在値を上書きで持ち、変更の履歴は残さない。
 
 派生値(正味数量・在庫状態・消費予測・買い物の要否)は、在庫一覧を組み立てるときにサーバの domain で計算し、`GET /api/households/{householdId}/stocks` のレスポンスに含めて返す。買い物リストとお知らせは専用の API を持たず、クライアントがこの在庫一覧から絞り込む。例外として、買い物リストに出す不足数の目安だけはクライアントが計算している(既知の逸脱。UC-INV-12)。
 
@@ -30,20 +30,19 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
 - **アクター**: 対象世帯で在庫を編集できる居住者(`owner` / `member`)
 - **基本フロー**:
   1. 利用者が商品追加画面(`AddProductPage`)でカタログ商品を名前検索または JAN 照会し、1 件を選ぶ(関連コンテキスト参照: catalog)。
-  2. 利用者が単位と最低在庫を入力して確定する。画面は単位が trim 後 1〜10 文字、最低在庫が 0 以上の整数でないと確定できない。単位は候補(`COMMON_UNITS`)から選ぶか自由に入力する。
-  3. フロントエンドが `POST /api/households/{householdId}/products/adoptions` に `{catalogItemId, unit, minimumStock}` を送る。
-  4. `Handler.AdoptProduct` が `RequireRegistered` で操作者を取り出し、`product.NewUnit` / `product.NewMinimumStock` で入力を検証する。
+  2. 利用者が商品名・単位・最低在庫を入力して確定する。商品名は編集できる入力欄で、初期値はカタログ商品名。画面は商品名が trim 後 1〜150 文字、単位が trim 後 1〜10 文字、最低在庫が 0 以上の整数でないと確定できない。単位は候補(`COMMON_UNITS`)から選ぶか自由に入力する。
+  3. フロントエンドが `POST /api/households/{householdId}/products/adoptions` に `{catalogItemId, name, unit, minimumStock}` を送る。
+  4. `Handler.AdoptProduct` が `RequireRegistered` で操作者を取り出し、`product.NewName` / `product.NewUnit` / `product.NewMinimumStock` で入力を検証する。
   5. `product.Service.Adopt` が世帯を読み `Household.RequireCanEditStock` で認可し、`catalog.Repository.FindByID` でカタログ商品を引く。
-  6. `product.Adopt` が商品を作る。名前と JAN はカタログ商品からコピーし、由来としてカタログ商品 ID を持つ。状態は `active`、画像なし、手動希望なし。
+  6. `product.Adopt` が商品を作る。名前は指定されたものを使い(直した名前は世帯の商品にだけ残り、カタログには書き戻さない)、JAN はカタログ商品からコピーし、由来としてカタログ商品 ID を持つ。状態は `active`、画像なし、手動希望なし。
   7. トランザクション内で `ProductRepository.Create` が `products` に 1 行登録する。コミット後に `product.changed` を発行する。
   8. `201` と `Product` が返る。画面は `["stocks", householdId]` を無効化して在庫一覧を取り直す。
 - **代替・例外フロー**:
   - カタログ商品 ID が存在しない → `domain.ErrNotFound` → `404`。
   - 操作者が世帯のメンバーでない、または世帯が無い → `404`。メンバーだが `viewer` → `403`(`code: forbidden`)。
   - 同じ世帯に同じ JAN の商品がある(アーカイブ済みを含む) → `domain.ErrConflict` → `409`。画面は「このJANコードの商品はすでに在庫にあります。」と通知する。
-  - 単位が trim 後 1〜10 文字でない、最低在庫が負 → `domain.ErrValidation` → `400`。入力の検証はメンバー確認より先に行う(非メンバーが不正な値を送ると `400`)。
+  - 商品名が trim 後 1〜150 文字でない、単位が trim 後 1〜10 文字でない、最低在庫が負 → `domain.ErrValidation` → `400`。入力の検証はメンバー確認より先に行う(非メンバーが不正な値を送ると `400`)。
   - 未登録 → `403`(`code: not_registered`)。
-  - **現行はカタログが空なので、採用が成立する経路が無い**(関連コンテキスト参照: catalog)。
   - 画面の「商品を追加」ボタンは在庫を編集できる役割にだけ出る。
 
 ### UC-INV-2: カタログに無い商品を独自に追加する
@@ -56,24 +55,24 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
   4. `product.Service.AddCustom` が `RequireCanEditStock` で認可し、`product.AddCustom` で商品を作る。由来は独自追加(カタログ商品 ID なし)。
   5. `ProductRepository.Create` が `products` に登録し、コミット後に `product.changed` を発行する。`201` と `Product` が返る。
 - **代替・例外フロー**:
-  - 名前が trim 後 1〜60 文字でない → `400`。
+  - 名前が trim 後 1〜150 文字でない → `400`。
   - JAN が 13 桁の数字でない・チェックディジット不正 → `400`。JAN は trim しない(関連コンテキスト参照: barcode)。
   - 同じ世帯に同じ JAN の商品がある(アーカイブ済みを含む) → `409`。
   - JAN を持たない商品は重複を判定しない。同じ名前の商品を何件でも追加できる。
   - 非メンバー → `404`。`viewer` → `403`。
 
-### UC-INV-3: 商品の設定を変更する(単位・最低在庫)
+### UC-INV-3: 商品の設定を変更する(商品名・単位・最低在庫)
 
 - **アクター**: 対象世帯のオーナー(マスタを管理できる役割)
 - **基本フロー**:
-  1. 利用者が商品詳細の「商品の設定」(`ProductSettingsDialog`)で単位と最低在庫を変え、保存する。画面は値が有効で、どちらかが変わったときだけ保存できる。
-  2. フロントエンドが `PUT /api/products/{productId}/settings` に `{unit, minimumStock}` を送る(2 項目を 1 回で送る)。
+  1. 利用者が商品詳細の「商品の設定」(`ProductSettingsDialog`)で商品名・単位・最低在庫を変え、保存する。画面は値が有効で、いずれかが変わったときだけ保存できる。
+  2. フロントエンドが `PUT /api/products/{productId}/settings` に `{name, unit, minimumStock}` を送る(3 項目を 1 回で送る)。
   3. `product.Service.ChangeSettings` がトランザクション内で `FindByIDForUpdate`(商品行をロック)→ `RequireCanManageMaster` → `Product.ChangeSettings` → `ProductRepository.Save` を行う。コミット後に `product.changed` を発行する。
   4. `200` と更新後の `Product` が返る。画面(`useChangeProductSettings`)は返った商品で `["stocks", householdId]` の該当行を差し替えたうえで、在庫状態・要否をサーバで計算し直した値に揃えるため `["stocks", householdId]` と `["activity", householdId]` を無効化して取り直す。
 - **代替・例外フロー**:
   - 商品が無い、または非メンバー → `404`。メンバーだが `owner` でない → `403`。
-  - 単位・最低在庫の値域違反 → `400`。
-  - 商品名を変える手段は無い(API も画面も無い)。
+  - 商品名・単位・最低在庫の値域違反(商品名は trim 後 1〜150 文字) → `400`。
+  - 商品名を変えても、由来のカタログ商品の名前は変わらない。
   - 最低在庫を変えると、次の在庫一覧から在庫状態・買い物の要否・お知らせがその値で評価される。過去の変動は変わらない。
   - 商品の設定と商品マスタ(`/products`)は `owner` にだけ出る。
 
@@ -301,8 +300,8 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
 |---|---|---|---|---|
 | `GET /api/households/{householdId}/products` | `listProducts` | クエリ `status`(`active` / `archived`、既定 `active`) | `200` `ProductList {products}`(作成順) | `400 validation`(`status` が不正・世帯 ID が不正)/ `401 unauthorized` / `403 not_registered` / `404 not_found`(世帯が無い・非メンバー)/ `500 internal` |
 | `POST /api/households/{householdId}/products` | `addCustomProduct` | `AddCustomProductRequest {name, unit, minimumStock, jan?}` | `201` `Product` | `400`(名前・単位・最低在庫・JAN の値域違反)/ `401` / `403 not_registered`・`forbidden`(`viewer`)/ `404` / `409 conflict`(JAN の重複)/ `500` |
-| `POST /api/households/{householdId}/products/adoptions` | `adoptProduct` | `AdoptProductRequest {catalogItemId, unit, minimumStock}` | `201` `Product` | `400` / `401` / `403 not_registered`・`forbidden`(`viewer`)/ `404`(世帯・カタログ商品が無い、非メンバー)/ `409`(JAN の重複)/ `500` |
-| `PUT /api/products/{productId}/settings` | `changeProductSettings` | `ProductSettingsRequest {unit, minimumStock}` | `200` `Product` | `400` / `401` / `403 not_registered`・`forbidden`(`owner` でない)/ `404`(商品が無い・非メンバー)/ `500` |
+| `POST /api/households/{householdId}/products/adoptions` | `adoptProduct` | `AdoptProductRequest {catalogItemId, name, unit, minimumStock}` | `201` `Product` | `400` / `401` / `403 not_registered`・`forbidden`(`viewer`)/ `404`(世帯・カタログ商品が無い、非メンバー)/ `409`(JAN の重複)/ `500` |
+| `PUT /api/products/{productId}/settings` | `changeProductSettings` | `ProductSettingsRequest {name, unit, minimumStock}` | `200` `Product` | `400` / `401` / `403 not_registered`・`forbidden`(`owner` でない)/ `404`(商品が無い・非メンバー)/ `500` |
 | `PUT /api/products/{productId}/image` | `uploadProductImage` | `multipart/form-data`(`image`) | `200` `Product` | `400`(本文の上限超過・`image` パートなし・デコード不能・寸法超過)/ `401` / `403 not_registered`・`forbidden` / `404` / `500`(ストレージ障害・URL 発行の失敗) |
 | `DELETE /api/products/{productId}/image` | `removeProductImage` | なし | `200` `Product` | `400`(商品 ID が不正)/ `401` / `403 not_registered`・`forbidden` / `404` / `500` |
 | `GET /api/households/{householdId}/stocks` | `listStocks` | なし | `200` `StockList {stocks}`(採用中のみ、作成順) | `400` / `401` / `403 not_registered` / `404` / `500` |
@@ -369,8 +368,8 @@ Product
 ```
 
 - 値型の struct。更新メソッドは元の値を変えず、新しい `Product` を返す。
-- ファクトリ: `Adopt(hid, item, unit, min)`(名前と JAN をカタログ商品からコピーし、由来を `FromCatalog` にする)/ `AddCustom(hid, name, bc, unit, min)`(由来は `Custom`)。どちらも状態 `active`・画像なしで作る。
-- 更新: `ChangeSettings(unit, min)` / `ChangeImage(key)` / `RemoveImage()` / `Archive()` / `Unarchive()`。`Archive` は在庫の条件を見ない(条件は `stock.Stock.Archive` が確かめる)。
+- ファクトリ: `Adopt(hid, item, name, unit, min)`(JAN をカタログ商品からコピーし、名前は引数で受け取り、由来を `FromCatalog` にする)/ `AddCustom(hid, name, bc, unit, min)`(由来は `Custom`)。どちらも状態 `active`・画像なしで作る。
+- 更新: `ChangeSettings(name, unit, min)` / `ChangeImage(key)` / `RemoveImage()` / `Archive()` / `Unarchive()`。`Archive` は在庫の条件を見ない(条件は `stock.Stock.Archive` が確かめる)。
 - 名前・JAN・由来を変えるメソッドは無い。
 - 手動希望は `Product` に持たない(`stock.Wanted` として在庫一覧の組み立て時に並べる)。
 
@@ -419,7 +418,7 @@ Stock
 | 型 | 実体 | 不変条件・振る舞い | 違反時 |
 |---|---|---|---|
 | `product.ID` | `uuid.UUID` | `NewID()` が UUIDv7 を生成。`ParseID` で文字列から復元 | `ParseID` は `domain.ErrValidation` |
-| `product.Name` | `string` | 生成時に前後の空白を除く。除いた後 1〜60 文字(rune 数) | `domain.ErrValidation`(`product name must be 1-60 characters`) |
+| `product.Name` | `string` | 生成時に前後の空白を除く。除いた後 1〜150 文字(rune 数) | `domain.ErrValidation`(`product name must be 1-150 characters`) |
 | `product.Unit` | `string` | 生成時に前後の空白を除く。除いた後 1〜10 文字(rune 数)。値の集合は固定しない | `domain.ErrValidation`(`unit must be 1-10 characters`) |
 | `product.MinimumStock` | `int32` | 0 以上 999,999 以下(`MaxMinimumStock`) | `domain.ErrValidation` |
 | `product.Origin` | カタログ商品 ID + 有無 | `FromCatalog(id)` / `Custom()`。`CatalogItemID()` は採用のときだけ `ok` | — |
@@ -485,7 +484,7 @@ Stock
 |---|---|---|
 | `id` | `uuid` | PRIMARY KEY |
 | `household_id` | `uuid` | NOT NULL、INDEX。`jan` と合わせた部分ユニークインデックス `products_household_jan`(`jan IS NOT NULL`) |
-| `name` | `varchar(60)` | NOT NULL。更新しない |
+| `name` | `varchar(150)` | NOT NULL(`AutoMigrate` が既存の列を広げる) |
 | `jan` | `varchar(13)` | NULL 可。NULL なら JAN なし |
 | `catalog_item_id` | `uuid` | NULL 可。採用元のカタログ商品(独自追加は NULL) |
 | `unit` | `varchar(10)` | NOT NULL |
@@ -635,7 +634,7 @@ inventory 専用のエラー型は無い。実行者の居住者が見つから�
 - 買い物の完了チェックは保存しない(画面を開き直すと消える)。
 - お知らせはクライアントで導出する(在庫切れ・残りわずか・予測 5 日以内、在庫一覧の順で先頭 6 件)。既読の管理と端末への通知は無い。
 - 商品の設定・手動希望は上書きで持ち、変更の履歴は残さない。
-- 商品名を変える手段、商品を削除する手段は無い。不要な商品はアーカイブする。
+- 商品を削除する手段は無い。不要な商品はアーカイブする。商品名はオーナーが設定で変えられる。
 - JAN の無い商品は重複を判定しない。同じ名前でも何件でも追加できる。
 - アーカイブ済みの商品と同じ JAN は追加できない(`409`)。画面はアーカイブ済みの商品へ誘導しない。
 - 補充・消費の発生時刻はさかのぼって指定できる。サーバは未来日を拒まない(画面が未来日を選ばせない)。

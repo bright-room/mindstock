@@ -86,6 +86,15 @@ func newEnv(t *testing.T) env {
 	return e
 }
 
+func name(t *testing.T, raw string) dproduct.Name {
+	t.Helper()
+	n, err := dproduct.NewName(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
 func unit(t *testing.T, raw string) dproduct.Unit {
 	t.Helper()
 	u, err := dproduct.NewUnit(raw)
@@ -142,12 +151,13 @@ func TestAdopt(t *testing.T) {
 	ctx := context.Background()
 	milk := e.seedItem(t, "4901234567894", "牛乳")
 
-	v, err := e.svc.Adopt(ctx, e.member.ID, e.hid, milk.ID, unit(t, "本"), minStock(t, 2))
+	// 採用時に利用者が直した名前で作られる
+	v, err := e.svc.Adopt(ctx, e.member.ID, e.hid, milk.ID, name(t, "低脂肪乳"), unit(t, "本"), minStock(t, 2))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Product.Name.String() != "牛乳" {
-		t.Errorf("name = %q, want 牛乳", v.Product.Name)
+	if v.Product.Name.String() != "低脂肪乳" {
+		t.Errorf("name = %q, want 低脂肪乳", v.Product.Name)
 	}
 	if jan, ok := v.Product.Barcode.JAN(); !ok || jan != milk.JAN {
 		t.Errorf("jan = %v, %v; want catalog jan", jan, ok)
@@ -156,16 +166,16 @@ func TestAdopt(t *testing.T) {
 		t.Errorf("origin = %v, %v; want catalog item", id, ok)
 	}
 
-	if _, err := e.svc.Adopt(ctx, e.viewer.ID, e.hid, milk.ID, unit(t, "本"), minStock(t, 2)); !errors.Is(err, domain.ErrForbidden) {
+	if _, err := e.svc.Adopt(ctx, e.viewer.ID, e.hid, milk.ID, name(t, "牛乳"), unit(t, "本"), minStock(t, 2)); !errors.Is(err, domain.ErrForbidden) {
 		t.Errorf("viewer err = %v, want ErrForbidden", err)
 	}
-	if _, err := e.svc.Adopt(ctx, e.stranger.ID, e.hid, milk.ID, unit(t, "本"), minStock(t, 2)); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := e.svc.Adopt(ctx, e.stranger.ID, e.hid, milk.ID, name(t, "牛乳"), unit(t, "本"), minStock(t, 2)); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("stranger err = %v, want ErrNotFound", err)
 	}
-	if _, err := e.svc.Adopt(ctx, e.member.ID, e.hid, dcatalog.NewItemID(), unit(t, "本"), minStock(t, 2)); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := e.svc.Adopt(ctx, e.member.ID, e.hid, dcatalog.NewItemID(), name(t, "牛乳"), unit(t, "本"), minStock(t, 2)); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("unknown catalog item err = %v, want ErrNotFound", err)
 	}
-	if _, err := e.svc.Adopt(ctx, e.member.ID, e.hid, milk.ID, unit(t, "本"), minStock(t, 2)); !errors.Is(err, domain.ErrConflict) {
+	if _, err := e.svc.Adopt(ctx, e.member.ID, e.hid, milk.ID, name(t, "牛乳"), unit(t, "本"), minStock(t, 2)); !errors.Is(err, domain.ErrConflict) {
 		t.Errorf("second adopt err = %v, want ErrConflict", err)
 	}
 }
@@ -243,25 +253,25 @@ func TestChangeSettings(t *testing.T) {
 	ctx := context.Background()
 	p := e.addCustom(t, "卵")
 
-	v, err := e.svc.ChangeSettings(ctx, e.owner.ID, p.Product.ID, unit(t, "パック"), minStock(t, 3))
+	v, err := e.svc.ChangeSettings(ctx, e.owner.ID, p.Product.ID, name(t, "うずら卵"), unit(t, "パック"), minStock(t, 3))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Product.Unit.String() != "パック" || v.Product.MinimumStock.Int32() != 3 {
-		t.Errorf("settings = %v %v", v.Product.Unit, v.Product.MinimumStock.Int32())
+	if v.Product.Name.String() != "うずら卵" || v.Product.Unit.String() != "パック" || v.Product.MinimumStock.Int32() != 3 {
+		t.Errorf("settings = %v %v %v", v.Product.Name, v.Product.Unit, v.Product.MinimumStock.Int32())
 	}
 	saved, _ := e.products.FindByID(ctx, p.Product.ID)
-	if saved.Unit.String() != "パック" {
-		t.Errorf("not saved: %v", saved.Unit)
+	if saved.Name.String() != "うずら卵" || saved.Unit.String() != "パック" {
+		t.Errorf("not saved: %v %v", saved.Name, saved.Unit)
 	}
 
-	if _, err := e.svc.ChangeSettings(ctx, e.member.ID, p.Product.ID, unit(t, "個"), minStock(t, 1)); !errors.Is(err, domain.ErrForbidden) {
+	if _, err := e.svc.ChangeSettings(ctx, e.member.ID, p.Product.ID, name(t, "牛乳"), unit(t, "個"), minStock(t, 1)); !errors.Is(err, domain.ErrForbidden) {
 		t.Errorf("member err = %v, want ErrForbidden", err)
 	}
-	if _, err := e.svc.ChangeSettings(ctx, e.stranger.ID, p.Product.ID, unit(t, "個"), minStock(t, 1)); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := e.svc.ChangeSettings(ctx, e.stranger.ID, p.Product.ID, name(t, "牛乳"), unit(t, "個"), minStock(t, 1)); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("stranger err = %v, want ErrNotFound", err)
 	}
-	if _, err := e.svc.ChangeSettings(ctx, e.owner.ID, dproduct.NewID(), unit(t, "個"), minStock(t, 1)); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := e.svc.ChangeSettings(ctx, e.owner.ID, dproduct.NewID(), name(t, "牛乳"), unit(t, "個"), minStock(t, 1)); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("unknown product err = %v, want ErrNotFound", err)
 	}
 }
@@ -336,13 +346,13 @@ func TestAdopt_PublishesProductChanged(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	milk := e.seedItem(t, "4901234567894", "牛乳")
-	if _, err := e.svc.Adopt(ctx, e.viewer.ID, e.hid, milk.ID, unit(t, "本"), minStock(t, 2)); !errors.Is(err, domain.ErrForbidden) {
+	if _, err := e.svc.Adopt(ctx, e.viewer.ID, e.hid, milk.ID, name(t, "牛乳"), unit(t, "本"), minStock(t, 2)); !errors.Is(err, domain.ErrForbidden) {
 		t.Fatalf("err = %v, want ErrForbidden", err)
 	}
 	if got := e.rec.Events(); len(got) != 0 {
 		t.Fatalf("events = %v, want none", got)
 	}
-	v, err := e.svc.Adopt(ctx, e.member.ID, e.hid, milk.ID, unit(t, "本"), minStock(t, 2))
+	v, err := e.svc.Adopt(ctx, e.member.ID, e.hid, milk.ID, name(t, "牛乳"), unit(t, "本"), minStock(t, 2))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -359,11 +369,11 @@ func TestChangeSettings_PublishesProductChanged(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	p := e.addCustom(t, "卵")
-	if _, err := e.svc.ChangeSettings(ctx, e.member.ID, p.Product.ID, unit(t, "個"), minStock(t, 1)); !errors.Is(err, domain.ErrForbidden) {
+	if _, err := e.svc.ChangeSettings(ctx, e.member.ID, p.Product.ID, name(t, "牛乳"), unit(t, "個"), minStock(t, 1)); !errors.Is(err, domain.ErrForbidden) {
 		t.Fatalf("err = %v, want ErrForbidden", err)
 	}
 	e.wantProductChanged(t, p.Product.ID)
-	if _, err := e.svc.ChangeSettings(ctx, e.owner.ID, p.Product.ID, unit(t, "パック"), minStock(t, 3)); err != nil {
+	if _, err := e.svc.ChangeSettings(ctx, e.owner.ID, p.Product.ID, name(t, "牛乳"), unit(t, "パック"), minStock(t, 3)); err != nil {
 		t.Fatal(err)
 	}
 	e.wantProductChanged(t, p.Product.ID, p.Product.ID)

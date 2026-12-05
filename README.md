@@ -75,6 +75,7 @@ npm --prefix web run dev                # http://localhost:8080(/api と /config
 | `AUTH_CLIENT_ID` / `AUTH_REDIRECT_URI` / `AUTH_POST_LOGOUT_REDIRECT_URI` / `AUTH_PROJECT_ID` | `/config.json` 経由で SPA の PKCE ログインに渡す(`AUTH_CLIENT_ID` と `AUTH_REDIRECT_URI` は必須。`AUTH_PROJECT_ID` は Zitadel の aud スコープの組み立てに使う) | `.env.zitadel` | 不要 |
 | `DATABASE_URL` | PostgreSQL の接続文字列 | `postgres://mindstock:mindstock@localhost:5432/mindstock?sslmode=disable`(compose と一致) | 任意上書きのみ |
 | `STORAGE_ENDPOINT` / `STORAGE_REGION` / `STORAGE_BUCKET` / `STORAGE_ACCESS_KEY` / `STORAGE_SECRET_KEY` | S3 互換ストレージ(商品画像。garage) | 既定値が garage-init の固定 dev キーと一致 | 本番のみ上書き |
+| `YAHOO_CLIENT_ID` | JAN がカタログに無いときに引く Yahoo!ショッピング 商品検索 API の Client ID([アプリ登録](https://e.developer.yahoo.co.jp/register)で発行) | 未設定なら外部照会をせずカタログだけを引く | 使う場合のみ(`YAHOO_CLIENT_ID=… mise run server`) |
 | `PORT` | サーバの待受ポート | 既定 `8090`(`mise` も 8090 を注入) | 不要 |
 | `ZITADEL_MASTERKEY` | Zitadel の masterkey | 既定 `MasterkeyNeedsToHave32Characters`(`compose.yml`) | 本番のみ上書き |
 

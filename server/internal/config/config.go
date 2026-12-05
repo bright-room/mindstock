@@ -24,6 +24,8 @@ type Config struct {
 	Storage     StorageConfig
 	// EventBusURL は Pod 間でイベントを運ぶメッセージ基盤の URL。スキームで実装を選ぶ。
 	EventBusURL string
+	// YahooClientID は Yahoo!ショッピング 商品検索 API の Client ID。空なら JAN の外部照会をしない。
+	YahooClientID string
 }
 
 // StorageConfig は S3 互換ストレージ(Garage 等)への接続設定。
@@ -85,7 +87,8 @@ func Load(getenv func(string) string) (Config, error) {
 			AccessKey: valueOrDefault(getenv("STORAGE_ACCESS_KEY"), defaultStorageAccessKey),
 			SecretKey: valueOrDefault(getenv("STORAGE_SECRET_KEY"), defaultStorageSecretKey),
 		},
-		EventBusURL: valueOrDefault(getenv("EVENT_BUS_URL"), defaultEventBusURL),
+		EventBusURL:   valueOrDefault(getenv("EVENT_BUS_URL"), defaultEventBusURL),
+		YahooClientID: getenv("YAHOO_CLIENT_ID"),
 	}
 	return cfg, nil
 }

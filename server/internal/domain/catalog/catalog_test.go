@@ -24,10 +24,10 @@ func TestNewItemName(t *testing.T) {
 	if err != nil || n.String() != "牛乳" {
 		t.Fatalf("got %q, %v", n.String(), err)
 	}
-	if _, err := NewItemName(strings.Repeat("あ", 60)); err != nil {
-		t.Errorf("60 chars: %v", err)
+	if _, err := NewItemName(strings.Repeat("あ", 150)); err != nil {
+		t.Errorf("150 chars: %v", err)
 	}
-	for _, raw := range []string{strings.Repeat("a", 61), "　 ", ""} {
+	for _, raw := range []string{strings.Repeat("a", 151), "　 ", ""} {
 		if _, err := NewItemName(raw); !errors.Is(err, domain.ErrValidation) {
 			t.Errorf("%q: got %v", raw, err)
 		}

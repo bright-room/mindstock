@@ -112,19 +112,22 @@ func TestAdoptProduct(t *testing.T) {
 	hh := env.createHousehold(t, tokOwner)
 	path := "/api/households/" + hh.Id.String() + "/products/adoptions"
 
-	w := do(env.e, "POST", path, tokOwner, `{"catalogItemId":"`+item.ID.String()+`","unit":"本","minimumStock":1}`)
+	// 採用時に直した名前で作られる
+	w := do(env.e, "POST", path, tokOwner, `{"catalogItemId":"`+item.ID.String()+`","name":" 緑茶 2L ","unit":"本","minimumStock":1}`)
 	if w.Code != 201 {
 		t.Fatalf("status = %d %s", w.Code, w.Body.String())
 	}
 	var p api.Product
 	decode(t, w, &p)
-	if p.Name != "緑茶" || p.Unit != "本" || p.MinimumStock != 1 || p.Jan == nil || *p.Jan != janSeeded {
+	if p.Name != "緑茶 2L" || p.Unit != "本" || p.MinimumStock != 1 || p.Jan == nil || *p.Jan != janSeeded {
 		t.Fatalf("product = %+v", p)
 	}
 
 	unknown := catalogItem(t, janUnseeded, "未登録")
-	w = do(env.e, "POST", path, tokOwner, `{"catalogItemId":"`+unknown.ID.String()+`","unit":"本","minimumStock":1}`)
+	w = do(env.e, "POST", path, tokOwner, `{"catalogItemId":"`+unknown.ID.String()+`","name":"未登録","unit":"本","minimumStock":1}`)
 	wantError(t, w, 404, api.ErrorCodeNotFound)
+	w = do(env.e, "POST", path, tokOwner, `{"catalogItemId":"`+item.ID.String()+`","name":"`+strings.Repeat("あ", 151)+`","unit":"本","minimumStock":1}`)
+	wantError(t, w, 400, api.ErrorCodeValidation)
 }
 
 func TestListProducts(t *testing.T) {
@@ -171,19 +174,20 @@ func TestChangeProductSettings(t *testing.T) {
 	p := env.addProduct(t, hh, `{"name":"牛乳","unit":"本","minimumStock":2}`)
 	path := "/api/products/" + p.Id.String() + "/settings"
 
-	w := do(env.e, "PUT", path, tokOwner, `{"unit":"パック","minimumStock":3}`)
+	w := do(env.e, "PUT", path, tokOwner, `{"name":"低脂肪乳","unit":"パック","minimumStock":3}`)
 	if w.Code != 200 {
 		t.Fatalf("status = %d %s", w.Code, w.Body.String())
 	}
 	var got api.Product
 	decode(t, w, &got)
-	if got.Unit != "パック" || got.MinimumStock != 3 || got.Name != "牛乳" {
+	if got.Unit != "パック" || got.MinimumStock != 3 || got.Name != "低脂肪乳" {
 		t.Fatalf("product = %+v", got)
 	}
 
-	wantError(t, do(env.e, "PUT", path, tokMember, `{"unit":"本","minimumStock":1}`), 403, api.ErrorCodeForbidden)
-	wantError(t, do(env.e, "PUT", path, tokOther, `{"unit":"本","minimumStock":1}`), 404, api.ErrorCodeNotFound)
-	wantError(t, do(env.e, "PUT", path, tokOwner, `{"unit":"`+strings.Repeat("あ", 11)+`","minimumStock":1}`), 400, api.ErrorCodeValidation)
+	wantError(t, do(env.e, "PUT", path, tokMember, `{"name":"牛乳","unit":"本","minimumStock":1}`), 403, api.ErrorCodeForbidden)
+	wantError(t, do(env.e, "PUT", path, tokOther, `{"name":"牛乳","unit":"本","minimumStock":1}`), 404, api.ErrorCodeNotFound)
+	wantError(t, do(env.e, "PUT", path, tokOwner, `{"name":"牛乳","unit":"`+strings.Repeat("あ", 11)+`","minimumStock":1}`), 400, api.ErrorCodeValidation)
+	wantError(t, do(env.e, "PUT", path, tokOwner, `{"name":"  ","unit":"本","minimumStock":1}`), 400, api.ErrorCodeValidation)
 }
 
 func TestUploadProductImage(t *testing.T) {

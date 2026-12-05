@@ -137,7 +137,7 @@ func newServices(cat *producttest.Catalog) services {
 		wanted:     stocktest.NewWanted(),
 		broker:     events.NewBroker(),
 		households: apphousehold.NewService(hrepo, householdtest.NewInvitations(), passTx{}, &apptest.Recorder{}),
-		catalog:    appcatalog.NewService(cat),
+		catalog:    appcatalog.NewService(cat, appcatalog.NoProductSource{}),
 		products:   appproduct.NewService(prepo, hrepo, cat, images, passTx{}, &apptest.Recorder{}),
 	}
 }

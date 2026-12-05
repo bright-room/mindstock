@@ -13,9 +13,10 @@ import (
 )
 
 const (
-	maxTextLength = 60
-	maxLimit      = 100
-	defaultLimit  = 20
+	MaxItemNameLength = 150 // カタログ商品名の上限(rune 数)。外部から取り込む名前もこれに収める。
+	maxQueryLength    = 60
+	maxLimit          = 100
+	defaultLimit      = 20
 )
 
 type ItemID uuid.UUID
@@ -36,22 +37,22 @@ func (id ItemID) String() string {
 	return uuid.UUID(id).String()
 }
 
-func trimmed(raw, label string) (string, error) {
+func trimmed(raw, label string, maxLen int) (string, error) {
 	v := strings.TrimSpace(raw)
 	n := utf8.RuneCountInString(v)
-	if n < 1 || n > maxTextLength {
-		return "", fmt.Errorf("%w: %s must be 1-%d characters", domain.ErrValidation, label, maxTextLength)
+	if n < 1 || n > maxLen {
+		return "", fmt.Errorf("%w: %s must be 1-%d characters", domain.ErrValidation, label, maxLen)
 	}
 	return v, nil
 }
 
-// ItemName はカタログ商品名。trim 後 1〜60 文字(rune 数)。
+// ItemName はカタログ商品名。trim 後 1〜150 文字(rune 数)。
 type ItemName struct {
 	v string
 }
 
 func NewItemName(raw string) (ItemName, error) {
-	v, err := trimmed(raw, "catalog item name")
+	v, err := trimmed(raw, "catalog item name", MaxItemNameLength)
 	if err != nil {
 		return ItemName{}, err
 	}
@@ -75,7 +76,7 @@ type Query struct {
 }
 
 func NewQuery(raw string) (Query, error) {
-	v, err := trimmed(raw, "search query")
+	v, err := trimmed(raw, "search query", maxQueryLength)
 	if err != nil {
 		return Query{}, err
 	}

@@ -55,11 +55,15 @@ func (h *Handler) AdoptProduct(ctx context.Context, req api.AdoptProductRequestO
 	if req.Body == nil {
 		return nil, fmt.Errorf("%w: request body is required", domain.ErrValidation)
 	}
+	name, err := dproduct.NewName(req.Body.Name)
+	if err != nil {
+		return nil, err
+	}
 	unit, minimum, err := productSettings(req.Body.Unit, req.Body.MinimumStock)
 	if err != nil {
 		return nil, err
 	}
-	v, err := h.products.Adopt(ctx, me.ID, dhousehold.ID(req.HouseholdId), dcatalog.ItemID(req.Body.CatalogItemId), unit, minimum)
+	v, err := h.products.Adopt(ctx, me.ID, dhousehold.ID(req.HouseholdId), dcatalog.ItemID(req.Body.CatalogItemId), name, unit, minimum)
 	if err != nil {
 		return nil, err
 	}
@@ -105,11 +109,15 @@ func (h *Handler) ChangeProductSettings(ctx context.Context, req api.ChangeProdu
 	if req.Body == nil {
 		return nil, fmt.Errorf("%w: request body is required", domain.ErrValidation)
 	}
+	name, err := dproduct.NewName(req.Body.Name)
+	if err != nil {
+		return nil, err
+	}
 	unit, minimum, err := productSettings(req.Body.Unit, req.Body.MinimumStock)
 	if err != nil {
 		return nil, err
 	}
-	v, err := h.products.ChangeSettings(ctx, me.ID, dproduct.ID(req.ProductId), unit, minimum)
+	v, err := h.products.ChangeSettings(ctx, me.ID, dproduct.ID(req.ProductId), name, unit, minimum)
 	if err != nil {
 		return nil, err
 	}

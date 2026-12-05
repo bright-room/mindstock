@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/bright-room/mindstock/server/internal/domain"
 	"github.com/bright-room/mindstock/server/internal/domain/barcode"
@@ -18,7 +19,7 @@ import (
 type catalogItemRow struct {
 	ID        uuid.UUID `gorm:"type:uuid;primaryKey"`
 	JAN       string    `gorm:"column:jan;type:varchar(13);not null;uniqueIndex"`
-	Name      string    `gorm:"type:varchar(60);not null"`
+	Name      string    `gorm:"type:varchar(150);not null"`
 	CreatedAt time.Time
 }
 
@@ -64,6 +65,18 @@ func (r *CatalogRepository) Search(ctx context.Context, q catalog.Query, limit c
 		out = append(out, item)
 	}
 	return out, nil
+}
+
+func (r *CatalogRepository) Create(ctx context.Context, item catalog.Item) error {
+	row := catalogItemRow{ID: uuid.UUID(item.ID), JAN: item.JAN.String(), Name: item.Name.String()}
+	res := conn(ctx, r.DB).Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
+	if res.Error != nil {
+		return fmt.Errorf("create catalog item: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return fmt.Errorf("%w: catalog item already exists", domain.ErrConflict)
+	}
+	return nil
 }
 
 func (r *CatalogRepository) FindByJAN(ctx context.Context, j barcode.JAN) (catalog.Item, error) {

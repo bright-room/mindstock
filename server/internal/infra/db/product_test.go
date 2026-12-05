@@ -57,7 +57,7 @@ func TestProductCreateAndFind(t *testing.T) {
 	hid := newHouseholdID()
 
 	item := insertCatalogItem(t, gdb, "4901234567894", "麦茶パック")
-	adopted := product.Adopt(hid, item, mustUnit(t, "袋"), mustMin(t, 3))
+	adopted := product.Adopt(hid, item, mustProductName(t, item.Name.String()), mustUnit(t, "袋"), mustMin(t, 3))
 	custom := customProduct(t, hid, "自家製ジャム", barcode.Unlinked())
 	withJAN := customProduct(t, hid, "手入力JAN", barcode.LinkedTo(mustJAN(t, "4912345678904")))
 
@@ -216,7 +216,8 @@ func TestProductSave(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewImageKey: %v", err)
 	}
-	updated := p.ChangeSettings(mustUnit(t, "本"), mustMin(t, 5)).ChangeImage(key)
+	// 名前の変更も保存される。150 文字の名前が入ること
+	updated := p.ChangeSettings(mustProductName(t, strings.Repeat("乳", 150)), mustUnit(t, "本"), mustMin(t, 5)).ChangeImage(key)
 	if err := repo.Save(ctx, updated); err != nil {
 		t.Fatalf("Save: %v", err)
 	}

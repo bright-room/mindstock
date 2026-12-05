@@ -14,4 +14,11 @@ type Repository interface {
 	FindByJAN(ctx context.Context, j barcode.JAN) (dcatalog.Item, error)
 	// FindByID は無ければ domain.ErrNotFound をラップしたエラーを返す。
 	FindByID(ctx context.Context, id dcatalog.ItemID) (dcatalog.Item, error)
+	// Create はカタログ商品を保存する。同じ JAN が既にあれば domain.ErrConflict をラップしたエラーを返す。
+	Create(ctx context.Context, item dcatalog.Item) error
+}
+
+// ProductSource は JAN から商品名を引く外部の情報源。見つからなければ domain.ErrNotFound をラップしたエラーを返す。
+type ProductSource interface {
+	LookupByJAN(ctx context.Context, j barcode.JAN) (dcatalog.ItemName, error)
 }

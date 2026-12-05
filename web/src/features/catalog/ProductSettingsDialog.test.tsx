@@ -59,14 +59,27 @@ function setup(
 const saveButton = () => screen.getByRole("button", { name: "変更を保存" }) as HTMLButtonElement;
 
 describe("ProductSettingsDialog", () => {
-  it("商品名は読み取り専用で、変更なしでは保存できない", () => {
+  it("変更なしでは保存できない", () => {
     setup();
     expect(screen.getByText("商品マスタの編集")).toBeTruthy();
     const name = screen.getByLabelText("商品名") as HTMLInputElement;
     expect(name.value).toBe("緑茶 500ml");
-    expect(name.readOnly).toBe(true);
-    expect(screen.getByText("商品名は変更できません。")).toBeTruthy();
     expect(saveButton().disabled).toBe(true);
+  });
+
+  it("商品名を変えて保存すると PUT で送る。空の名前では保存できない", async () => {
+    const { put } = setup();
+    const name = screen.getByLabelText("商品名");
+    await userEvent.clear(name);
+    expect(saveButton().disabled).toBe(true);
+    await userEvent.type(name, "緑茶");
+    await userEvent.click(saveButton());
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith("/api/products/{productId}/settings", {
+        params: { path: { productId: "p1" } },
+        body: { name: "緑茶", unit: "個", minimumStock: 2 },
+      }),
+    );
   });
 
   it("単位と最低在庫を変えて保存すると 1 回の PUT で送り、一覧キャッシュへ反映して閉じる", async () => {
@@ -79,7 +92,7 @@ describe("ProductSettingsDialog", () => {
     await waitFor(() =>
       expect(put).toHaveBeenCalledWith("/api/products/{productId}/settings", {
         params: { path: { productId: "p1" } },
-        body: { unit: "本", minimumStock: 3 },
+        body: { name: "緑茶 500ml", unit: "本", minimumStock: 3 },
       }),
     );
     await waitFor(() => expect(onClose).toHaveBeenCalled());

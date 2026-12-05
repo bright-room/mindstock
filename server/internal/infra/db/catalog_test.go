@@ -109,6 +109,29 @@ func TestCatalogFindByJAN(t *testing.T) {
 	}
 }
 
+func TestCatalogCreate(t *testing.T) {
+	ctx := context.Background()
+	gdb := dbtest.New(t)
+	repo := db.NewCatalogRepository(gdb)
+	name, err := catalog.NewItemName("お〜いお茶")
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := catalog.Item{ID: catalog.NewItemID(), JAN: mustJAN(t, "4901085089019"), Name: name}
+
+	if err := repo.Create(ctx, item); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	got, err := repo.FindByJAN(ctx, item.JAN)
+	if err != nil || got != item {
+		t.Fatalf("FindByJAN = %+v, %v; want %+v", got, err, item)
+	}
+	dup := catalog.Item{ID: catalog.NewItemID(), JAN: item.JAN, Name: name}
+	if err := repo.Create(ctx, dup); !errors.Is(err, domain.ErrConflict) {
+		t.Errorf("duplicate JAN error = %v, want ErrConflict", err)
+	}
+}
+
 func TestCatalogFindByID(t *testing.T) {
 	ctx := context.Background()
 	gdb := dbtest.New(t)
