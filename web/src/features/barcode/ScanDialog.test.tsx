@@ -144,6 +144,34 @@ describe("ScanDialog", () => {
     expect(stop).toHaveBeenCalled();
   });
 
+  it("カメラの起動を待たずに検出器の準備を始める", async () => {
+    getUserMedia.mockReturnValue(new Promise(() => {}));
+    render(<ScanDialog open onClose={() => {}} onDetected={() => {}} />);
+
+    await advance(100);
+
+    expect(createJanDetector).toHaveBeenCalled();
+  });
+
+  it("検出器の準備中はその旨を出し、準備ができたら枠の案内に変える", async () => {
+    let resolveDetector: (v: { detect: typeof detect }) => void = () => {};
+    vi.mocked(createJanDetector).mockReturnValueOnce(
+      new Promise((r) => (resolveDetector = r)),
+    );
+    detect.mockResolvedValue([]);
+    render(<ScanDialog open onClose={() => {}} onDetected={() => {}} />);
+    await advance(100);
+
+    expect(screen.getByText("読み取りの準備中…")).toBeTruthy();
+    expect(screen.queryByText("バーコードを枠に合わせてください")).toBeNull();
+
+    resolveDetector({ detect });
+    await advance(100);
+
+    expect(screen.getByText("バーコードを枠に合わせてください")).toBeTruthy();
+    expect(screen.queryByText("読み取りの準備中…")).toBeNull();
+  });
+
   it("navigator.mediaDevices が無ければ起動できない旨を表示する", async () => {
     vi.stubGlobal("navigator", { ...navigator, mediaDevices: undefined });
     render(<ScanDialog open onClose={() => {}} onDetected={() => {}} />);
