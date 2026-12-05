@@ -122,9 +122,8 @@ func (r *HouseholdRepository) assemble(ctx context.Context, rows []householdRow)
 		Joins("JOIN residents r ON r.id = m.resident_id").
 		Where("m.household_id IN ?", ids).
 		Clauses(clause.OrderBy{Expression: clause.Expr{
-			SQL:                "(m.role = ?) DESC, m.created_at, m.resident_id",
-			Vars:               []any{household.RoleOwner.String()},
-			WithoutParentheses: true,
+			SQL:  "(m.role = ?) DESC, m.created_at, m.resident_id",
+			Vars: []any{household.RoleOwner.String()},
 		}}).
 		Scan(&mrows).Error
 	if err != nil {
