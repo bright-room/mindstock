@@ -41,6 +41,10 @@ func (f *Households) FindByIDForUpdate(ctx context.Context, id dhousehold.ID) (d
 	return f.FindByID(ctx, id)
 }
 
+func (f *Households) FindByIDForShare(ctx context.Context, id dhousehold.ID) (dhousehold.Household, error) {
+	return f.FindByID(ctx, id)
+}
+
 func (f *Households) ListByMember(_ context.Context, rid dresident.ID) ([]dhousehold.Household, error) {
 	out := []dhousehold.Household{}
 	for _, id := range f.order {

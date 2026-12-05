@@ -91,4 +91,24 @@ describe("InviteDialog", () => {
     );
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
   });
+
+  it("一覧を取得できなければエラーを出し、再試行で取り直す", async () => {
+    const get = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValue({ data: { invitations: [{ code: "ABC234", role: "member" }] } });
+    const api = { GET: get } as unknown as Api;
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AppContextProvider api={api} auth={{} as Auth}>
+          <InviteDialog open household={household} onClose={vi.fn()} />
+        </AppContextProvider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("招待コードを読み込めませんでした")).toBeTruthy();
+    expect(screen.queryByText("まだ招待コードがありません")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "再試行" }));
+    expect(await screen.findByText("ABC234")).toBeTruthy();
+    expect(screen.queryByText("招待コードを読み込めませんでした")).toBeNull();
+  });
 });

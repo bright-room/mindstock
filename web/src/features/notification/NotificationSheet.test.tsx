@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "../../api/client";
@@ -21,12 +21,12 @@ function stock(id: string, name: string, status: string, forecastDays?: number) 
   };
 }
 
-function setup(stocks: unknown[]) {
-  const get = vi.fn().mockResolvedValue({ data: { stocks } });
+function setup(stocks: unknown[], get = vi.fn().mockResolvedValue({ data: { stocks } })) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onClose = vi.fn();
   const onOpenProduct = vi.fn();
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <AppContextProvider
         api={{ GET: get } as unknown as Api}
         auth={{ getToken: vi.fn() } as unknown as Auth}
@@ -35,7 +35,7 @@ function setup(stocks: unknown[]) {
       </AppContextProvider>
     </QueryClientProvider>,
   );
-  return { onClose, onOpenProduct };
+  return { onClose, onOpenProduct, client };
 }
 
 describe("NotificationSheet", () => {
@@ -52,5 +52,17 @@ describe("NotificationSheet", () => {
     await userEvent.click(await screen.findByText("牛乳"));
     expect(onClose).toHaveBeenCalled();
     expect(onOpenProduct).toHaveBeenCalledWith("1");
+  });
+
+  it("取り直しに失敗したら、直前のお知らせを残さずエラーを出す", async () => {
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({ data: { stocks: [stock("1", "牛乳", "out")] } })
+      .mockRejectedValue(new Error("network"));
+    const { client } = setup([], get);
+    expect(await screen.findByText("在庫を切らしています")).toBeTruthy();
+    await act(() => client.invalidateQueries());
+    expect(await screen.findByText("お知らせを読み込めませんでした")).toBeTruthy();
+    expect(screen.queryByText("在庫を切らしています")).toBeNull();
   });
 });

@@ -54,7 +54,8 @@ export function StockHomePage({ householdId, onOpenProduct, onAddProduct, onOpen
   const openSwitcher = useOpenHouseholdSwitcher();
 
   const items = stocks.data ?? [];
-  const alerts = stockAlerts(items);
+  // 取り直しに失敗したら、直前のデータでお知らせの赤い点を出し続けない。
+  const alerts = stocks.isError ? [] : stockAlerts(items);
   const searching = query.trim() !== "";
   const shown = items.filter((stock) => matchesQuery(stock, query));
   const outCount = items.filter((s) => s.status === "out").length;

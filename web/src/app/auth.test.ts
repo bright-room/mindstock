@@ -1,4 +1,11 @@
-import { ErrorResponse, ErrorTimeout, type User } from "oidc-client-ts";
+import {
+  ErrorResponse,
+  ErrorTimeout,
+  InMemoryWebStorage,
+  User,
+  UserManager,
+  WebStorageStateStore,
+} from "oidc-client-ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTokenGetter, RETRY_INTERVAL_MS } from "./auth";
 
@@ -254,5 +261,76 @@ describe("createTokenGetter", () => {
     await getToken();
 
     expect(m.signinSilent).toHaveBeenCalledTimes(2);
+  });
+});
+
+// 失敗の分類は oidc-client-ts のエラーメッセージの文面に頼っている。本物の UserManager に IdP の応答を返させ、
+// ライブラリを上げて文面が変わったら(一時障害がサインアウト扱いになったら)ここで気付けるようにする。
+describe("createTokenGetter と本物の oidc-client-ts", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function realManager(respond: () => Response) {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(respond())));
+    const m = new UserManager({
+      authority: "https://idp.example",
+      client_id: "web",
+      redirect_uri: "https://app.example/callback",
+      metadata: {
+        issuer: "https://idp.example",
+        authorization_endpoint: "https://idp.example/oauth/v2/authorize",
+        token_endpoint: "https://idp.example/oauth/v2/token",
+      },
+      automaticSilentRenew: false,
+      userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
+    });
+    await m.storeUser(
+      new User({
+        access_token: "old",
+        token_type: "Bearer",
+        refresh_token: "r",
+        profile: { sub: "s", iss: "https://idp.example", aud: "web", exp: 0, iat: 0 },
+        expires_at: Math.floor(Date.now() / 1000) - 10,
+      }),
+    );
+    return m;
+  }
+
+  const json = (body: unknown, status: number, statusText = "") =>
+    new Response(JSON.stringify(body), {
+      status,
+      statusText,
+      headers: { "Content-Type": "application/json" },
+    });
+
+  it.each([
+    [
+      "ゲートウェイの HTML の 502",
+      () =>
+        new Response("<html>bad gateway</html>", {
+          status: 502,
+          statusText: "Bad Gateway",
+          headers: { "Content-Type": "text/html" },
+        }),
+    ],
+    [
+      "本文の無い 503",
+      () => new Response(null, { status: 503, statusText: "Service Unavailable" }),
+    ],
+    ["OAuth のエラー本文が無い 429", () => json({}, 429, "Too Many Requests")],
+    ["temporarily_unavailable", () => json({ error: "temporarily_unavailable" }, 503)],
+  ])("%s は一時障害として例外を投げ、ユーザ情報を消さない", async (_, respond) => {
+    const m = await realManager(respond);
+
+    await expect(createTokenGetter(m)()).rejects.toThrow();
+    expect(await m.getUser()).not.toBeNull();
+  });
+
+  it("invalid_grant で拒否されたらユーザ情報を消して null", async () => {
+    const m = await realManager(() => json({ error: "invalid_grant" }, 400));
+
+    expect(await createTokenGetter(m)()).toBeNull();
+    expect(await m.getUser()).toBeNull();
   });
 });

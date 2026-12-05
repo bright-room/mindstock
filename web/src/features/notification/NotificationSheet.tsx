@@ -1,4 +1,5 @@
 import { EmptyState } from "../../ui/EmptyState";
+import { ErrorState } from "../../ui/ErrorState";
 import { ListGroup, ListRow } from "../../ui/ListGroup";
 import { Sheet } from "../../ui/Sheet";
 import { useStocks } from "../stock/useStocks";
@@ -33,7 +34,13 @@ export function NotificationSheet({ open, householdId, onClose, onOpenProduct }:
       title="お知らせ"
       description="在庫減少のお知らせ（将来は Web Push で端末に通知）"
     >
-      {alerts.length === 0 ? (
+      {stocks.isError ? (
+        <ErrorState
+          message="お知らせを読み込めませんでした"
+          onRetry={() => void stocks.refetch()}
+          retrying={stocks.isRefetching}
+        />
+      ) : alerts.length === 0 ? (
         <EmptyState title="お知らせはありません" />
       ) : (
         <div className="rounded-card bg-ground p-2">
