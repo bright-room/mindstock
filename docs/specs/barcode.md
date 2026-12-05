@@ -48,7 +48,7 @@ JAN の入力経路は**商品追加画面と商品の設定のテキスト入�
   3. ハンドラが `jan` があれば `barcode.NewJAN` で検証して `barcode.LinkedTo`、無ければ `barcode.Unlinked()` を組み立て、`Service.AddCustom` に渡す。
   4. `ProductRepository.Create` が登録する。JAN 無しの商品は `products.jan` が NULL になる。
 - **代替・例外フロー**:
-  - 同じ世帯に同一 JAN の商品が既にある(アーカイブ済みを含む) → `domain.ErrConflict` → `409`。登録は行われない。画面は入力を保ったまま「このJANコードの商品はすでに在庫にあります。」と通知する。
+  - 同じ世帯に同一 JAN の商品が既にある(アーカイブ済みを含む) → `domain.ErrConflict` → `409`。登録は行われない。画面は入力を保ったまま「このJANコードの商品はすでに在庫にあります。」と通知する。相手がアーカイブ済みなら、通知の代わりに復元へ誘導する(詳細は [inventory.md](inventory.md) の UC-INV-17)。
   - 世帯が存在しない、または操作者がメンバーでない → `404`。メンバーだが `viewer` → `403`(`code: forbidden`)。
   - `jan` の形式が不正 → `400`。
   - JAN 無しの商品には重複の判定が無い。同じ名前の商品を何件でも追加できる。
@@ -58,7 +58,7 @@ JAN の入力経路は**商品追加画面と商品の設定のテキスト入�
 
 - **アクター**: 対象世帯のオーナー(マスタを管理できる役割)
 - **基本フロー**: 商品の設定(`ProductSettingsDialog`)の「JANコード」欄で JAN を差し替える・付ける・空にして外す。`PUT /api/products/{productId}/settings` に `jan` を入れて送り(省くと JAN なし)、`Product.ChangeSettings` が `Barcode` を差し替える。由来は変えない。
-- **代替・例外フロー**: 同じ世帯に同一 JAN の別の商品がある(アーカイブ済みを含む) → `409`。`jan` の形式が不正 → `400`。オーナーでない → `403`。
+- **代替・例外フロー**: 同じ世帯に同一 JAN の別の商品がある(アーカイブ済みを含む) → `409`。相手がアーカイブ済みなら画面は復元へ誘導する([inventory.md](inventory.md) の UC-INV-17)。`jan` の形式が不正 → `400`。オーナーでない → `403`。
 - 詳細は [inventory.md](inventory.md) の UC-INV-3 を参照。
 
 ## API
@@ -113,7 +113,7 @@ barcode 専用のエンドポイントは無い。`JAN` / `Barcode` は catalog 
 
 ### 世帯内の重複判定
 
-重複は、アプリケーションが事前に調べるのではなく、`products` の部分一意インデックスで判定する。`ProductRepository.Create` は `ON CONFLICT DO NOTHING` で登録し、影響行数が 0 なら `domain.ErrConflict` を返す(一意制約違反を起こすと PostgreSQL がトランザクションを中断させるため)。`ProductRepository.Save` は一意制約違反(`gorm.ErrDuplicatedKey`)を `domain.ErrConflict` に包む(更新はユースケースの最後の書き込みなので、中断されても困らない)。インデックスは商品の状態で絞らないので、アーカイブ済みの商品も重複の対象になる。JAN が NULL の行は対象外。
+重複は、アプリケーションが事前に調べるのではなく、`products` の部分一意インデックスで判定する。`ProductRepository.Create` は `ON CONFLICT DO NOTHING` で登録し、影響行数が 0 なら `domain.ErrConflict` を返す(一意制約違反を起こすと PostgreSQL がトランザクションを中断させるため)。`ProductRepository.Save` は一意制約違反(`gorm.ErrDuplicatedKey`)を `domain.ErrConflict` に包む(更新はユースケースの最後の書き込みなので、中断されても困らない)。インデックスは商品の状態で絞らないので、アーカイブ済みの商品も重複の対象になる。同じ JAN の商品を新しく作らず、復元して使い続けてもらうためで、画面は復元へ誘導する。JAN が NULL の行は対象外。
 
 ## エラー・例外
 
@@ -139,5 +139,4 @@ barcode 専用のエンドポイントは無い。`JAN` / `Barcode` は catalog 
 
 ### 要確認
 
-- **(要確認: アーカイブ済みの商品の JAN が再利用できない)** アーカイブした商品の JAN も世帯内の重複判定に含まれるので、同じ JAN の商品を新しく作るには、復元するしかない。意図かどうか。
 - **(要確認: 8 桁の短縮 JAN)** 小さな商品に付く 8 桁の JAN を扱う要件があるか。

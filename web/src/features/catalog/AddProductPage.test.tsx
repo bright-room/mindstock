@@ -43,12 +43,33 @@ function setup({ get, post }: Mocks = {}) {
   const api = { GET: getMock, POST: postMock } as unknown as Api;
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <AppContextProvider api={api} auth={{} as Auth}>
+      <AppContextProvider api={api} auth={{ getToken: vi.fn().mockResolvedValue("t") } as unknown as Auth}>
         <AddProductPage householdId="h1" onBack={vi.fn()} onDone={onDone} />
       </AppContextProvider>
     </QueryClientProvider>,
   );
   return { get: getMock, post: postMock, onDone };
+}
+
+const archivedTea = { ...product, id: "p9", name: "昔の緑茶", jan: tea.jan, status: "archived" };
+
+// 409 の後に引くアーカイブ済み一覧と、オーナーかどうかを決める世帯一覧を返す
+function conflictGet(role: string, archived: unknown[]) {
+  return vi.fn().mockImplementation(async (path: string) => {
+    if (path === "/api/catalog/items") {
+      return { data: { items: [tea] } };
+    }
+    if (path === "/api/households/{householdId}/products") {
+      return { data: { products: archived } };
+    }
+    if (path === "/api/households") {
+      return { data: { households: [{ id: "h1", name: "わたしの家", myRole: role, members: [] }] } };
+    }
+    if (path === "/api/session") {
+      return { data: { status: "registered", resident: { id: "r1", displayName: "たろう" } } };
+    }
+    throw new ApiError(404, "not_found", "not found");
+  });
 }
 
 const searchBox = () => screen.getByPlaceholderText("商品名 または JANコードで検索");
@@ -128,9 +149,9 @@ describe("AddProductPage", () => {
     expect(showNotice).toHaveBeenCalledWith("「緑茶」を追加しました");
   });
 
-  it("409 なら通知を出し、フォームを残す", async () => {
+  it("409 で相手がアーカイブ済みでなければ通知を出し、フォームを残す", async () => {
     const post = vi.fn().mockRejectedValue(new ApiError(409, "conflict", "dup"));
-    const { onDone } = setup({ post });
+    const { onDone } = setup({ get: conflictGet("owner", []), post });
     await userEvent.type(searchBox(), "茶");
     await userEvent.click(await screen.findByText("緑茶 500ml"));
     await userEvent.click(screen.getByRole("button", { name: "この世帯に採用する" }));
@@ -139,6 +160,48 @@ describe("AddProductPage", () => {
     );
     expect(screen.getByText("世帯に採用する")).toBeTruthy();
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("409 で同じ JAN の商品がアーカイブ済みなら、オーナーには在庫に戻すよう誘導し、戻すと閉じる", async () => {
+    const post = vi.fn().mockImplementation(async (path: string) => {
+      if (path === "/api/products/{productId}/unarchive") {
+        return {};
+      }
+      throw new ApiError(409, "conflict", "dup");
+    });
+    const { onDone } = setup({ get: conflictGet("owner", [archivedTea]), post });
+    await userEvent.type(searchBox(), "茶");
+    await userEvent.click(await screen.findByText("緑茶 500ml"));
+    await userEvent.click(screen.getByRole("button", { name: "この世帯に採用する" }));
+    expect(await screen.findByText("アーカイブした商品があります")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "同じJANコードの「昔の緑茶」がアーカイブされています。記録と設定はそのままに在庫へ戻せます。",
+      ),
+    ).toBeTruthy();
+    await userEvent.click(await screen.findByRole("button", { name: "在庫に戻す" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/api/products/{productId}/unarchive", {
+        params: { path: { productId: "p9" } },
+      }),
+    );
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(showNotice).toHaveBeenCalledWith("在庫に戻しました");
+  });
+
+  it("409 で同じ JAN の商品がアーカイブ済みでも、オーナーでなければ戻すボタンを出さない", async () => {
+    const post = vi.fn().mockRejectedValue(new ApiError(409, "conflict", "dup"));
+    setup({ get: conflictGet("member", [archivedTea]), post });
+    await userEvent.type(searchBox(), "茶");
+    await userEvent.click(await screen.findByText("緑茶 500ml"));
+    await userEvent.click(screen.getByRole("button", { name: "この世帯に採用する" }));
+    expect(
+      await screen.findByText(
+        "同じJANコードの「昔の緑茶」がアーカイブされています。在庫に戻せるのはオーナーです。",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "在庫に戻す" })).toBeNull();
+    expect(showNotice).not.toHaveBeenCalled();
   });
 
   it("商品名を空にすると送信ボタンが無効になる", async () => {

@@ -5,7 +5,7 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import { ApiError } from "../../api/client";
+import { ApiError, type Api } from "../../api/client";
 import type { components } from "../../api/schema.gen";
 import { useApp } from "../../app/AppProviders";
 import type { Stock } from "../stock/stockLabels";
@@ -17,20 +17,42 @@ export type Product = components["schemas"]["Product"];
 type AddCustomProductRequest = components["schemas"]["AddCustomProductRequest"];
 type AdoptProductRequest = components["schemas"]["AdoptProductRequest"];
 
+async function fetchArchivedProducts(api: Api, householdId: string): Promise<Product[]> {
+  const { data } = await api.GET("/api/households/{householdId}/products", {
+    params: { path: { householdId }, query: { status: "archived" } },
+  });
+  if (data === undefined) {
+    throw new Error("empty response");
+  }
+  return data.products;
+}
+
 export function useArchivedProducts(householdId: string): UseQueryResult<Product[]> {
   const { api } = useApp();
   return useQuery({
     queryKey: ["products", householdId, "archived"],
-    queryFn: async (): Promise<Product[]> => {
-      const { data } = await api.GET("/api/households/{householdId}/products", {
-        params: { path: { householdId }, query: { status: "archived" } },
-      });
-      if (data === undefined) {
-        throw new Error("empty response");
-      }
-      return data.products;
-    },
+    queryFn: () => fetchArchivedProducts(api, householdId),
   });
+}
+
+// JAN の重複(409)のとき、同じ JAN のアーカイブ済み商品を探す。無い・取得に失敗したときは null。
+export function useFindArchivedByJan(householdId: string): (jan: string) => Promise<Product | null> {
+  const { api } = useApp();
+  const queryClient = useQueryClient();
+  return async (jan) => {
+    try {
+      const products = await queryClient.fetchQuery({
+        queryKey: ["products", householdId, "archived"],
+        queryFn: () => fetchArchivedProducts(api, householdId),
+        staleTime: 0,
+        // 失敗したらすぐ従来の通知に戻す
+        retry: false,
+      });
+      return products.find((p) => p.jan === jan) ?? null;
+    } catch {
+      return null;
+    }
+  };
 }
 
 export function useAddCustomProduct(
