@@ -72,7 +72,12 @@ func (c *natsConn) Subscribe(topic string, onMessage func([]byte), onInterrupt f
 		c.mu.Lock()
 		delete(c.interrupters, id)
 		c.mu.Unlock()
-		return sub.Unsubscribe()
+		// 停止時は Close(drain)と前後しうる。drain が購読ごと片付けるので、drain 中・閉じた後の解除は成功とみなす。
+		if err := sub.Unsubscribe(); err != nil &&
+			!errors.Is(err, nats.ErrConnectionDraining) && !errors.Is(err, nats.ErrConnectionClosed) {
+			return err
+		}
+		return nil
 	}, nil
 }
 

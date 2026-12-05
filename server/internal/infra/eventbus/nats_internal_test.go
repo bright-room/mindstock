@@ -43,6 +43,32 @@ func TestNATS_CloseWaitsUntilClosed(t *testing.T) {
 	}
 }
 
+// 停止時は HTTP の Shutdown の後始末(購読の解除)と接続の Close が前後しうる。
+// 接続が drain を始めた後や閉じた後の解除は、drain が購読ごと片付けるので失敗にしない。
+func TestNATS_UnsubscribeAfterCloseStartedSucceeds(t *testing.T) {
+	c := openTestNATS(t)
+	unsubscribe, err := c.Subscribe("test.unsubscribe", func([]byte) {}, func() {})
+	if err != nil {
+		t.Fatalf("Subscribe: %v", err)
+	}
+	unsubscribeClosed, err := c.Subscribe("test.unsubscribe.closed", func([]byte) {}, func() {})
+	if err != nil {
+		t.Fatalf("Subscribe: %v", err)
+	}
+
+	if err := c.nc.Drain(); err != nil {
+		t.Fatalf("Drain: %v", err)
+	}
+	if err := unsubscribe(); err != nil {
+		t.Fatalf("drain 中の解除がエラーになる: %v", err)
+	}
+
+	<-c.closed
+	if err := unsubscribeClosed(); err != nil {
+		t.Fatalf("閉じた後の解除がエラーになる: %v", err)
+	}
+}
+
 // 半開きの接続(分断で RST が届かない)を 1 分以内に断として検知できるよう、ping を短くしている。
 // 既定値(2 分 × 2)のままだと、検知までの数分間、他 Pod のイベントが黙って届かない。
 func TestNATS_DetectsStaleConnectionWithinAMinute(t *testing.T) {
