@@ -124,6 +124,9 @@ func TestCleanName(t *testing.T) {
 		"【送料無料】 牛乳 1000ml": "牛乳 1000ml",
 		"  麦茶　　パック  [あす楽]": "麦茶 パック",
 		long:               strings.Repeat("あ", 150),
+		// 先頭の丸括弧は売り文句として外し、途中の丸括弧は商品の情報として残す
+		"（セール）サントリー 天然水 2L 1箱（9本入）": "サントリー 天然水 2L 1箱（9本入）",
+		"【送料無料】(訳あり)（セール） 麦茶":       "麦茶",
 	} {
 		if got := cleanName(raw); got != want {
 			t.Errorf("cleanName(%q) = %q, want %q", raw, got, want)

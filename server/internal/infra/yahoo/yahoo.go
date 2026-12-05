@@ -112,9 +112,20 @@ func (c *Client) wait(ctx context.Context) error {
 // decoration は店の出品名に付く【送料無料】や [あす楽] のような括弧の区間。
 var decoration = regexp.MustCompile(`【[^】]*】|［[^］]*］|\[[^\]]*\]`)
 
-// cleanName は括弧の装飾を取り除き、空白(全角を含む)を 1 つにまとめ、カタログ商品名の上限で切る。
+// leadingParen は名前の先頭の丸括弧の区間。「（セール）」「(送料無料)」のような売り文句が多い。
+// 名前の途中の丸括弧(「1箱（9本入）」など)は商品の情報なので残す。
+var leadingParen = regexp.MustCompile(`^(?:（[^）]*）|\([^)]*\))\s*`)
+
+// cleanName は括弧の装飾と先頭の丸括弧を取り除き、空白(全角を含む)を 1 つにまとめ、カタログ商品名の上限で切る。
 func cleanName(raw string) string {
 	s := strings.Join(strings.Fields(decoration.ReplaceAllString(raw, " ")), " ")
+	for {
+		trimmed := leadingParen.ReplaceAllString(s, "")
+		if trimmed == s {
+			break
+		}
+		s = trimmed
+	}
 	if r := []rune(s); len(r) > dcatalog.MaxItemNameLength {
 		s = strings.TrimSpace(string(r[:dcatalog.MaxItemNameLength]))
 	}

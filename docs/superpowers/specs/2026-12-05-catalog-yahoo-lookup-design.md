@@ -43,7 +43,7 @@ JAN 照会でカタログに無ければ外部の商品検索 API を引き、�
   - `GET https://shopping.yahooapis.jp/ShoppingWebService/V3/itemSearch?appid=…&jan_code=…&results=1`。タイムアウト 3 秒。
   - 1 秒 1 件の制限(`golang.org/x/time/rate` は足さず、前回の呼び出し時刻を `sync.Mutex` で持つだけ)。
   - `hits` が空なら `ErrNotFound`。
-  - 名前の整形: 店の出品名は「【送料無料】…」のような装飾が多い。`【…】` と `［…］`・`[…]` の区間を取り除き、連続する空白を 1 つにまとめる。150 文字(rune)を超えれば 150 文字で切る。整形後に空なら `ErrNotFound`。
+  - 名前の整形: 店の出品名は「【送料無料】…」のような装飾が多い。`【…】` と `［…］`・`[…]` の区間と、名前の先頭の丸括弧の区間(`（…）`・`(…)`)を取り除き、連続する空白を 1 つにまとめる。150 文字(rune)を超えれば 150 文字で切る。整形後に空なら `ErrNotFound`。
 - 設定 `YAHOO_CLIENT_ID`(任意)。未設定なら外部照会をしない実装(常に `ErrNotFound`)を渡す。`main.go` で選ぶ。
 - 商品名の上限: `domain/catalog` の `ItemName` と `domain/product` の `Name` を 150 文字にし、`catalog_items.name` / `products.name` を `varchar(150)` にする(AutoMigrate が列を広げる)。
 - 採用で名前を変えられるようにする:
