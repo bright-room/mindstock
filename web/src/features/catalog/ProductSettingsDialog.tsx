@@ -5,10 +5,12 @@ import { showNotice } from "../../app/notice";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { TextField } from "../../ui/TextField";
+import { ArchivedJanDialog } from "./ArchivedJanDialog";
 import { ImageField } from "./ImageField";
 import { parseJan } from "./jan";
 import { isValidName, isValidUnit, parseMinimumStock } from "./productInput";
 import { UnitField } from "./UnitField";
+import { useJanConflict } from "./useJanConflict";
 import { useArchiveProduct, useChangeProductSettings, type Product } from "./useProducts";
 
 const GENERIC_ERROR = "エラーが発生しました";
@@ -33,6 +35,7 @@ export function ProductSettingsDialog({
   const queryClient = useQueryClient();
   const change = useChangeProductSettings(householdId);
   const archive = useArchiveProduct(householdId);
+  const conflict = useJanConflict(householdId);
   const [name, setName] = useState(product.name);
   // 空なら JAN なし
   const [janText, setJanText] = useState(product.jan ?? "");
@@ -73,9 +76,9 @@ export function ProductSettingsDialog({
         onClose();
         return;
       }
-      if (error instanceof ApiError && error.status === 409) {
-        // 世帯にこの JAN の商品がある(アーカイブ済みを含む)。入力を保ったまま直してもらう
-        showNotice("このJANコードの商品はすでに在庫にあります。");
+      if (error instanceof ApiError && error.status === 409 && jan !== null) {
+        // 世帯にこの JAN の商品がある。アーカイブ済みなら復元へ誘導し、そうでなければ入力を保ったまま直してもらう
+        await conflict.handle(jan);
         return;
       }
       showNotice(GENERIC_ERROR);
@@ -153,6 +156,13 @@ export function ProductSettingsDialog({
           </p>
         </div>
       </div>
+      {/* 親のダイアログの中に置いて、重ねて開く。戻した後も編集中の商品の入力は残す */}
+      <ArchivedJanDialog
+        product={conflict.archived}
+        householdId={householdId}
+        onClose={conflict.close}
+        onRestored={conflict.close}
+      />
     </Dialog>
   );
 }

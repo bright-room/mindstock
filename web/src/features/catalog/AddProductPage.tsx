@@ -10,9 +10,11 @@ import { PageHeader } from "../../ui/PageHeader";
 import { SearchField } from "../../ui/SearchField";
 import { Spinner } from "../../ui/Spinner";
 import { TextField } from "../../ui/TextField";
+import { ArchivedJanDialog } from "./ArchivedJanDialog";
 import { parseJan } from "./jan";
 import { isValidName, isValidUnit, parseMinimumStock } from "./productInput";
 import { UnitField } from "./UnitField";
+import { useJanConflict } from "./useJanConflict";
 import { useAddCustomProduct, useAdoptProduct } from "./useProducts";
 
 type CatalogItem = components["schemas"]["CatalogItem"];
@@ -90,6 +92,7 @@ function AdoptForm({
   onDone: () => void;
 }) {
   const adopt = useAdoptProduct(householdId);
+  const conflict = useJanConflict(householdId);
   const [name, setName] = useState(item.name);
   const [unit, setUnit] = useState("個");
   const [minimumStock, setMinimumStock] = useState("1");
@@ -109,11 +112,11 @@ function AdoptForm({
       showNotice(`「${trimmed}」を追加しました`);
       onDone();
     } catch (error) {
-      showNotice(
-        error instanceof ApiError && error.status === 409
-          ? "このJANコードの商品はすでに在庫にあります。"
-          : GENERIC_ERROR,
-      );
+      if (error instanceof ApiError && error.status === 409) {
+        await conflict.handle(item.jan);
+        return;
+      }
+      showNotice(GENERIC_ERROR);
     }
   };
   return (
@@ -134,6 +137,12 @@ function AdoptForm({
         onChange={(event) => setName(event.target.value)}
         hint="商品名は自由に変更できます。"
       />
+      <ArchivedJanDialog
+        product={conflict.archived}
+        householdId={householdId}
+        onClose={conflict.close}
+        onRestored={onDone}
+      />
     </ProductForm>
   );
 }
@@ -152,6 +161,7 @@ function CustomForm({
   onDone: () => void;
 }) {
   const add = useAddCustomProduct(householdId);
+  const conflict = useJanConflict(householdId);
   const [name, setName] = useState(initialName);
   const [unit, setUnit] = useState("個");
   const [minimumStock, setMinimumStock] = useState("1");
@@ -172,11 +182,11 @@ function CustomForm({
       showNotice(`「${trimmed}」を追加しました`);
       onDone();
     } catch (error) {
-      showNotice(
-        error instanceof ApiError && error.status === 409
-          ? "このJANコードの商品はすでに在庫にあります。"
-          : GENERIC_ERROR,
-      );
+      if (error instanceof ApiError && error.status === 409 && jan !== null) {
+        await conflict.handle(jan);
+        return;
+      }
+      showNotice(GENERIC_ERROR);
     }
   };
   return (
@@ -203,6 +213,12 @@ function CustomForm({
           <p className="m-0 font-mono">{jan}</p>
         </div>
       )}
+      <ArchivedJanDialog
+        product={conflict.archived}
+        householdId={householdId}
+        onClose={conflict.close}
+        onRestored={onDone}
+      />
     </ProductForm>
   );
 }
