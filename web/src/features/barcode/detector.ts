@@ -30,7 +30,8 @@ export async function createJanDetector(): Promise<JanDetector> {
   const Native = (globalThis as unknown as { BarcodeDetector?: NativeBarcodeDetector })
     .BarcodeDetector;
   if (Native) {
-    const supported = await Native.getSupportedFormats();
+    // 対応形式を取れないときは ponyfill に切り替える
+    const supported = await Native.getSupportedFormats().catch(() => [] as string[]);
     if (FORMATS.every((f) => supported.includes(f))) {
       return wrap(new Native({ formats: [...FORMATS] }));
     }
@@ -43,7 +44,8 @@ export async function createJanDetector(): Promise<JanDetector> {
   ]);
   const wasmUrl = wasm.default;
   // WASM は CDN ではなく自前のアセットから配る
-  prepareZXingModule({
+  // WASM の読み込みに失敗したらここで reject させる
+  await prepareZXingModule({
     overrides: {
       locateFile: (path: string, prefix: string) =>
         path.endsWith(".wasm") ? wasmUrl : prefix + path,

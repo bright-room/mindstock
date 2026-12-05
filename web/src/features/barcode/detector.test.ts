@@ -80,4 +80,24 @@ describe("createJanDetector", () => {
     expect(nativeCtor).not.toHaveBeenCalled();
     expect(ponyfillCtor).toHaveBeenCalledWith({ formats: ["ean_13", "ean_8"] });
   });
+
+  it("対応形式を取得できなければ ponyfill を使う", async () => {
+    class Native {
+      static getSupportedFormats = async () => {
+        throw new Error("boom");
+      };
+    }
+    vi.stubGlobal("BarcodeDetector", Native);
+
+    await createJanDetector();
+
+    expect(ponyfillCtor).toHaveBeenCalledWith({ formats: ["ean_13", "ean_8"] });
+  });
+
+  it("WASM の準備に失敗したら reject する", async () => {
+    vi.stubGlobal("BarcodeDetector", undefined);
+    prepareZXingModule.mockRejectedValueOnce(new Error("wasm"));
+
+    await expect(createJanDetector()).rejects.toThrow("wasm");
+  });
 });
