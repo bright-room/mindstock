@@ -1,9 +1,11 @@
 package eventbus
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/nats-io/nats.go"
 )
@@ -11,6 +13,8 @@ import (
 // natsConn は core NATS による Conn の実装(JetStream は使わない)。
 type natsConn struct {
 	nc *nats.Conn
+	// closed は接続が閉じ終わったら close される。
+	closed chan struct{}
 
 	mu           sync.Mutex
 	nextID       int
@@ -18,11 +22,17 @@ type natsConn struct {
 }
 
 func openNATS(rawURL string) (*natsConn, error) {
-	c := &natsConn{interrupters: map[int]func(){}}
+	c := &natsConn{interrupters: map[int]func(){}, closed: make(chan struct{})}
 	nc, err := nats.Connect(rawURL,
 		nats.Name("mindstock"),
 		// 一時的な断では諦めず、つながるまで再接続し続ける。
 		nats.MaxReconnects(-1),
+		// 分断などで RST が届かない半開きの接続も、40〜60 秒で断として検知する(既定値の 2 分 × 2 だと数分かかる)。
+		nats.PingInterval(20*time.Second),
+		nats.MaxPingsOutstanding(2),
+		// Close で送り切るのを待つ上限。超えたら未送信分を捨てて閉じる。
+		nats.DrainTimeout(5*time.Second),
+		nats.ClosedHandler(func(_ *nats.Conn) { close(c.closed) }),
 		nats.DisconnectErrHandler(func(_ *nats.Conn, err error) {
 			slog.Warn("event bus disconnected", "error", err)
 			c.interrupt()
@@ -67,7 +77,12 @@ func (c *natsConn) Subscribe(topic string, onMessage func([]byte), onInterrupt f
 }
 
 func (c *natsConn) Close() error {
-	return c.nc.Drain()
+	// Drain は裏で送り切って閉じるので、閉じ終わるまで待つ(DrainTimeout で上限がある)。
+	if err := c.nc.Drain(); err != nil && !errors.Is(err, nats.ErrConnectionClosed) {
+		return fmt.Errorf("drain event bus: %w", err)
+	}
+	<-c.closed
+	return nil
 }
 
 // interrupt は登録された全購読に取りこぼしの可能性を知らせる。

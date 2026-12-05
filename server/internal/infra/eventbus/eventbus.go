@@ -14,7 +14,7 @@ type Conn interface {
 	// Subscribe は topic を購読する。購読が基盤に届いてから返る。
 	// onInterrupt は取りこぼしがありえるとき(接続断・再接続)に呼ばれる。
 	Subscribe(topic string, onMessage func([]byte), onInterrupt func()) (func() error, error)
-	// Close は未送信分を送り切ってから閉じる。
+	// Close は未送信分を送り切り、閉じ終えてから返る。
 	Close() error
 }
 
