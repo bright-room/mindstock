@@ -137,6 +137,27 @@ describe("シェル(ナビ)", () => {
     expect(screen.queryByRole("navigation")).toBeNull();
   });
 
+  it("/products/new?jan=<有効な JAN> を開くと JAN で照会する", async () => {
+    const get = vi.fn().mockImplementation(async (path: string) => {
+      if (path === "/api/catalog/items/by-jan/{jan}") {
+        return { data: { id: "c1", jan: "4901234567894", name: "緑茶 500ml" } };
+      }
+      return routedGet(registered)(path);
+    });
+    setup("/products/new?jan=4901234567894", get);
+    expect(await screen.findByDisplayValue("緑茶 500ml")).toBeTruthy();
+    expect(get).toHaveBeenCalledWith("/api/catalog/items/by-jan/{jan}", {
+      params: { path: { jan: "4901234567894" } },
+    });
+  });
+
+  it("/products/new?jan=<不正な値> は照会せず通常の検索画面を出す", async () => {
+    const get = routedGet(registered);
+    setup("/products/new?jan=123", get);
+    expect(await screen.findByPlaceholderText("商品名 または JANコードで検索")).toBeTruthy();
+    expect(get).not.toHaveBeenCalledWith("/api/catalog/items/by-jan/{jan}", expect.anything());
+  });
+
   it("読み込み中はナビが出ない", async () => {
     setup("/", vi.fn().mockReturnValue(new Promise(() => {})));
     expect(await screen.findByRole("progressbar")).toBeTruthy();

@@ -12,6 +12,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AddProductPage } from "../features/catalog/AddProductPage";
+import { parseJan } from "../features/catalog/jan";
 import { ArchivedPage } from "../features/catalog/ArchivedPage";
 import { ProductMasterPage } from "../features/catalog/ProductMasterPage";
 import { useActiveHousehold, useHouseholds } from "../features/household/activeHousehold";
@@ -134,6 +135,7 @@ function ShellLayout() {
 
 function AddProductRoutePage() {
   const navigate = useNavigate();
+  const { jan } = addProductRoute.useSearch();
   const { active } = useActiveHousehold();
   return (
     <SessionGate route="/">
@@ -142,6 +144,7 @@ function AddProductRoutePage() {
           householdId={active.id}
           onBack={() => void navigate({ to: "/" })}
           onDone={() => void navigate({ to: "/" })}
+          initialJan={jan}
         />
       ) : (
         <Navigate to="/" replace />
@@ -349,6 +352,12 @@ const settingsRoute = createRoute({
 const addProductRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/products/new",
+  // 有効な JAN のときだけ jan を持つ。不正な値は無かったことにして通常の検索画面を出す。
+  // TanStack Router は検証前の検索パラメータに検証結果を重ねるので、キーを省くと不正な値が残る。undefined で上書きする
+  validateSearch: (search: Record<string, unknown>): { jan?: string } => {
+    const jan = parseJan(String(search.jan ?? ""));
+    return { jan: jan ?? undefined };
+  },
   component: AddProductRoutePage,
 });
 

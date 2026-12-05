@@ -1,15 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { ScanBarcode } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import type { components } from "../../api/schema.gen";
 import { useApp } from "../../app/AppProviders";
 import { showNotice } from "../../app/notice";
 import { Button } from "../../ui/Button";
+import { IconButton } from "../../ui/IconButton";
 import { ListGroup, ListRow } from "../../ui/ListGroup";
 import { PageHeader } from "../../ui/PageHeader";
 import { SearchField } from "../../ui/SearchField";
 import { Spinner } from "../../ui/Spinner";
 import { TextField } from "../../ui/TextField";
+import { ScanDialog } from "../barcode/ScanDialog";
 import { ArchivedJanDialog } from "./ArchivedJanDialog";
 import { parseJan } from "./jan";
 import { isValidName, isValidUnit, parseMinimumStock } from "./productInput";
@@ -231,12 +234,14 @@ function SearchStep({
   onSelect,
   onCustom,
   onLookup,
+  onScan,
 }: {
   input: string;
   onInputChange: (input: string) => void;
   onSelect: (item: CatalogItem) => void;
   onCustom: (name: string) => void;
   onLookup: (jan: string) => void;
+  onScan: () => void;
 }) {
   const { api } = useApp();
   const [debounced, setDebounced] = useState(input.trim());
@@ -264,14 +269,21 @@ function SearchStep({
 
   return (
     <div className="flex flex-col gap-4">
-      <SearchField
-        value={input}
-        onChange={onInputChange}
-        maxLength={MAX_QUERY_LENGTH}
-        placeholder="商品名 または JANコードで検索"
-        label="商品を検索"
-        autoFocus
-      />
+      <div className="flex gap-2">
+        <div className="flex-1">
+          <SearchField
+            value={input}
+            onChange={onInputChange}
+            maxLength={MAX_QUERY_LENGTH}
+            placeholder="商品名 または JANコードで検索"
+            label="商品を検索"
+            autoFocus
+          />
+        </div>
+        <IconButton tone="surface" label="バーコードを読み取る" onClick={onScan}>
+          <ScanBarcode aria-hidden="true" className="size-[22px]" />
+        </IconButton>
+      </div>
       <p className="m-0 text-[13px] text-ink-sub">
         商品マスタから選ぶか、見つからない商品はその場で在庫に追加できます。単位や最低在庫はあとから変えられます。
       </p>
@@ -296,9 +308,15 @@ function SearchStep({
   );
 }
 
-type Props = { householdId: string; onBack: () => void; onDone: () => void };
+type Props = {
+  householdId: string;
+  onBack: () => void;
+  onDone: () => void;
+  // 開いた時点で照会する JAN(?jan= から渡る。検証済み)
+  initialJan?: string;
+};
 
-export function AddProductPage({ householdId, onBack, onDone }: Props) {
+export function AddProductPage({ householdId, onBack, onDone, initialJan }: Props) {
   const { api } = useApp();
   const [step, setStep] = useState<Step>({ kind: "search" });
   // 戻ったときに検索語が残るよう、検索画面の外で持つ
@@ -326,6 +344,26 @@ export function AddProductPage({ householdId, onBack, onDone }: Props) {
     }
   };
 
+  const [scanning, setScanning] = useState(false);
+  const initialLookedUp = useRef(false);
+  useEffect(() => {
+    // StrictMode の二重実行で二度照会しない
+    if (initialJan === undefined || initialLookedUp.current) {
+      return;
+    }
+    initialLookedUp.current = true;
+    setInput(initialJan);
+    void lookup(initialJan);
+    // 開いた時点の 1 回だけ実行する
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const onDetected = (jan: string) => {
+    setScanning(false);
+    setInput(jan);
+    void lookup(jan);
+  };
+
   const backToSearch = () => setStep({ kind: "search" });
 
   return (
@@ -339,6 +377,7 @@ export function AddProductPage({ householdId, onBack, onDone }: Props) {
             onSelect={(item) => setStep({ kind: "adopt", item })}
             onCustom={(name) => setStep({ kind: "custom", name, jan: null })}
             onLookup={(jan) => void lookup(jan)}
+            onScan={() => setScanning(true)}
           />
         )}
         {step.kind === "lookup" && (
@@ -364,6 +403,7 @@ export function AddProductPage({ householdId, onBack, onDone }: Props) {
             onDone={onDone}
           />
         )}
+        <ScanDialog open={scanning} onClose={() => setScanning(false)} onDetected={onDetected} />
         {/* JAN の照会に Yahoo!ショッピング 商品検索 API を使うため、規定のクレジットを画面の下部に出す。
             HTML は https://developer.yahoo.co.jp/attribution/ の(A)を改変せずに使う。
             Tailwind の preflight がリンクの色・下線を消すので、ブラウザ既定の表示に戻す(revert)。 */}
