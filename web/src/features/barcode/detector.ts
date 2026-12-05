@@ -37,6 +37,18 @@ export async function createJanDetector(): Promise<JanDetector> {
     }
   }
 
+  ponyfill ??= loadPonyfill().catch((e: unknown) => {
+    // 失敗したまま使い回さず、次に開いたときに作り直す
+    ponyfill = null;
+    throw e;
+  });
+  return ponyfill;
+}
+
+// WASM の取得とコンパイルは重いので、一度作った ponyfill の検出器を使い回す
+let ponyfill: Promise<JanDetector> | null = null;
+
+async function loadPonyfill(): Promise<JanDetector> {
   // ponyfill と WASM は初期バンドルに入れないよう、使うときに動的 import する
   const [{ BarcodeDetector, prepareZXingModule }, wasm] = await Promise.all([
     import("barcode-detector/ponyfill"),

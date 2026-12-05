@@ -27,6 +27,7 @@ function errorMessage(e: unknown): string {
 export function ScanDialog({ open, onClose, onDetected }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
   // 検出ループは onDetected の差し替えで作り直さない
   const onDetectedRef = useRef(onDetected);
   useEffect(() => {
@@ -47,6 +48,11 @@ export function ScanDialog({ open, onClose, onDetected }: Props) {
       stream?.getTracks().forEach((t) => t.stop());
       stream = null;
     };
+
+    // 初回は WASM の取得に時間がかかるので、カメラの起動を待たずに準備を始める
+    const detectorPromise = createJanDetector();
+    // カメラの起動に先に失敗したときに、未処理の reject にしない
+    detectorPromise.catch(() => {});
 
     const start = async () => {
       try {
@@ -69,7 +75,11 @@ export function ScanDialog({ open, onClose, onDetected }: Props) {
           // 再生の失敗はカメラの権限とは別物。autoPlay に任せて無視する
           void video.play().catch(() => {});
         }
-        const detector = await createJanDetector();
+        const detector = await detectorPromise;
+        if (stopped) {
+          return;
+        }
+        setReady(true);
         const tick = async () => {
           if (stopped || !videoRef.current) {
             return;
@@ -101,6 +111,7 @@ export function ScanDialog({ open, onClose, onDetected }: Props) {
     return () => {
       stop();
       setError(null);
+      setReady(false);
     };
   }, [open]);
 
@@ -123,7 +134,9 @@ export function ScanDialog({ open, onClose, onDetected }: Props) {
               className="pointer-events-none absolute left-1/2 top-1/2 h-1/4 w-4/5 -translate-x-1/2 -translate-y-1/2 rounded-card border-2 border-white"
             />
           </div>
-          <p className="mt-2 text-sm text-ink-sub">バーコードを枠に合わせてください</p>
+          <p className="mt-2 text-sm text-ink-sub">
+            {ready ? "バーコードを枠に合わせてください" : "読み取りの準備中…"}
+          </p>
         </>
       )}
       <div className="mt-4 flex justify-end">

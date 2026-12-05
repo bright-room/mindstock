@@ -18,7 +18,11 @@ vi.mock("zxing-wasm/reader/zxing_reader.wasm?url", () => ({
   default: "/assets/zxing_reader.wasm",
 }));
 
-import { createJanDetector } from "./detector";
+// 検出器を使い回すので、テストごとにモジュールを読み直す
+async function createJanDetector() {
+  const mod = await import("./detector");
+  return mod.createJanDetector();
+}
 
 const video = {} as HTMLVideoElement;
 
@@ -39,6 +43,7 @@ function stubNativeDetector(formats: string[]) {
 
 describe("createJanDetector", () => {
   beforeEach(() => {
+    vi.resetModules();
     ponyfillCtor.mockClear();
     prepareZXingModule.mockClear();
   });
@@ -99,5 +104,28 @@ describe("createJanDetector", () => {
     prepareZXingModule.mockRejectedValueOnce(new Error("wasm"));
 
     await expect(createJanDetector()).rejects.toThrow("wasm");
+  });
+
+  it("ponyfill の検出器は 2 回目から作り直さない", async () => {
+    vi.stubGlobal("BarcodeDetector", undefined);
+    const { createJanDetector: create } = await import("./detector");
+
+    await create();
+    await create();
+
+    expect(prepareZXingModule).toHaveBeenCalledTimes(1);
+    expect(ponyfillCtor).toHaveBeenCalledTimes(1);
+  });
+
+  it("WASM の準備に失敗したら、次に開いたときに作り直す", async () => {
+    vi.stubGlobal("BarcodeDetector", undefined);
+    prepareZXingModule.mockRejectedValueOnce(new Error("wasm"));
+    const { createJanDetector: create } = await import("./detector");
+
+    await expect(create()).rejects.toThrow("wasm");
+    const detector = await create();
+
+    expect(prepareZXingModule).toHaveBeenCalledTimes(2);
+    expect(await detector.detect(video)).toEqual(["4901234567894"]);
   });
 });
