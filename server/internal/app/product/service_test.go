@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bright-room/mindstock/server/internal/app"
 	"github.com/bright-room/mindstock/server/internal/app/apptest"
@@ -12,13 +13,17 @@ import (
 	"github.com/bright-room/mindstock/server/internal/app/household/householdtest"
 	appproduct "github.com/bright-room/mindstock/server/internal/app/product"
 	"github.com/bright-room/mindstock/server/internal/app/product/producttest"
+	"github.com/bright-room/mindstock/server/internal/app/stock/stocktest"
 	"github.com/bright-room/mindstock/server/internal/domain"
 	"github.com/bright-room/mindstock/server/internal/domain/barcode"
 	dcatalog "github.com/bright-room/mindstock/server/internal/domain/catalog"
 	dhousehold "github.com/bright-room/mindstock/server/internal/domain/household"
 	dproduct "github.com/bright-room/mindstock/server/internal/domain/product"
 	dresident "github.com/bright-room/mindstock/server/internal/domain/resident"
+	dstock "github.com/bright-room/mindstock/server/internal/domain/stock"
 )
+
+var fixedNow = time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
 
 type passTxRunner struct{}
 
@@ -34,6 +39,7 @@ type env struct {
 	images   *producttest.Images
 	catalog  *producttest.Catalog
 	rec      *apptest.Recorder
+	moves    *stocktest.Movements
 
 	owner, member, viewer, stranger dresident.Resident
 	hid                             dhousehold.ID
@@ -60,6 +66,7 @@ func newEnv(t *testing.T) env {
 		images:   producttest.NewImages(),
 		catalog:  producttest.NewCatalog(),
 		rec:      &apptest.Recorder{},
+		moves:    stocktest.NewMovements(),
 		owner:    newResident(t, "owner"),
 		member:   newResident(t, "member"),
 		viewer:   newResident(t, "viewer"),
@@ -82,7 +89,7 @@ func newEnv(t *testing.T) env {
 		}
 	}
 	e.hid, e.otherHID = h.ID, other.ID
-	e.svc = appproduct.NewService(e.products, hs, e.catalog, e.images, passTxRunner{}, e.rec)
+	e.svc = appproduct.NewService(e.products, hs, e.catalog, e.moves, e.images, passTxRunner{}, func() time.Time { return fixedNow }, e.rec)
 	return e
 }
 
@@ -148,7 +155,7 @@ func (e env) seedItem(t *testing.T, jan, name string) dcatalog.Item {
 
 func (e env) addCustom(t *testing.T, name string) appproduct.View {
 	t.Helper()
-	v, err := e.svc.AddCustom(context.Background(), e.owner.ID, e.hid, pname(t, name), barcode.Unlinked(), unit(t, "個"), minStock(t, 1))
+	v, err := e.svc.AddCustom(context.Background(), e.owner.ID, e.hid, pname(t, name), barcode.Unlinked(), unit(t, "個"), minStock(t, 1), dstock.NoInitialQuantity())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +168,7 @@ func TestAdopt(t *testing.T) {
 	milk := e.seedItem(t, "4901234567894", "牛乳")
 
 	// 採用時に利用者が直した名前で作られる
-	v, err := e.svc.Adopt(ctx, e.member.ID, e.hid, milk.ID, name(t, "低脂肪乳"), unit(t, "本"), minStock(t, 2))
+	v, err := e.svc.Adopt(ctx, e.member.ID, e.hid, milk.ID, name(t, "低脂肪乳"), unit(t, "本"), minStock(t, 2), dstock.NoInitialQuantity())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,16 +182,16 @@ func TestAdopt(t *testing.T) {
 		t.Errorf("origin = %v, %v; want catalog item", id, ok)
 	}
 
-	if _, err := e.svc.Adopt(ctx, e.viewer.ID, e.hid, milk.ID, name(t, "牛乳"), unit(t, "本"), minStock(t, 2)); !errors.Is(err, domain.ErrForbidden) {
+	if _, err := e.svc.Adopt(ctx, e.viewer.ID, e.hid, milk.ID, name(t, "牛乳"), unit(t, "本"), minStock(t, 2), dstock.NoInitialQuantity()); !errors.Is(err, domain.ErrForbidden) {
 		t.Errorf("viewer err = %v, want ErrForbidden", err)
 	}
-	if _, err := e.svc.Adopt(ctx, e.stranger.ID, e.hid, milk.ID, name(t, "牛乳"), unit(t, "本"), minStock(t, 2)); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := e.svc.Adopt(ctx, e.stranger.ID, e.hid, milk.ID, name(t, "牛乳"), unit(t, "本"), minStock(t, 2), dstock.NoInitialQuantity()); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("stranger err = %v, want ErrNotFound", err)
 	}
-	if _, err := e.svc.Adopt(ctx, e.member.ID, e.hid, dcatalog.NewItemID(), name(t, "牛乳"), unit(t, "本"), minStock(t, 2)); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := e.svc.Adopt(ctx, e.member.ID, e.hid, dcatalog.NewItemID(), name(t, "牛乳"), unit(t, "本"), minStock(t, 2), dstock.NoInitialQuantity()); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("unknown catalog item err = %v, want ErrNotFound", err)
 	}
-	if _, err := e.svc.Adopt(ctx, e.member.ID, e.hid, milk.ID, name(t, "牛乳"), unit(t, "本"), minStock(t, 2)); !errors.Is(err, domain.ErrConflict) {
+	if _, err := e.svc.Adopt(ctx, e.member.ID, e.hid, milk.ID, name(t, "牛乳"), unit(t, "本"), minStock(t, 2), dstock.NoInitialQuantity()); !errors.Is(err, domain.ErrConflict) {
 		t.Errorf("second adopt err = %v, want ErrConflict", err)
 	}
 }
@@ -193,17 +200,17 @@ func TestAddCustom(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 
-	v, err := e.svc.AddCustom(ctx, e.member.ID, e.hid, pname(t, "手作りジャム"), barcode.Unlinked(), unit(t, "個"), minStock(t, 1))
+	v, err := e.svc.AddCustom(ctx, e.member.ID, e.hid, pname(t, "手作りジャム"), barcode.Unlinked(), unit(t, "個"), minStock(t, 1), dstock.NoInitialQuantity())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if v.Product.Name.String() != "手作りジャム" || v.Product.HouseholdID != e.hid {
 		t.Errorf("product = %+v", v.Product)
 	}
-	if _, err := e.svc.AddCustom(ctx, e.viewer.ID, e.hid, pname(t, "x"), barcode.Unlinked(), unit(t, "個"), minStock(t, 1)); !errors.Is(err, domain.ErrForbidden) {
+	if _, err := e.svc.AddCustom(ctx, e.viewer.ID, e.hid, pname(t, "x"), barcode.Unlinked(), unit(t, "個"), minStock(t, 1), dstock.NoInitialQuantity()); !errors.Is(err, domain.ErrForbidden) {
 		t.Errorf("viewer err = %v, want ErrForbidden", err)
 	}
-	if _, err := e.svc.AddCustom(ctx, e.stranger.ID, e.hid, pname(t, "x"), barcode.Unlinked(), unit(t, "個"), minStock(t, 1)); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := e.svc.AddCustom(ctx, e.stranger.ID, e.hid, pname(t, "x"), barcode.Unlinked(), unit(t, "個"), minStock(t, 1), dstock.NoInitialQuantity()); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("stranger err = %v, want ErrNotFound", err)
 	}
 }
@@ -378,13 +385,13 @@ func TestAdopt_PublishesProductChanged(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	milk := e.seedItem(t, "4901234567894", "牛乳")
-	if _, err := e.svc.Adopt(ctx, e.viewer.ID, e.hid, milk.ID, name(t, "牛乳"), unit(t, "本"), minStock(t, 2)); !errors.Is(err, domain.ErrForbidden) {
+	if _, err := e.svc.Adopt(ctx, e.viewer.ID, e.hid, milk.ID, name(t, "牛乳"), unit(t, "本"), minStock(t, 2), dstock.NoInitialQuantity()); !errors.Is(err, domain.ErrForbidden) {
 		t.Fatalf("err = %v, want ErrForbidden", err)
 	}
 	if got := e.rec.Events(); len(got) != 0 {
 		t.Fatalf("events = %v, want none", got)
 	}
-	v, err := e.svc.Adopt(ctx, e.member.ID, e.hid, milk.ID, name(t, "牛乳"), unit(t, "本"), minStock(t, 2))
+	v, err := e.svc.Adopt(ctx, e.member.ID, e.hid, milk.ID, name(t, "牛乳"), unit(t, "本"), minStock(t, 2), dstock.NoInitialQuantity())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -439,5 +446,134 @@ func (e env) wantProductChanged(t *testing.T, pids ...dproduct.ID) {
 		if got[i] != want[i] {
 			t.Fatalf("events = %v, want %v", got, want)
 		}
+	}
+}
+
+func initial(t *testing.T, n int32) dstock.InitialQuantity {
+	t.Helper()
+	q, err := dstock.NewInitialQuantity(n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return q
+}
+
+// wantInitialReplenishment は商品に初期在庫の補充が 1 件だけ記録されていることを確かめる。
+func (e env) wantInitialReplenishment(t *testing.T, pid dproduct.ID, actor dresident.ID, n int32) {
+	t.Helper()
+	ms, err := e.moves.ListByProduct(context.Background(), pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := ms.List()
+	if len(list) != 1 {
+		t.Fatalf("movements = %d, want 1", len(list))
+	}
+	m := list[0]
+	if !m.Kind().IsReplenishment() || m.Quantity().Int32() != n || !m.OccurredAt().Equal(fixedNow) || m.Actor() != actor {
+		t.Errorf("movement = %+v", m)
+	}
+}
+
+func (e env) wantProductAndStockChanged(t *testing.T, pid dproduct.ID) {
+	t.Helper()
+	want := []app.Event{
+		app.ProductChanged{Household: e.hid, Product: pid},
+		app.StockChanged{Household: e.hid, Product: pid},
+	}
+	got := e.rec.Events()
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("events = %v, want %v", got, want)
+	}
+}
+
+func TestAdopt_WithInitialQuantity(t *testing.T) {
+	e := newEnv(t)
+	milk := e.seedItem(t, "4901234567894", "牛乳")
+	v, err := e.svc.Adopt(context.Background(), e.member.ID, e.hid, milk.ID, name(t, "牛乳"), unit(t, "本"), minStock(t, 2), initial(t, 3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wantInitialReplenishment(t, v.Product.ID, e.member.ID, 3)
+	e.wantProductAndStockChanged(t, v.Product.ID)
+}
+
+func TestAddCustom_WithInitialQuantity(t *testing.T) {
+	e := newEnv(t)
+	v, err := e.svc.AddCustom(context.Background(), e.member.ID, e.hid, pname(t, "卵"), barcode.Unlinked(), unit(t, "個"), minStock(t, 1), initial(t, 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wantInitialReplenishment(t, v.Product.ID, e.member.ID, 2)
+	e.wantProductAndStockChanged(t, v.Product.ID)
+}
+
+func TestAddCustom_NoInitialQuantity(t *testing.T) {
+	e := newEnv(t)
+	v, err := e.svc.AddCustom(context.Background(), e.member.ID, e.hid, pname(t, "卵"), barcode.Unlinked(), unit(t, "個"), minStock(t, 1), initial(t, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ms, err := e.moves.ListByProduct(context.Background(), v.Product.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(ms.List()); n != 0 {
+		t.Errorf("movements = %d, want 0", n)
+	}
+	e.wantProductChanged(t, v.Product.ID)
+}
+
+func TestAddCustom_InitialQuantityForbidden(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	if _, err := e.svc.AddCustom(ctx, e.viewer.ID, e.hid, pname(t, "卵"), barcode.Unlinked(), unit(t, "個"), minStock(t, 1), initial(t, 2)); !errors.Is(err, domain.ErrForbidden) {
+		t.Errorf("viewer err = %v, want ErrForbidden", err)
+	}
+	if _, err := e.svc.AddCustom(ctx, e.stranger.ID, e.hid, pname(t, "卵"), barcode.Unlinked(), unit(t, "個"), minStock(t, 1), initial(t, 2)); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("stranger err = %v, want ErrNotFound", err)
+	}
+	ps, err := e.products.ListByHousehold(ctx, e.hid, dproduct.StatusActive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ps) != 0 {
+		t.Errorf("products = %d, want 0", len(ps))
+	}
+	if got := e.rec.Events(); len(got) != 0 {
+		t.Errorf("events = %v, want none", got)
+	}
+}
+
+// failingMovements は追記が必ず失敗する MovementAppender。
+type failingMovements struct{}
+
+var errAppend = errors.New("append failed")
+
+func (failingMovements) Append(context.Context, dproduct.ID, dstock.Movement) (dstock.MovementID, error) {
+	return dstock.MovementID{}, errAppend
+}
+
+func TestAddCustom_AppendFails(t *testing.T) {
+	e := newEnv(t)
+	hs := householdtest.NewHouseholds()
+	hn, err := dhousehold.NewName("我が家")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := dhousehold.Create(hn, e.owner)
+	if err := hs.Create(context.Background(), h); err != nil {
+		t.Fatal(err)
+	}
+	svc := appproduct.NewService(e.products, hs, e.catalog, failingMovements{}, e.images, passTxRunner{}, time.Now, e.rec)
+	if _, err := svc.AddCustom(context.Background(), e.owner.ID, h.ID, pname(t, "卵"), barcode.Unlinked(), unit(t, "個"), minStock(t, 1), initial(t, 2)); !errors.Is(err, errAppend) {
+		t.Errorf("err = %v, want errAppend", err)
+	}
+	if got := e.rec.Events(); len(got) != 0 {
+		t.Errorf("events = %v, want none", got)
+	}
+	// 初期在庫なしなら追記しないので成功する
+	if _, err := svc.AddCustom(context.Background(), e.owner.ID, h.ID, pname(t, "牛乳"), barcode.Unlinked(), unit(t, "本"), minStock(t, 1), dstock.NoInitialQuantity()); err != nil {
+		t.Errorf("no initial err = %v", err)
 	}
 }

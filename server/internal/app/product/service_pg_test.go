@@ -13,6 +13,7 @@ import (
 	"github.com/bright-room/mindstock/server/internal/domain/barcode"
 	dhousehold "github.com/bright-room/mindstock/server/internal/domain/household"
 	dproduct "github.com/bright-room/mindstock/server/internal/domain/product"
+	dstock "github.com/bright-room/mindstock/server/internal/domain/stock"
 	"github.com/bright-room/mindstock/server/internal/infra/db"
 	"github.com/bright-room/mindstock/server/internal/infra/db/dbtest"
 )
@@ -38,7 +39,7 @@ func TestAddCustomWaitsForConcurrentRoleChange(t *testing.T) {
 	if err := households.Create(ctx, h); err != nil {
 		t.Fatal(err)
 	}
-	svc := appproduct.NewService(db.NewProductRepository(gdb), households, db.NewCatalogRepository(gdb), producttest.NewImages(), db.Tx{DB: gdb}, &apptest.Recorder{})
+	svc := appproduct.NewService(db.NewProductRepository(gdb), households, db.NewCatalogRepository(gdb), db.NewMovementRepository(gdb), producttest.NewImages(), db.Tx{DB: gdb}, time.Now, &apptest.Recorder{})
 
 	name, err := dproduct.NewName("牛乳")
 	if err != nil {
@@ -71,11 +72,44 @@ func TestAddCustomWaitsForConcurrentRoleChange(t *testing.T) {
 		})
 	}()
 	<-locked
-	_, err = svc.AddCustom(ctx, member.ID, h.ID, name, barcode.Unlinked(), unit, minimum)
+	_, err = svc.AddCustom(ctx, member.ID, h.ID, name, barcode.Unlinked(), unit, minimum, dstock.NoInitialQuantity())
 	if err := <-demoted; err != nil {
 		t.Fatalf("demote: %v", err)
 	}
 	if !errors.Is(err, domain.ErrForbidden) {
 		t.Errorf("AddCustom err = %v, want ErrForbidden (judged by the role before the change)", err)
+	}
+}
+
+// 初期在庫の記録に失敗したら、商品の作成も取り消される(同じトランザクション)。
+func TestAddCustomWithInitialQuantityIsAtomic(t *testing.T) {
+	ctx := context.Background()
+	gdb := dbtest.New(t)
+	residents := db.NewResidentRepository(gdb)
+	households := db.NewHouseholdRepository(gdb)
+	products := db.NewProductRepository(gdb)
+	owner := newResident(t, "owner")
+	if err := residents.Create(ctx, owner); err != nil {
+		t.Fatal(err)
+	}
+	hn, err := dhousehold.NewName("我が家")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := dhousehold.Create(hn, owner)
+	if err := households.Create(ctx, h); err != nil {
+		t.Fatal(err)
+	}
+	svc := appproduct.NewService(products, households, db.NewCatalogRepository(gdb), failingMovements{}, producttest.NewImages(), db.Tx{DB: gdb}, time.Now, &apptest.Recorder{})
+
+	if _, err := svc.AddCustom(ctx, owner.ID, h.ID, pname(t, "牛乳"), barcode.Unlinked(), unit(t, "本"), minStock(t, 0), initial(t, 3)); !errors.Is(err, errAppend) {
+		t.Fatalf("err = %v, want errAppend", err)
+	}
+	ps, err := products.ListByHousehold(ctx, h.ID, dproduct.StatusActive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ps) != 0 {
+		t.Errorf("products = %d, want 0 (rolled back)", len(ps))
 	}
 }

@@ -83,8 +83,9 @@ func run() error {
 	households := apphousehold.NewService(householdRepo, db.NewInvitationRepository(gdb), db.NewInvitationAttemptRepository(gdb), tx, relay, time.Now)
 	catalog := appcatalog.NewService(catalogRepo, productSource(cfg.YahooClientID))
 	productRepo := db.NewProductRepository(gdb)
-	products := appproduct.NewService(productRepo, householdRepo, catalogRepo, images, tx, relay)
-	stock := appstock.NewService(productRepo, db.NewMovementRepository(gdb), db.NewWantedRepository(gdb), householdRepo, residentRepo, images, tx, time.Now, relay)
+	movementRepo := db.NewMovementRepository(gdb)
+	products := appproduct.NewService(productRepo, householdRepo, catalogRepo, movementRepo, images, tx, time.Now, relay)
+	stock := appstock.NewService(productRepo, movementRepo, db.NewWantedRepository(gdb), householdRepo, residentRepo, images, tx, time.Now, relay)
 	router := httpapi.NewRouter(httpapi.RouterDeps{
 		API:  httpapi.NewHandler(residents, households, catalog, products, stock),
 		Auth: httpapi.Authenticate(verifier, residents),

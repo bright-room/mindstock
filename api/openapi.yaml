@@ -1081,6 +1081,12 @@ components:
           format: int32
           minimum: 0
           maximum: 999999
+        initialQuantity:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 999999
+          description: 初期在庫。1 以上なら商品の作成と同時に補充として記録する。省略と 0 は記録しない。
     AddCustomProductRequest:
       type: object
       required: [name, unit, minimumStock]
@@ -1096,6 +1102,12 @@ components:
           maximum: 999999
         jan:
           type: string
+        initialQuantity:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 999999
+          description: 初期在庫。1 以上なら商品の作成と同時に補充として記録する。省略と 0 は記録しない。
     ProductSettingsRequest:
       type: object
       required: [name, unit, minimumStock]

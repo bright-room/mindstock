@@ -2,8 +2,10 @@ package stock
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/bright-room/mindstock/server/internal/domain"
+	"github.com/bright-room/mindstock/server/internal/domain/resident"
 )
 
 // MaxQuantity は数量の上限。1 回の変動の数量と正味数量の両方に掛ける(int32 のあふれを防ぐ)。
@@ -70,4 +72,35 @@ func (n NetQuantity) GreaterThan(o NetQuantity) bool {
 // AtLeast は正味数量が q 以上かを返す。
 func (n NetQuantity) AtLeast(q Quantity) bool {
 	return n.v >= q.v
+}
+
+// InitialQuantity は商品を追加するときの初期在庫。0 なら「なし」、1 以上なら補充 1 件として記録する数量。
+type InitialQuantity struct {
+	q  Quantity
+	ok bool
+}
+
+// NoInitialQuantity は初期在庫なし。
+func NoInitialQuantity() InitialQuantity {
+	return InitialQuantity{}
+}
+
+// NewInitialQuantity は 0 を「なし」とし、1 以上は Quantity と同じ範囲で検証する。
+func NewInitialQuantity(n int32) (InitialQuantity, error) {
+	if n == 0 {
+		return NoInitialQuantity(), nil
+	}
+	q, err := NewQuantity(n)
+	if err != nil {
+		return InitialQuantity{}, err
+	}
+	return InitialQuantity{q: q, ok: true}, nil
+}
+
+// Replenishment は初期在庫を記録する補充(メモなし)を返す。初期在庫なしなら false。
+func (i InitialQuantity) Replenishment(at time.Time, actor resident.ID) (Movement, bool) {
+	if !i.ok {
+		return Movement{}, false
+	}
+	return NewReplenishment(i.q, at, actor, Note{}), true
 }

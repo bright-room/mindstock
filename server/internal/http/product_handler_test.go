@@ -274,3 +274,66 @@ func TestProductEndpoints_Unregistered(t *testing.T) {
 	w := do(env.e, "GET", "/api/households/"+hh.Id.String()+"/products", "Bearer good-nobody", "")
 	wantError(t, w, 403, api.ErrorCodeNotRegistered)
 }
+
+// quantityOf は在庫一覧から商品の在庫数を引く。
+func (h householdEnv) quantityOf(t *testing.T, hh api.Household, pid string) int32 {
+	t.Helper()
+	w := do(h.e, "GET", "/api/households/"+hh.Id.String()+"/stocks", tokOwner, "")
+	if w.Code != 200 {
+		t.Fatalf("stocks: %d %s", w.Code, w.Body.String())
+	}
+	var list api.StockList
+	decode(t, w, &list)
+	for _, s := range list.Stocks {
+		if s.Product.Id.String() == pid {
+			return s.Quantity
+		}
+	}
+	t.Fatalf("product %s not in stocks", pid)
+	return 0
+}
+
+func TestAddProduct_InitialQuantity(t *testing.T) {
+	env := newHouseholdEnv(t)
+	item := catalogItem(t, janSeeded, "緑茶")
+	env.catalog.Seed(item)
+	hh := env.createHousehold(t, tokOwner)
+	customPath := "/api/households/" + hh.Id.String() + "/products"
+	adoptPath := customPath + "/adoptions"
+
+	var p api.Product
+	w := do(env.e, "POST", customPath, tokOwner, `{"name":"卵","unit":"個","minimumStock":0,"initialQuantity":4}`)
+	if w.Code != 201 {
+		t.Fatalf("custom: %d %s", w.Code, w.Body.String())
+	}
+	decode(t, w, &p)
+	if got := env.quantityOf(t, hh, p.Id.String()); got != 4 {
+		t.Errorf("custom quantity = %d, want 4", got)
+	}
+
+	w = do(env.e, "POST", adoptPath, tokOwner, `{"catalogItemId":"`+item.ID.String()+`","name":"緑茶","unit":"本","minimumStock":1,"initialQuantity":4}`)
+	if w.Code != 201 {
+		t.Fatalf("adopt: %d %s", w.Code, w.Body.String())
+	}
+	decode(t, w, &p)
+	if got := env.quantityOf(t, hh, p.Id.String()); got != 4 {
+		t.Errorf("adopt quantity = %d, want 4", got)
+	}
+
+	w = do(env.e, "POST", customPath, tokOwner, `{"name":"牛乳","unit":"本","minimumStock":0,"initialQuantity":0}`)
+	if w.Code != 201 {
+		t.Fatalf("zero: %d %s", w.Code, w.Body.String())
+	}
+	decode(t, w, &p)
+	if got := env.quantityOf(t, hh, p.Id.String()); got != 0 {
+		t.Errorf("zero quantity = %d, want 0", got)
+	}
+
+	for _, n := range []string{"-1", "1000000"} {
+		wantError(t, do(env.e, "POST", customPath, tokOwner, `{"name":"範囲外","unit":"個","minimumStock":0,"initialQuantity":`+n+`}`), 400, api.ErrorCodeValidation)
+	}
+	w = do(env.e, "GET", customPath, tokOwner, "")
+	if strings.Contains(w.Body.String(), "範囲外") {
+		t.Errorf("product must not be created on 400: %s", w.Body.String())
+	}
+}

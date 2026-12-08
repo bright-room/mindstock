@@ -30,18 +30,18 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
 - **アクター**: 対象世帯で在庫を編集できる居住者(`owner` / `member`)
 - **基本フロー**:
   1. 利用者が商品追加画面(`AddProductPage`)でカタログ商品を名前検索または JAN 照会し、1 件を選ぶ(関連コンテキスト参照: catalog)。
-  2. 利用者が商品名・単位・最低在庫を入力して確定する。商品名は編集できる入力欄で、初期値はカタログ商品名。画面は商品名が trim 後 1〜150 文字、単位が trim 後 1〜10 文字、最低在庫が 0 以上の整数でないと確定できない。単位は候補(`COMMON_UNITS`)から選ぶか自由に入力する。
-  3. フロントエンドが `POST /api/households/{householdId}/products/adoptions` に `{catalogItemId, name, unit, minimumStock}` を送る。
-  4. `Handler.AdoptProduct` が `RequireRegistered` で操作者を取り出し、`product.NewName` / `product.NewUnit` / `product.NewMinimumStock` で入力を検証する。
+  2. 利用者が商品名・単位・最低在庫を入力して確定する。商品名は編集できる入力欄で、初期値はカタログ商品名。画面は商品名が trim 後 1〜150 文字、単位が trim 後 1〜10 文字、最低在庫が 0 以上の整数でないと確定できない。単位は候補(`COMMON_UNITS`)から選ぶか自由に入力する。あわせて初期在庫(今ある数。初期値 0、0 以上の整数)を入力できる。
+  3. フロントエンドが `POST /api/households/{householdId}/products/adoptions` に `{catalogItemId, name, unit, minimumStock, initialQuantity?}` を送る。`initialQuantity` は初期在庫が 1 以上のときだけ付ける。
+  4. `Handler.AdoptProduct` が `RequireRegistered` で操作者を取り出し、`product.NewName` / `product.NewUnit` / `product.NewMinimumStock` / `stock.NewInitialQuantity` で入力を検証する(`initialQuantity` を省けば初期在庫なし。0 も初期在庫なし)。
   5. `product.Service.Adopt` がトランザクション内で世帯を共有ロックして読み(`FindByIDForShare`)、`Household.RequireCanEditStock` で認可し、`catalog.Repository.FindByID` でカタログ商品を引く。
   6. `product.Adopt` が商品を作る。名前は指定されたものを使い(直した名前は世帯の商品にだけ残り、カタログには書き戻さない)、JAN はカタログ商品からコピーし、由来としてカタログ商品 ID を持つ。状態は `active`、画像なし、手動希望なし。
-  7. 同じトランザクション内で `ProductRepository.Create` が `products` に 1 行登録する。コミット後に `product.changed` を発行する。
-  8. `201` と `Product` が返る。画面は `["stocks", householdId]` を無効化して在庫一覧を取り直す。
+  7. 同じトランザクション内で `ProductRepository.Create` が `products` に 1 行登録する。初期在庫が 1 以上なら、続けて同じトランザクション内で補充の変動を 1 件追記する(発生時刻はサーバの現在時刻、実行者は操作者、メモなし。活動履歴には通常の補充として出る)。追記に失敗すれば商品の登録も取り消す。コミット後に `product.changed` を発行し、初期在庫を記録したときは続けて `stock.changed` も発行する。
+  8. `201` と `Product` が返る。画面は `["stocks", householdId]` と `["activity", householdId]` を無効化して在庫一覧と活動履歴を取り直す。
 - **代替・例外フロー**:
   - カタログ商品 ID が存在しない → `domain.ErrNotFound` → `404`。
   - 操作者が世帯のメンバーでない、または世帯が無い → `404`。メンバーだが `viewer` → `403`(`code: forbidden`)。
-  - 同じ世帯に同じ JAN の商品がある(アーカイブ済みを含む) → `domain.ErrConflict` → `409`。画面は「このJANコードの商品はすでに在庫にあります。」と通知する。相手がアーカイブ済みなら、通知の代わりに復元へ誘導する(UC-INV-17)。
-  - 商品名が trim 後 1〜150 文字でない、単位が trim 後 1〜10 文字でない、最低在庫が負 → `domain.ErrValidation` → `400`。入力の検証はメンバー確認より先に行う(非メンバーが不正な値を送ると `400`)。
+  - 同じ世帯に同じ JAN の商品がある(アーカイブ済みを含む) → `domain.ErrConflict` → `409`。画面は「このJANコードの商品はすでに在庫にあります。」と通知する。相手がアーカイブ済みなら、通知の代わりに復元へ誘導する(UC-INV-17)。復元では新しい商品を作らないので、入力した初期在庫は記録しない。初期在庫が 1 以上だったときは「在庫に戻しました。初期在庫は記録していないので、補充から入れてください」と通知する。
+  - 商品名が trim 後 1〜150 文字でない、単位が trim 後 1〜10 文字でない、最低在庫が負、初期在庫が 0〜999,999 でない → `domain.ErrValidation` → `400`。入力の検証はメンバー確認より先に行う(非メンバーが不正な値を送ると `400`)。
   - 未登録 → `403`(`code: not_registered`)。
   - 画面の「商品を追加」ボタンは在庫を編集できる役割にだけ出る。
 
@@ -49,13 +49,13 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
 
 - **アクター**: 対象世帯で在庫を編集できる居住者(`owner` / `member`)
 - **基本フロー**:
-  1. 利用者が商品追加画面で名前・単位・最低在庫を入力する。JAN 照会が `404` だった場合は、その JAN を読み取り専用で引き継ぐ。
-  2. フロントエンドが `POST /api/households/{householdId}/products` に `{name, unit, minimumStock, jan?}` を送る。
-  3. `Handler.AddCustomProduct` が `product.NewName`、`jan` があれば `barcode.NewJAN`、単位と最低在庫を検証する。`jan` が無ければ `barcode.Unlinked()`。
+  1. 利用者が商品追加画面で名前・単位・最低在庫・初期在庫(初期値 0)を入力する。JAN 照会が `404` だった場合は、その JAN を読み取り専用で引き継ぐ。
+  2. フロントエンドが `POST /api/households/{householdId}/products` に `{name, unit, minimumStock, jan?, initialQuantity?}` を送る。`initialQuantity` は初期在庫が 1 以上のときだけ付ける。
+  3. `Handler.AddCustomProduct` が `product.NewName`、`jan` があれば `barcode.NewJAN`、単位と最低在庫を検証する。`jan` が無ければ `barcode.Unlinked()`。`initialQuantity` は UC-INV-1 と同じく `stock.NewInitialQuantity` で検証する。
   4. `product.Service.AddCustom` がトランザクション内で世帯を共有ロックして読み、`RequireCanEditStock` で認可し、`product.AddCustom` で商品を作る。由来は独自追加(カタログ商品 ID なし)。
-  5. `ProductRepository.Create` が `products` に登録し、コミット後に `product.changed` を発行する。`201` と `Product` が返る。
+  5. `ProductRepository.Create` が `products` に登録し、初期在庫が 1 以上なら同じトランザクションで補充を追記する(UC-INV-1 の手順 7 と同じ)。コミット後に `product.changed`(初期在庫を記録したときは `stock.changed` も)を発行する。`201` と `Product` が返る。
 - **代替・例外フロー**:
-  - 名前が trim 後 1〜150 文字でない → `400`。
+  - 名前が trim 後 1〜150 文字でない、初期在庫が 0〜999,999 でない → `400`。
   - JAN が 13 桁か 8 桁の数字でない・チェックディジット不正 → `400`。JAN は trim しない(関連コンテキスト参照: barcode)。
   - 同じ世帯に同じ JAN の商品がある(アーカイブ済みを含む) → `409`。相手がアーカイブ済みなら復元へ誘導する(UC-INV-17)。
   - JAN を持たない商品は重複を判定しない。同じ名前の商品を何件でも追加できる。
@@ -328,8 +328,8 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
 | メソッド・パス | operationId | リクエスト | レスポンス | エラー |
 |---|---|---|---|---|
 | `GET /api/households/{householdId}/products` | `listProducts` | クエリ `status`(`active` / `archived`、既定 `active`) | `200` `ProductList {products}`(作成順) | `400 validation`(`status` が不正・世帯 ID が不正)/ `401 unauthorized` / `403 not_registered` / `404 not_found`(世帯が無い・非メンバー)/ `500 internal` |
-| `POST /api/households/{householdId}/products` | `addCustomProduct` | `AddCustomProductRequest {name, unit, minimumStock, jan?}` | `201` `Product` | `400`(名前・単位・最低在庫・JAN の値域違反)/ `401` / `403 not_registered`・`forbidden`(`viewer`)/ `404` / `409 conflict`(JAN の重複)/ `500` |
-| `POST /api/households/{householdId}/products/adoptions` | `adoptProduct` | `AdoptProductRequest {catalogItemId, name, unit, minimumStock}` | `201` `Product` | `400` / `401` / `403 not_registered`・`forbidden`(`viewer`)/ `404`(世帯・カタログ商品が無い、非メンバー)/ `409`(JAN の重複)/ `500` |
+| `POST /api/households/{householdId}/products` | `addCustomProduct` | `AddCustomProductRequest {name, unit, minimumStock, jan?, initialQuantity?}` | `201` `Product` | `400`(名前・単位・最低在庫・JAN・初期在庫の値域違反)/ `401` / `403 not_registered`・`forbidden`(`viewer`)/ `404` / `409 conflict`(JAN の重複)/ `500` |
+| `POST /api/households/{householdId}/products/adoptions` | `adoptProduct` | `AdoptProductRequest {catalogItemId, name, unit, minimumStock, initialQuantity?}` | `201` `Product` | `400`(名前・単位・最低在庫・初期在庫の値域違反)/ `401` / `403 not_registered`・`forbidden`(`viewer`)/ `404`(世帯・カタログ商品が無い、非メンバー)/ `409`(JAN の重複)/ `500` |
 | `PUT /api/products/{productId}/settings` | `changeProductSettings` | `ProductSettingsRequest {name, unit, minimumStock, jan?}`(`jan` を省くと JAN なし) | `200` `Product` | `400` / `401` / `403 not_registered`・`forbidden`(`owner` でない)/ `404`(商品が無い・非メンバー)/ `409 conflict`(JAN の重複)/ `500` |
 | `PUT /api/products/{productId}/image` | `uploadProductImage` | `multipart/form-data`(`image`) | `200` `Product` | `400`(本文の上限超過・`image` パートなし・デコード不能・寸法超過)/ `401` / `403 not_registered`・`forbidden` / `404` / `500`(ストレージ障害・URL 発行の失敗) |
 | `DELETE /api/products/{productId}/image` | `removeProductImage` | なし | `200` `Product` | `400`(商品 ID が不正)/ `401` / `403 not_registered`・`forbidden` / `404` / `500` |
@@ -370,7 +370,7 @@ inventory は mindstock の中核機能で、世帯が「何をどれだけ持�
 
 | 契機(`Service` のメソッド) | 発行するイベント | 画面が取り直すもの(`useHouseholdEvents`) |
 |---|---|---|
-| `stock.Service` の `Replenish` / `Consume` / `Correct` / `SetWanted` | `stock.changed` | 在庫一覧・その商品の履歴・活動履歴 |
+| `stock.Service` の `Replenish` / `Consume` / `Correct` / `SetWanted`、初期在庫付きの `product.Service` の `Adopt` / `AddCustom`(`product.changed` の後に発行) | `stock.changed` | 在庫一覧・その商品の履歴・活動履歴 |
 | `product.Service` の `Adopt` / `AddCustom` / `ChangeSettings` / `UploadImage` / `RemoveImage`、`stock.Service` の `Archive` / `Unarchive` | `product.changed` | 在庫一覧・商品一覧(アーカイブ済み一覧)・その商品の履歴・活動履歴 |
 | 読み取り系 | なし | — |
 

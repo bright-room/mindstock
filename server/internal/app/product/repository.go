@@ -6,6 +6,7 @@ import (
 
 	dhousehold "github.com/bright-room/mindstock/server/internal/domain/household"
 	dproduct "github.com/bright-room/mindstock/server/internal/domain/product"
+	dstock "github.com/bright-room/mindstock/server/internal/domain/stock"
 )
 
 type ImageStorage interface {
@@ -26,4 +27,11 @@ type Repository interface {
 	Create(ctx context.Context, p dproduct.Product) error
 	// Save は単位・最低在庫・画像キー・状態を更新する。対象がなければ domain.ErrNotFound。
 	Save(ctx context.Context, p dproduct.Product) error
+}
+
+// MovementAppender は在庫変動の追記だけを担う(商品の追加と同時に初期在庫を記録するため)。
+// app/stock が app/product を import しているので、stock.MovementRepository を使わずここに置く。
+type MovementAppender interface {
+	// Append は変動を追記し、採番された ID を返す。
+	Append(ctx context.Context, pid dproduct.ID, m dstock.Movement) (dstock.MovementID, error)
 }

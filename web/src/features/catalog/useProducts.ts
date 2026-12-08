@@ -1,4 +1,5 @@
 import {
+  type QueryClient,
   useMutation,
   useQuery,
   useQueryClient,
@@ -71,7 +72,7 @@ export function useAddCustomProduct(
       }
       return data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["stocks", householdId] }),
+    onSuccess: () => invalidateAdded(queryClient, householdId),
   });
 }
 
@@ -91,8 +92,16 @@ export function useAdoptProduct(
       }
       return data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["stocks", householdId] }),
+    onSuccess: () => invalidateAdded(queryClient, householdId),
   });
+}
+
+// 追加した商品は在庫一覧に、初期在庫を入れたときは活動履歴にも補充として出る。
+async function invalidateAdded(queryClient: QueryClient, householdId: string): Promise<void> {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["stocks", householdId] }),
+    queryClient.invalidateQueries({ queryKey: ["activity", householdId] }),
+  ]);
 }
 
 type ChangeProductSettings = {

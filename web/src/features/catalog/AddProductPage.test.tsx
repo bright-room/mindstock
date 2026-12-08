@@ -36,9 +36,10 @@ const product = {
 type Mocks = {
   get?: ReturnType<typeof vi.fn>;
   post?: ReturnType<typeof vi.fn>;
+  queryClient?: QueryClient;
 };
 
-function setup({ get, post }: Mocks = {}, initialJan?: string) {
+function setup({ get, post, queryClient }: Mocks = {}, initialJan?: string) {
   const getMock =
     get ??
     vi.fn().mockImplementation(async (path: string) => {
@@ -51,7 +52,7 @@ function setup({ get, post }: Mocks = {}, initialJan?: string) {
   const onDone = vi.fn();
   const api = { GET: getMock, POST: postMock } as unknown as Api;
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={queryClient ?? new QueryClient()}>
       <AppContextProvider api={api} auth={{ getToken: vi.fn().mockResolvedValue("t") } as unknown as Auth}>
         <AddProductPage householdId="h1" onBack={vi.fn()} onDone={onDone} initialJan={initialJan} />
       </AppContextProvider>
@@ -156,6 +157,90 @@ describe("AddProductPage", () => {
     );
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(showNotice).toHaveBeenCalledWith("「緑茶」を追加しました");
+  });
+
+  it("初期在庫を入れて採用すると initialQuantity を送る", async () => {
+    const { post } = setup();
+    await userEvent.type(searchBox(), "茶");
+    await userEvent.click(await screen.findByText("緑茶 500ml"));
+    const initial = screen.getByLabelText("初期在庫") as HTMLInputElement;
+    expect(initial.value).toBe("0");
+    await userEvent.clear(initial);
+    await userEvent.type(initial, "3");
+    await userEvent.click(screen.getByRole("button", { name: "この世帯に採用する" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/api/households/{householdId}/products/adoptions", {
+        params: { path: { householdId: "h1" } },
+        body: { catalogItemId: "c1", name: "緑茶 500ml", unit: "個", minimumStock: 1, initialQuantity: 3 },
+      }),
+    );
+  });
+
+  it("独自追加で初期在庫を入れると initialQuantity を送る", async () => {
+    const { post } = setup();
+    await userEvent.type(searchBox(), "茶");
+    await userEvent.click(await screen.findByText("「茶」を世帯に追加"));
+    const initial = screen.getByLabelText("初期在庫");
+    await userEvent.clear(initial);
+    await userEvent.type(initial, "2");
+    await userEvent.click(screen.getByRole("button", { name: "この世帯に追加する" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/api/households/{householdId}/products", {
+        params: { path: { householdId: "h1" } },
+        body: { name: "茶", unit: "個", minimumStock: 1, initialQuantity: 2 },
+      }),
+    );
+  });
+
+  it("追加すると在庫一覧と活動履歴を取り直す(初期在庫は活動履歴に補充として出る)", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(["stocks", "h1"], []);
+    queryClient.setQueryData(["activity", "h1"], []);
+    setup({ queryClient });
+    await userEvent.type(searchBox(), "茶");
+    await userEvent.click(await screen.findByText("「茶」を世帯に追加"));
+    const initial = screen.getByLabelText("初期在庫");
+    await userEvent.clear(initial);
+    await userEvent.type(initial, "2");
+    await userEvent.click(screen.getByRole("button", { name: "この世帯に追加する" }));
+    await waitFor(() => expect(queryClient.getQueryState(["activity", "h1"])?.isInvalidated).toBe(true));
+    expect(queryClient.getQueryState(["stocks", "h1"])?.isInvalidated).toBe(true);
+  });
+
+  it("初期在庫を入れたまま、アーカイブ済みの商品を在庫に戻すと、初期在庫は記録していないと伝える", async () => {
+    const post = vi.fn().mockImplementation(async (path: string) => {
+      if (path === "/api/products/{productId}/unarchive") {
+        return {};
+      }
+      throw new ApiError(409, "conflict", "dup");
+    });
+    const { onDone } = setup({ get: conflictGet("owner", [archivedTea]), post });
+    await userEvent.type(searchBox(), "茶");
+    await userEvent.click(await screen.findByText("緑茶 500ml"));
+    const initial = screen.getByLabelText("初期在庫");
+    await userEvent.clear(initial);
+    await userEvent.type(initial, "3");
+    await userEvent.click(screen.getByRole("button", { name: "この世帯に採用する" }));
+    await userEvent.click(await screen.findByRole("button", { name: "在庫に戻す" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(showNotice).toHaveBeenLastCalledWith(
+      "在庫に戻しました。初期在庫は記録していないので、補充から入れてください",
+    );
+  });
+
+  it("初期在庫が不正なら送信できない", async () => {
+    setup();
+    await userEvent.type(searchBox(), "茶");
+    await userEvent.click(await screen.findByText("「茶」を世帯に追加"));
+    const submit = () => screen.getByRole("button", { name: "この世帯に追加する" }) as HTMLButtonElement;
+    const initial = screen.getByLabelText("初期在庫");
+    await userEvent.clear(initial);
+    expect(submit().disabled).toBe(true);
+    await userEvent.type(initial, "-1");
+    expect(submit().disabled).toBe(true);
+    await userEvent.clear(initial);
+    await userEvent.type(initial, "1000000");
+    expect(submit().disabled).toBe(true);
   });
 
   it("検索欄は 60 文字までしか入らない", async () => {
