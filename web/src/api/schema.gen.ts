@@ -550,6 +550,11 @@ export interface components {
             unit: string;
             /** Format: int32 */
             minimumStock: number;
+            /**
+             * Format: int32
+             * @description 初期在庫。1 以上なら商品の作成と同時に補充として記録する。省略と 0 は記録しない。
+             */
+            initialQuantity?: number;
         };
         AddCustomProductRequest: {
             name: string;
@@ -557,6 +562,11 @@ export interface components {
             /** Format: int32 */
             minimumStock: number;
             jan?: string;
+            /**
+             * Format: int32
+             * @description 初期在庫。1 以上なら商品の作成と同時に補充として記録する。省略と 0 は記録しない。
+             */
+            initialQuantity?: number;
         };
         ProductSettingsRequest: {
             name: string;

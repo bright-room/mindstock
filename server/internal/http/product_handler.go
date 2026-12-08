@@ -64,11 +64,23 @@ func (h *Handler) AdoptProduct(ctx context.Context, req api.AdoptProductRequestO
 	if err != nil {
 		return nil, err
 	}
-	v, err := h.products.Adopt(ctx, me.ID, dhousehold.ID(req.HouseholdId), dcatalog.ItemID(req.Body.CatalogItemId), name, unit, minimum, dstock.NoInitialQuantity())
+	initial, err := initialQuantityOf(req.Body.InitialQuantity)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.products.Adopt(ctx, me.ID, dhousehold.ID(req.HouseholdId), dcatalog.ItemID(req.Body.CatalogItemId), name, unit, minimum, initial)
 	if err != nil {
 		return nil, err
 	}
 	return api.AdoptProduct201JSONResponse(toAPIProduct(v)), nil
+}
+
+// initialQuantityOf は本文の initialQuantity を初期在庫にする。省かれていれば初期在庫なし。
+func initialQuantityOf(raw *int32) (dstock.InitialQuantity, error) {
+	if raw == nil {
+		return dstock.NoInitialQuantity(), nil
+	}
+	return dstock.NewInitialQuantity(*raw)
 }
 
 // barcodeOf は本文の jan を Barcode にする。省かれていれば JAN なし。
@@ -103,7 +115,11 @@ func (h *Handler) AddCustomProduct(ctx context.Context, req api.AddCustomProduct
 	if err != nil {
 		return nil, err
 	}
-	v, err := h.products.AddCustom(ctx, me.ID, dhousehold.ID(req.HouseholdId), name, bc, unit, minimum, dstock.NoInitialQuantity())
+	initial, err := initialQuantityOf(req.Body.InitialQuantity)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.products.AddCustom(ctx, me.ID, dhousehold.ID(req.HouseholdId), name, bc, unit, minimum, initial)
 	if err != nil {
 		return nil, err
 	}
