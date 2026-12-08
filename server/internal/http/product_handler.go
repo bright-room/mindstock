@@ -16,6 +16,7 @@ import (
 	dcatalog "github.com/bright-room/mindstock/server/internal/domain/catalog"
 	dhousehold "github.com/bright-room/mindstock/server/internal/domain/household"
 	dproduct "github.com/bright-room/mindstock/server/internal/domain/product"
+	dstock "github.com/bright-room/mindstock/server/internal/domain/stock"
 	"github.com/bright-room/mindstock/server/internal/http/api"
 )
 
@@ -63,7 +64,7 @@ func (h *Handler) AdoptProduct(ctx context.Context, req api.AdoptProductRequestO
 	if err != nil {
 		return nil, err
 	}
-	v, err := h.products.Adopt(ctx, me.ID, dhousehold.ID(req.HouseholdId), dcatalog.ItemID(req.Body.CatalogItemId), name, unit, minimum)
+	v, err := h.products.Adopt(ctx, me.ID, dhousehold.ID(req.HouseholdId), dcatalog.ItemID(req.Body.CatalogItemId), name, unit, minimum, dstock.NoInitialQuantity())
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +103,7 @@ func (h *Handler) AddCustomProduct(ctx context.Context, req api.AddCustomProduct
 	if err != nil {
 		return nil, err
 	}
-	v, err := h.products.AddCustom(ctx, me.ID, dhousehold.ID(req.HouseholdId), name, bc, unit, minimum)
+	v, err := h.products.AddCustom(ctx, me.ID, dhousehold.ID(req.HouseholdId), name, bc, unit, minimum, dstock.NoInitialQuantity())
 	if err != nil {
 		return nil, err
 	}

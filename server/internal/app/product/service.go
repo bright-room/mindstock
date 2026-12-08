@@ -4,6 +4,7 @@ package product
 import (
 	"context"
 	"io"
+	"time"
 
 	"github.com/bright-room/mindstock/server/internal/app"
 	appcatalog "github.com/bright-room/mindstock/server/internal/app/catalog"
@@ -13,6 +14,7 @@ import (
 	dhousehold "github.com/bright-room/mindstock/server/internal/domain/household"
 	dproduct "github.com/bright-room/mindstock/server/internal/domain/product"
 	dresident "github.com/bright-room/mindstock/server/internal/domain/resident"
+	dstock "github.com/bright-room/mindstock/server/internal/domain/stock"
 )
 
 // View は画面に返す商品。画像があれば presigned URL を持つ。
@@ -31,13 +33,15 @@ type Service struct {
 	products   Repository
 	households apphousehold.Repository
 	catalog    appcatalog.Repository
+	movements  MovementAppender
 	images     ImageStorage
 	tx         app.TxRunner
+	now        func() time.Time
 	pub        app.Publisher
 }
 
-func NewService(products Repository, households apphousehold.Repository, catalog appcatalog.Repository, images ImageStorage, tx app.TxRunner, pub app.Publisher) *Service {
-	return &Service{products: products, households: households, catalog: catalog, images: images, tx: tx, pub: pub}
+func NewService(products Repository, households apphousehold.Repository, catalog appcatalog.Repository, movements MovementAppender, images ImageStorage, tx app.TxRunner, now func() time.Time, pub app.Publisher) *Service {
+	return &Service{products: products, households: households, catalog: catalog, movements: movements, images: images, tx: tx, now: now, pub: pub}
 }
 
 // NewView は商品に画像 URL を添える。トランザクションの外で呼ぶ。
@@ -94,8 +98,10 @@ func (s *Service) List(ctx context.Context, actor dresident.ID, hid dhousehold.I
 }
 
 // create は在庫を編集できる actor として build で商品を作り、登録する。
-func (s *Service) create(ctx context.Context, actor dresident.ID, hid dhousehold.ID, build func(ctx context.Context) (dproduct.Product, error)) (View, error) {
+// 初期在庫があれば、同じトランザクションで補充として記録する。
+func (s *Service) create(ctx context.Context, actor dresident.ID, hid dhousehold.ID, initial dstock.InitialQuantity, build func(ctx context.Context) (dproduct.Product, error)) (View, error) {
 	var p dproduct.Product
+	replenishment, stocked := initial.Replenishment(s.now(), actor)
 	err := s.tx.InTx(ctx, func(ctx context.Context) error {
 		err := s.authorizeLocked(ctx, hid, func(h dhousehold.Household) error { return h.RequireCanEditStock(actor) })
 		if err != nil {
@@ -105,18 +111,28 @@ func (s *Service) create(ctx context.Context, actor dresident.ID, hid dhousehold
 		if err != nil {
 			return err
 		}
-		return s.products.Create(ctx, p)
+		if err := s.products.Create(ctx, p); err != nil {
+			return err
+		}
+		if !stocked {
+			return nil
+		}
+		_, err = s.movements.Append(ctx, p.ID, replenishment)
+		return err
 	})
 	if err != nil {
 		return View{}, err
 	}
 	s.pub.Publish(app.ProductChanged{Household: p.HouseholdID, Product: p.ID})
+	if stocked {
+		s.pub.Publish(app.StockChanged{Household: p.HouseholdID, Product: p.ID})
+	}
 	return NewView(ctx, s.images, p)
 }
 
-// Adopt はカタログ商品を世帯の商品として採用する。
-func (s *Service) Adopt(ctx context.Context, actor dresident.ID, hid dhousehold.ID, item dcatalog.ItemID, name dproduct.Name, unit dproduct.Unit, minimum dproduct.MinimumStock) (View, error) {
-	return s.create(ctx, actor, hid, func(ctx context.Context) (dproduct.Product, error) {
+// Adopt はカタログ商品を世帯の商品として採用する。初期在庫があれば補充として記録する。
+func (s *Service) Adopt(ctx context.Context, actor dresident.ID, hid dhousehold.ID, item dcatalog.ItemID, name dproduct.Name, unit dproduct.Unit, minimum dproduct.MinimumStock, initial dstock.InitialQuantity) (View, error) {
+	return s.create(ctx, actor, hid, initial, func(ctx context.Context) (dproduct.Product, error) {
 		it, err := s.catalog.FindByID(ctx, item)
 		if err != nil {
 			return dproduct.Product{}, err
@@ -125,9 +141,9 @@ func (s *Service) Adopt(ctx context.Context, actor dresident.ID, hid dhousehold.
 	})
 }
 
-// AddCustom はカタログに依らず独自の商品を追加する。
-func (s *Service) AddCustom(ctx context.Context, actor dresident.ID, hid dhousehold.ID, name dproduct.Name, bc barcode.Barcode, unit dproduct.Unit, minimum dproduct.MinimumStock) (View, error) {
-	return s.create(ctx, actor, hid, func(context.Context) (dproduct.Product, error) {
+// AddCustom はカタログに依らず独自の商品を追加する。初期在庫があれば補充として記録する。
+func (s *Service) AddCustom(ctx context.Context, actor dresident.ID, hid dhousehold.ID, name dproduct.Name, bc barcode.Barcode, unit dproduct.Unit, minimum dproduct.MinimumStock, initial dstock.InitialQuantity) (View, error) {
+	return s.create(ctx, actor, hid, initial, func(context.Context) (dproduct.Product, error) {
 		return dproduct.AddCustom(hid, name, bc, unit, minimum), nil
 	})
 }

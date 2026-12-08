@@ -130,15 +130,16 @@ func newServices(cat *producttest.Catalog) services {
 	hrepo := householdtest.NewHouseholds()
 	prepo := producttest.NewProducts()
 	images := producttest.NewImages()
+	movements := stocktest.NewMovements()
 	return services{
 		hrepo:      hrepo,
 		prepo:      prepo,
-		movements:  stocktest.NewMovements(),
+		movements:  movements,
 		wanted:     stocktest.NewWanted(),
 		broker:     events.NewBroker(),
 		households: apphousehold.NewService(hrepo, householdtest.NewInvitations(), householdtest.NewAttempts(), passTx{}, &apptest.Recorder{}, time.Now),
 		catalog:    appcatalog.NewService(cat, appcatalog.NoProductSource{}),
-		products:   appproduct.NewService(prepo, hrepo, cat, images, passTx{}, &apptest.Recorder{}),
+		products:   appproduct.NewService(prepo, hrepo, cat, movements, images, passTx{}, time.Now, &apptest.Recorder{}),
 	}
 }
 
