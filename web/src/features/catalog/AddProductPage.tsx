@@ -32,6 +32,14 @@ const YAHOO_CREDIT_HTML = `<!-- Begin Yahoo! JAPAN Web Services Attribution Snip
 <span style="margin:15px 15px 15px 15px"><a href="https://developer.yahoo.co.jp/sitemap/">Webサービス by Yahoo! JAPAN</a></span>
 <!-- End Yahoo! JAPAN Web Services Attribution Snippet -->`;
 
+// アーカイブ済みの商品を戻したときは新しい商品を作らないので、入力された初期在庫は記録されない。
+function restored(initialStock: string, onDone: () => void): void {
+  if ((parseMinimumStock(initialStock) ?? 0) > 0) {
+    showNotice("在庫に戻しました。初期在庫は記録していないので、補充から入れてください");
+  }
+  onDone();
+}
+
 type Step =
   | { kind: "search" }
   | { kind: "lookup"; jan: string }
@@ -166,7 +174,7 @@ function AdoptForm({
         product={conflict.archived}
         householdId={householdId}
         onClose={conflict.close}
-        onRestored={onDone}
+        onRestored={() => restored(initialStock, onDone)}
       />
     </ProductForm>
   );
@@ -247,7 +255,7 @@ function CustomForm({
         product={conflict.archived}
         householdId={householdId}
         onClose={conflict.close}
-        onRestored={onDone}
+        onRestored={() => restored(initialStock, onDone)}
       />
     </ProductForm>
   );
