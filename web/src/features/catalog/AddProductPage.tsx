@@ -38,7 +38,7 @@ type Step =
   | { kind: "adopt"; item: CatalogItem }
   | { kind: "custom"; name: string; jan: string | null };
 
-// 単位・最低在庫・画像の注記は採用 / 独自追加で共通。
+// 単位・最低在庫・初期在庫・画像の注記は採用 / 独自追加で共通。
 function ProductForm(props: {
   title: string;
   submitLabel: string;
@@ -47,11 +47,17 @@ function ProductForm(props: {
   onUnitChange: (unit: string) => void;
   minimumStock: string;
   onMinimumStockChange: (value: string) => void;
+  initialStock: string;
+  onInitialStockChange: (value: string) => void;
   onSubmit: () => void;
   onBack: () => void;
   children: React.ReactNode;
 }) {
-  const valid = isValidUnit(props.unit) && parseMinimumStock(props.minimumStock) !== null;
+  // 初期在庫も最低在庫と同じく 0〜999,999 の整数
+  const valid =
+    isValidUnit(props.unit) &&
+    parseMinimumStock(props.minimumStock) !== null &&
+    parseMinimumStock(props.initialStock) !== null;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (valid && !props.submitDisabled) {
@@ -72,6 +78,15 @@ function ProductForm(props: {
         value={props.minimumStock}
         onChange={(event) => props.onMinimumStockChange(event.target.value)}
         hint="これ以下で買い物リストへ"
+        min={0}
+        inputMode="numeric"
+      />
+      <TextField
+        label="初期在庫"
+        type="number"
+        value={props.initialStock}
+        onChange={(event) => props.onInitialStockChange(event.target.value)}
+        hint="今ある数。0 なら記録しません"
         min={0}
         inputMode="numeric"
       />
@@ -101,9 +116,11 @@ function AdoptForm({
   const [name, setName] = useState(item.name);
   const [unit, setUnit] = useState("個");
   const [minimumStock, setMinimumStock] = useState("1");
+  const [initialStock, setInitialStock] = useState("0");
   const submit = async () => {
     const stock = parseMinimumStock(minimumStock);
-    if (stock === null) {
+    const initial = parseMinimumStock(initialStock);
+    if (stock === null || initial === null) {
       return;
     }
     const trimmed = name.trim();
@@ -113,6 +130,7 @@ function AdoptForm({
         name: trimmed,
         unit: unit.trim(),
         minimumStock: stock,
+        ...(initial > 0 ? { initialQuantity: initial } : {}),
       });
       showNotice(`「${trimmed}」を追加しました`);
       onDone();
@@ -133,6 +151,8 @@ function AdoptForm({
       onUnitChange={setUnit}
       minimumStock={minimumStock}
       onMinimumStockChange={setMinimumStock}
+      initialStock={initialStock}
+      onInitialStockChange={setInitialStock}
       onSubmit={() => void submit()}
       onBack={onBack}
     >
@@ -170,10 +190,12 @@ function CustomForm({
   const [name, setName] = useState(initialName);
   const [unit, setUnit] = useState("個");
   const [minimumStock, setMinimumStock] = useState("1");
+  const [initialStock, setInitialStock] = useState("0");
   const nameOk = isValidName(name);
   const submit = async () => {
     const stock = parseMinimumStock(minimumStock);
-    if (stock === null) {
+    const initial = parseMinimumStock(initialStock);
+    if (stock === null || initial === null) {
       return;
     }
     const trimmed = name.trim();
@@ -183,6 +205,7 @@ function CustomForm({
         unit: unit.trim(),
         minimumStock: stock,
         ...(jan === null ? {} : { jan }),
+        ...(initial > 0 ? { initialQuantity: initial } : {}),
       });
       showNotice(`「${trimmed}」を追加しました`);
       onDone();
@@ -203,6 +226,8 @@ function CustomForm({
       onUnitChange={setUnit}
       minimumStock={minimumStock}
       onMinimumStockChange={setMinimumStock}
+      initialStock={initialStock}
+      onInitialStockChange={setInitialStock}
       onSubmit={() => void submit()}
       onBack={onBack}
     >

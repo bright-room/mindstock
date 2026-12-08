@@ -158,6 +158,54 @@ describe("AddProductPage", () => {
     expect(showNotice).toHaveBeenCalledWith("「緑茶」を追加しました");
   });
 
+  it("初期在庫を入れて採用すると initialQuantity を送る", async () => {
+    const { post } = setup();
+    await userEvent.type(searchBox(), "茶");
+    await userEvent.click(await screen.findByText("緑茶 500ml"));
+    const initial = screen.getByLabelText("初期在庫") as HTMLInputElement;
+    expect(initial.value).toBe("0");
+    await userEvent.clear(initial);
+    await userEvent.type(initial, "3");
+    await userEvent.click(screen.getByRole("button", { name: "この世帯に採用する" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/api/households/{householdId}/products/adoptions", {
+        params: { path: { householdId: "h1" } },
+        body: { catalogItemId: "c1", name: "緑茶 500ml", unit: "個", minimumStock: 1, initialQuantity: 3 },
+      }),
+    );
+  });
+
+  it("独自追加で初期在庫を入れると initialQuantity を送る", async () => {
+    const { post } = setup();
+    await userEvent.type(searchBox(), "茶");
+    await userEvent.click(await screen.findByText("「茶」を世帯に追加"));
+    const initial = screen.getByLabelText("初期在庫");
+    await userEvent.clear(initial);
+    await userEvent.type(initial, "2");
+    await userEvent.click(screen.getByRole("button", { name: "この世帯に追加する" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/api/households/{householdId}/products", {
+        params: { path: { householdId: "h1" } },
+        body: { name: "茶", unit: "個", minimumStock: 1, initialQuantity: 2 },
+      }),
+    );
+  });
+
+  it("初期在庫が不正なら送信できない", async () => {
+    setup();
+    await userEvent.type(searchBox(), "茶");
+    await userEvent.click(await screen.findByText("「茶」を世帯に追加"));
+    const submit = () => screen.getByRole("button", { name: "この世帯に追加する" }) as HTMLButtonElement;
+    const initial = screen.getByLabelText("初期在庫");
+    await userEvent.clear(initial);
+    expect(submit().disabled).toBe(true);
+    await userEvent.type(initial, "-1");
+    expect(submit().disabled).toBe(true);
+    await userEvent.clear(initial);
+    await userEvent.type(initial, "1000000");
+    expect(submit().disabled).toBe(true);
+  });
+
   it("検索欄は 60 文字までしか入らない", async () => {
     const { get } = setup();
     await userEvent.type(searchBox(), "茶".repeat(61));
