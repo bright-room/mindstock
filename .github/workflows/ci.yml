@@ -80,7 +80,7 @@ jobs:
 
       # mise.toml で固定した gotestsum を入れる(Renovate の mise マネージャが版を追従する)。
       # go / node は setup-go と各ジョブで用意するので、ここでは gotestsum だけを入れる。
-      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
         with:
           install_args: github:gotestyourself/gotestsum
 
