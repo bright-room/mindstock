@@ -1,4 +1,5 @@
 # mindstock
+
 Household consumables inventory manager — keep your home's stock out of your head.
 
 ## ローカル開発(認証込み)
