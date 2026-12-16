@@ -103,3 +103,4 @@ API 契約は `api/openapi.yaml` が正本。変更したら `mise run gen` で 
 (cd web && npm test && npm run lint && npm run build)
 docker build .                                            # web → server → distroless の 3 段ビルド
 ```
+<!-- relaydesk 0.0.12 の動作確認 -->
