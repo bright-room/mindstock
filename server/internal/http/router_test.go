@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/bright-room/mindstock/server/internal/config"
+	"github.com/bright-room/mindstock/server/internal/http/api"
 )
 
 func newTestRouter(t *testing.T, spa fstest.MapFS) *gin.Engine {
@@ -137,4 +139,59 @@ func TestAPIRequiresAuthButPublicRoutesDoNot(t *testing.T) {
 	if w := get(r, "/config.json"); w.Code != 200 {
 		t.Fatalf("/config.json got %d", w.Code)
 	}
+}
+
+// countingReader は読まれたバイト数を数える。
+type countingReader struct {
+	remaining int
+	read      int
+}
+
+func (r *countingReader) Read(p []byte) (int, error) {
+	if r.remaining == 0 {
+		return 0, io.EOF
+	}
+	n := min(len(p), r.remaining)
+	for i := range p[:n] {
+		p[i] = ' '
+	}
+	r.remaining -= n
+	r.read += n
+	return n, nil
+}
+
+func TestJSONBodyLimit(t *testing.T) {
+	e := newEngine(newRepo())
+	const token = "Bearer good-sub1"
+
+	// 上限を超える本文は、全体を読む前に 400 で拒否される。登録の確認(403)や入力検証より先に効く。
+	paths := []struct{ method, path string }{
+		{"POST", "/api/residents"},
+		{"PATCH", "/api/residents/me"},
+		{"POST", "/api/households"},
+	}
+	for _, tt := range paths {
+		t.Run("超過 "+tt.method+" "+tt.path, func(t *testing.T) {
+			body := &countingReader{remaining: 1 << 20}
+			req := httptest.NewRequest(tt.method, tt.path, body)
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", token)
+			w := httptest.NewRecorder()
+			e.ServeHTTP(w, req)
+			wantError(t, w, 400, api.ErrorCodeValidation)
+			if body.read > 2*jsonBodyLimit {
+				t.Fatalf("read %d bytes of a 1 MiB body, want it cut off near %d", body.read, jsonBodyLimit)
+			}
+		})
+	}
+
+	// ちょうど上限の本文は通る。1 バイト超えると拒否される(空白で埋めて、本文の最後まで読ませる)。
+	pad := func(n int) string {
+		const head = `{"displayName":"太郎"`
+		return head + strings.Repeat(" ", n-len(head)-1) + "}"
+	}
+	if w := do(newEngine(newRepo()), "POST", "/api/residents", token, pad(jsonBodyLimit)); w.Code != 201 {
+		t.Fatalf("exactly at limit: status = %d, body %s", w.Code, w.Body.String())
+	}
+	wantError(t, do(newEngine(newRepo()), "POST", "/api/residents", token, pad(jsonBodyLimit+1)), 400, api.ErrorCodeValidation)
 }

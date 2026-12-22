@@ -20,7 +20,8 @@ type RouterDeps struct {
 	Events       gin.HandlerFunc
 	SPA          fs.FS // dist のルート
 	PublicConfig PublicConfig
-	// ImageUploadLimit は画像アップロードの経路だけに掛ける本文の上限(バイト)。超過は 400。
+	// ImageUploadLimit は画像アップロードの経路に掛ける本文の上限(バイト)。超過は 400。
+	// ほかの経路の本文には jsonBodyLimit を掛ける。
 	ImageUploadLimit int64
 }
 
@@ -47,7 +48,7 @@ func NewRouter(d RouterDeps) *gin.Engine {
 		c.JSON(http.StatusOK, d.PublicConfig)
 	})
 
-	authed := r.Group("", limitImageUpload(d.ImageUploadLimit), d.Auth)
+	authed := r.Group("", limitBody(d.ImageUploadLimit), d.Auth)
 	api.RegisterHandlersWithOptions(authed, d.API, api.GinServerOptions{
 		// パスパラメータの形式不正などをエラーレスポンスの形式に揃える。
 		ErrorHandler: func(c *gin.Context, err error, _ int) {
@@ -74,13 +75,19 @@ func NewRouter(d RouterDeps) *gin.Engine {
 // imageUploadRoute は画像アップロードの経路(gin のパターン)。
 const imageUploadRoute = "/api/products/:productId/image"
 
-// limitImageUpload は画像アップロードの本文を limit バイトまでに制限する。
-// 生成コードが handler より前に multipart を読み始めるので、gin のミドルウェアで掛ける。
-func limitImageUpload(limit int64) gin.HandlerFunc {
+// jsonBodyLimit は画像アップロード以外の経路の本文の上限(バイト)。超過は 400。
+const jsonBodyLimit = 64 << 10
+
+// limitBody は本文のサイズを制限する。画像アップロードは imageLimit バイト、それ以外は jsonBodyLimit バイトまで。
+// 生成コードが handler より前に本文(multipart や JSON)を読み始めるので、gin のミドルウェアで掛ける。
+// 上限を超えた本文は読み始めた時点で打ち切られ、全体はメモリに載らない。
+func limitBody(imageLimit int64) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		limit := int64(jsonBodyLimit)
 		if c.Request.Method == http.MethodPut && c.FullPath() == imageUploadRoute {
-			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
+			limit = imageLimit
 		}
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
 		c.Next()
 	}
 }
