@@ -7,7 +7,7 @@ import {
   WebStorageStateStore,
 } from "oidc-client-ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createTokenGetter, RETRY_INTERVAL_MS } from "./auth";
+import { createTokenGetter, createTokenSession, RETRY_INTERVAL_MS } from "./auth";
 
 function user(fields: {
   access_token: string;
@@ -261,6 +261,118 @@ describe("createTokenGetter", () => {
     await getToken();
 
     expect(m.signinSilent).toHaveBeenCalledTimes(2);
+  });
+});
+
+// 本物の UserManager と同じく、signinSilent が成功すると、その中でユーザ情報を保存する(呼び出し側が結果を捨てても残る)。
+function storingManager(initial: User) {
+  let stored: User | null = initial;
+  let finish: (result: "ok" | Error) => void = () => {};
+  const m = {
+    getUser: vi.fn(() => Promise.resolve(stored)),
+    signinSilent: vi.fn(
+      () =>
+        new Promise<User | null>((resolve, reject) => {
+          finish = (result) => {
+            if (result === "ok") {
+              stored = user({ access_token: "new", expired: false, refresh_token: "r2" });
+              resolve(stored);
+            } else {
+              reject(result);
+            }
+          };
+        }),
+    ),
+    removeUser: vi.fn(() => {
+      stored = null;
+      return Promise.resolve();
+    }),
+  };
+  return { m, stored: () => stored, finish: (result: "ok" | Error) => finish(result) };
+}
+
+describe("createTokenSession の signOut", () => {
+  const expiredUser = () => user({ access_token: "old", expired: true, refresh_token: "r" });
+
+  it("更新の途中でサインアウトしても、後から終わった更新でログイン状態が戻らない", async () => {
+    const s = storingManager(expiredUser());
+    const session = createTokenSession(s.m);
+
+    const token = session.getToken();
+    await vi.waitFor(() => expect(s.m.signinSilent).toHaveBeenCalled());
+    const signedOut = session.signOut();
+    s.finish("ok");
+    await signedOut;
+    await token;
+
+    expect(s.stored()).toBeNull();
+  });
+
+  it("サインアウトは進行中の更新が終わるまで、ユーザ情報を消さずに待つ", async () => {
+    const s = storingManager(expiredUser());
+    const session = createTokenSession(s.m);
+
+    void session.getToken();
+    await vi.waitFor(() => expect(s.m.signinSilent).toHaveBeenCalled());
+    let done = false;
+    const signedOut = session.signOut().then(() => (done = true));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(done).toBe(false);
+    expect(s.m.removeUser).not.toHaveBeenCalled();
+    s.finish("ok");
+    await signedOut;
+    expect(s.m.removeUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("進行中の更新が失敗しても、サインアウトはユーザ情報を消して終わる", async () => {
+    const s = storingManager(expiredUser());
+    const session = createTokenSession(s.m);
+
+    const token = session.getToken().catch(() => "failed");
+    await vi.waitFor(() => expect(s.m.signinSilent).toHaveBeenCalled());
+    const signedOut = session.signOut();
+    s.finish(new TypeError("Failed to fetch"));
+    await signedOut;
+
+    expect(await token).toBe("failed");
+    expect(s.stored()).toBeNull();
+  });
+
+  it("サインアウトの待ち中に getToken が呼ばれても、新しい更新を始めず null を返す", async () => {
+    const s = storingManager(expiredUser());
+    const session = createTokenSession(s.m);
+
+    void session.getToken();
+    await vi.waitFor(() => expect(s.m.signinSilent).toHaveBeenCalled());
+    const signedOut = session.signOut();
+
+    expect(await session.getToken()).toBeNull();
+    s.finish("ok");
+    await signedOut;
+    expect(s.m.signinSilent).toHaveBeenCalledTimes(1);
+    expect(s.stored()).toBeNull();
+  });
+
+  it("更新が無ければそのままユーザ情報を消す", async () => {
+    const s = storingManager(expiredUser());
+
+    await createTokenSession(s.m).signOut();
+
+    expect(s.m.removeUser).toHaveBeenCalledTimes(1);
+    expect(s.m.signinSilent).not.toHaveBeenCalled();
+  });
+
+  it("ユーザ情報を消せなくても、次のサインアウトと getToken は使える", async () => {
+    const s = storingManager(user({ access_token: "a", expired: false }));
+    s.m.removeUser.mockRejectedValueOnce(new Error("storage"));
+    const session = createTokenSession(s.m);
+
+    await expect(session.signOut()).rejects.toThrow("storage");
+
+    expect(await session.getToken()).toBe("a");
+    await session.signOut();
+    expect(s.stored()).toBeNull();
   });
 });
 

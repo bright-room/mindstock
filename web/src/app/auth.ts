@@ -51,8 +51,23 @@ function isTransient(error: unknown): boolean {
 // - 一時的な失敗(通信障害・タイムアウト・IdP の一時障害)はユーザ情報を残す。今のトークンがまだ失効していなければ
 //   それを返し(期限前 60 秒の更新に失敗しても呼び出しは通す)、失効していれば例外を投げる(その呼び出しだけが失敗し、再試行できる)。
 //   今のトークンを返したときは、RETRY_INTERVAL_MS の間は更新を試みずに今のトークンを返す。
+//
+// signOut は、進行中の更新が終わるのを待ってからユーザ情報を消す。signinSilent は成功すると(結果を呼び出し側が
+// 捨てても)ライブラリの中でユーザ情報を保存するので、待たずに消すと、後から終わった更新がログイン状態を書き戻す。
+// 待っている間と消す間は、新しい更新を始めず、getToken は null を返す。
+export type TokenSession = {
+  getToken(): Promise<string | null>;
+  signOut(): Promise<void>;
+};
+
 export function createTokenGetter(manager: TokenSource): () => Promise<string | null> {
+  return createTokenSession(manager).getToken;
+}
+
+export function createTokenSession(manager: TokenSource): TokenSession {
   let refreshing: Promise<string | null> | null = null;
+  // 実行中の signOut の数。0 でない間は更新を始めない。
+  let signingOut = 0;
   // この時刻(ms)までは、失効していないトークンの更新を試みない。
   let retryAt = 0;
 
@@ -78,6 +93,9 @@ export function createTokenGetter(manager: TokenSource): () => Promise<string | 
   };
 
   const refresh = (usedRefreshToken: string): Promise<string | null> => {
+    if (signingOut > 0) {
+      return Promise.resolve(null);
+    }
     refreshing ??= manager
       .signinSilent()
       .then(
@@ -93,9 +111,12 @@ export function createTokenGetter(manager: TokenSource): () => Promise<string | 
     return refreshing;
   };
 
-  return async () => {
+  const getToken = async (): Promise<string | null> => {
+    if (signingOut > 0) {
+      return null;
+    }
     const user = await manager.getUser();
-    if (user === null) {
+    if (user === null || signingOut > 0) {
       return null;
     }
     const expiring =
@@ -111,6 +132,19 @@ export function createTokenGetter(manager: TokenSource): () => Promise<string | 
     }
     return refresh(user.refresh_token);
   };
+
+  const signOut = async (): Promise<void> => {
+    signingOut++;
+    try {
+      // 更新の失敗は、その呼び出し元が受け取る。ここでは終わるのを待つだけ。
+      await refreshing?.catch(() => undefined);
+      await manager.removeUser();
+    } finally {
+      signingOut--;
+    }
+  };
+
+  return { getToken, signOut };
 }
 
 export function createAuth(cfg: PublicConfig): Auth {
@@ -126,14 +160,16 @@ export function createAuth(cfg: PublicConfig): Auth {
     userStore: new WebStorageStateStore({ store: window.localStorage }),
   });
 
+  const session = createTokenSession(manager);
+
   return {
     signIn: () => manager.signinRedirect(),
     async handleCallback() {
       // リダイレクトとサイレント更新(iframe)の両方のコールバックを処理する。
       await manager.signinCallback();
     },
-    getToken: createTokenGetter(manager),
-    // end_session は呼ばない(設計書 §6.4)。ローカルのユーザ情報を破棄するだけ。
-    signOut: () => manager.removeUser(),
+    getToken: session.getToken,
+    // end_session は呼ばない(設計書 §6.4)。ローカルのユーザ情報を破棄するだけ。進行中の更新があれば終わるのを待つ。
+    signOut: session.signOut,
   };
 }
