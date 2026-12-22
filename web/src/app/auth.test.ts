@@ -354,6 +354,27 @@ describe("createTokenSession の signOut", () => {
     expect(s.stored()).toBeNull();
   });
 
+  it("getToken が getUser を待つ間にサインアウトが終わっても、古いユーザで更新せずログイン状態が戻らない", async () => {
+    const s = storingManager(expiredUser());
+    const stale = expiredUser();
+    let release = () => {};
+    s.m.getUser.mockImplementationOnce(
+      () =>
+        new Promise<User | null>((resolve) => {
+          release = () => resolve(stale);
+        }),
+    );
+    const session = createTokenSession(s.m);
+
+    const token = session.getToken();
+    await session.signOut();
+    release();
+
+    expect(await token).toBeNull();
+    expect(s.m.signinSilent).not.toHaveBeenCalled();
+    expect(s.stored()).toBeNull();
+  });
+
   it("更新が無ければそのままユーザ情報を消す", async () => {
     const s = storingManager(expiredUser());
 

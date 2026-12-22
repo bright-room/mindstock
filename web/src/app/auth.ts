@@ -54,7 +54,8 @@ function isTransient(error: unknown): boolean {
 //
 // signOut は、進行中の更新が終わるのを待ってからユーザ情報を消す。signinSilent は成功すると(結果を呼び出し側が
 // 捨てても)ライブラリの中でユーザ情報を保存するので、待たずに消すと、後から終わった更新がログイン状態を書き戻す。
-// 待っている間と消す間は、新しい更新を始めず、getToken は null を返す。
+// 待っている間と消す間は、新しい更新を始めず、getToken は null を返す。サインアウトの前に始まった getToken が
+// getUser を待つ間にサインアウトが終わった場合も、読んだユーザは捨てて null を返す(世代番号で見分ける)。
 export type TokenSession = {
   getToken(): Promise<string | null>;
   signOut(): Promise<void>;
@@ -68,6 +69,9 @@ export function createTokenSession(manager: TokenSource): TokenSession {
   let refreshing: Promise<string | null> | null = null;
   // 実行中の signOut の数。0 でない間は更新を始めない。
   let signingOut = 0;
+  // signOut を始めるたびに増やす。getToken が getUser を待つ間にサインアウトが終わっても(signingOut は 0 に戻る)、
+  // 始めた時点から世代が変わっていれば、読んだユーザは古いので使わない。
+  let generation = 0;
   // この時刻(ms)までは、失効していないトークンの更新を試みない。
   let retryAt = 0;
 
@@ -115,8 +119,9 @@ export function createTokenSession(manager: TokenSource): TokenSession {
     if (signingOut > 0) {
       return null;
     }
+    const startedAt = generation;
     const user = await manager.getUser();
-    if (user === null || signingOut > 0) {
+    if (user === null || signingOut > 0 || generation !== startedAt) {
       return null;
     }
     const expiring =
@@ -135,6 +140,7 @@ export function createTokenSession(manager: TokenSource): TokenSession {
 
   const signOut = async (): Promise<void> => {
     signingOut++;
+    generation++;
     try {
       // 更新の失敗は、その呼び出し元が受け取る。ここでは終わるのを待つだけ。
       await refreshing?.catch(() => undefined);
