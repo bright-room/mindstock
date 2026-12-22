@@ -26,17 +26,27 @@ import (
 const (
 	// MaxUploadBytes は受け付ける原画像の最大バイト数。
 	MaxUploadBytes = 8 << 20
-	maxPixels      = 40_000_000
-	maxEdge        = 512
-	jpegQuality    = 85
+	// maxSourceEdge は原画像の 1 辺の上限(px)。
+	maxSourceEdge = 4096
+	// maxPixels は原画像の画素数の上限(2 Mi 画素。1920x1080 が収まる)。
+	//
+	// 画像処理 1 件のヒープは、MaxUploadBytes の分を含めて 192 MiB(Pod の上限 256 MiB の 3/4)に収める。
+	// 展開後の大きさは、DecodeConfig では形式の違いが分からないもの(プログレッシブ JPEG の係数・
+	// インターレース PNG のパスごとの画像・CMYK)で 1 画素あたり 10〜35 バイトほどになる。
+	// これらは見分けず、常に最悪の形式として見積もってこの値にしている(実測は image_memory_test.go)。
+	// WebP(VP8L)はハフマン木が画素数と関係なく 150 MiB ほどになりうるので、その分を除いた残りで収まる値にしてある。
+	maxPixels   = 2 << 20
+	maxEdge     = 512
+	jpegQuality = 85
 )
 
-// decodeSlots は画像のデコードと縮小を同時に 1 件までにする。40 メガピクセルの画像は展開すると
-// 160MB ほどになるので、同時に何件も処理してメモリを使い切らないようにする(利用者は家族だけなので 1 件で足りる)。
+// decodeSlots は画像のデコードと縮小を同時に 1 件までにする。1 件でも 100 MiB を超えて使いうるので、
+// 同時に何件も処理してメモリを使い切らないようにする(利用者は家族だけなので 1 件で足りる)。
 var decodeSlots = make(chan struct{}, 1)
 
 // process は原画像を最大辺 512px・品質 85 の JPEG に作り直し、その sha256(16 進)を保存キーとして返す。
-// 透過部分は白で塗る。デコードできない・大きすぎる入力は domain.ErrValidation。
+// 透過部分は白で塗る。デコードできない入力と、辺(maxSourceEdge)か画素数(maxPixels)が上限を超える入力は、
+// デコードの前に domain.ErrValidation で断る。
 func process(raw io.Reader) (jpegBytes []byte, key string, err error) {
 	data, err := io.ReadAll(io.LimitReader(raw, MaxUploadBytes+1))
 	if err != nil {
@@ -53,7 +63,9 @@ func process(raw io.Reader) (jpegBytes []byte, key string, err error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: unsupported or broken image", domain.ErrValidation)
 	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width*cfg.Height > maxPixels {
+	// 辺を先に見るので、掛け算は桁あふれしない。
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxSourceEdge || cfg.Height > maxSourceEdge ||
+		cfg.Width*cfg.Height > maxPixels {
 		return nil, "", fmt.Errorf("%w: image dimensions out of range", domain.ErrValidation)
 	}
 
