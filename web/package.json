@@ -54,6 +54,10 @@
     "vitest": "5.1.2"
   },
   "overrides": {
+    "@redocly/openapi-core": {
+      "https-proxy-agent": "7.0.7",
+      "js-yaml": "4.4.0"
+    },
     "@joshwooding/vite-plugin-react-docgen-typescript": {
       "glob": "15.0.13"
     }
