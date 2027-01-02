@@ -59,7 +59,7 @@
       "js-yaml": "4.4.0"
     },
     "@joshwooding/vite-plugin-react-docgen-typescript": {
-      "glob": "15.0.14"
+      "glob": "15.0.15"
     }
   }
 }
